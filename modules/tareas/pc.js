@@ -211,7 +211,7 @@ export function crearPC(E) {
   };
 
   // ── Datos comunes ──
-  const sueltaPorFecha = (t) => { const madre = d.padre(t); return !madre || hecha(madre) || !madre.fecha || madre.fecha !== t.fecha; };
+  const sueltaPorFecha = (t) => { if (t.copiaRepe) return true; const madre = d.padre(t); return !madre || hecha(madre) || !madre.fecha || madre.fecha !== t.fecha; };
   const porFecha = (ts) => ts.filter(sueltaPorFecha);
   const principales = (ts) => ts.filter(t => !t.padreId || !d.tarea(t.padreId));
   const pendientes = () => d.tareas.filter(t => !hecha(t) && !d.enOculto?.(t));
@@ -228,7 +228,8 @@ export function crearPC(E) {
   };
   const hechasHoy = () => [
     ...d.tareas.filter(t => hecha(t) && t.completada && isoDe(msHecha(t)) === hoy()),
-    ...d.tareas.map(repeHoy).filter(Boolean),
+    // De todas: si tiene fecha de inicio, al avanzar queda programada y sale de d.tareas.
+    ...(d.todas || d.tareas).filter(t => !d.enOculto?.(t)).map(repeHoy).filter(Boolean),
   ];
   const nombreArea = (t) => d.area(t.areaId)?.nombre || 'Bandeja';
   const nombreLugar = (t) => d.proyecto(t.proyectoId)?.nombre || nombreArea(t);
