@@ -511,7 +511,9 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
   }
 
   // Cuántas columnas entran según el ancho: 3 en la PC, 2 en pantallas medianas, 1 en el celular.
-  const columnasVisibles = () => { const w = cuerpo.clientWidth || window.innerWidth; return w >= 860 ? 3 : w >= 560 ? 2 : 1; };
+  // Se mide el ancho real en pantalla (getBoundingClientRect), no clientWidth: con el zoom de
+  // ajustarAlto clientWidth crece, y el panel saltaba sin parar entre 2 y 3 columnas.
+  const columnasVisibles = () => { const w = cuerpo.getBoundingClientRect().width || window.innerWidth; return w >= 860 ? 3 : w >= 560 ? 2 : 1; };
   let arrastrando = false;
   let nDibujado = null;
 
