@@ -210,6 +210,22 @@ export function crearPC(E) {
     return [cab, cuerpo];
   };
 
+  // Lugar donde se suelta una tarea arrastrada para pasarla a un proyecto ('' = General). Se marca en amarillo.
+  function soltarEnProyecto(el, proyectoId) {
+    el.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/x-tarea')) { e.preventDefault(); el.classList.add('destino'); } });
+    el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget)) el.classList.remove('destino'); });
+    el.addEventListener('drop', async (e) => {
+      e.preventDefault(); e.stopPropagation();
+      document.querySelectorAll('.destino').forEach(x => x.classList.remove('destino'));
+      const t = d.tarea(e.dataTransfer.getData('text/x-tarea'));
+      if (!t || (t.proyectoId || '') === proyectoId) return;
+      const antes = { proyectoId: t.proyectoId || '', seccionId: t.seccionId || '' };
+      await m.guardarTarea(t.id, { ...t, proyectoId, seccionId: '' });
+      const nombre = proyectoId ? d.proyecto(proyectoId)?.nombre : 'General';
+      ctx.aviso(`"${t.titulo}" pasó a ${nombre}`, { accion: 'Deshacer', alTocar: () => m.guardarTarea(t.id, { ...t, ...antes }), duracion: 6000 });
+    });
+  }
+
   // ── Datos comunes ──
   const sueltaPorFecha = (t) => { if (t.copiaRepe) return true; const madre = d.padre(t); return !madre || hecha(madre) || !madre.fecha || madre.fecha !== t.fecha; };
   const porFecha = (ts) => ts.filter(sueltaPorFecha);
@@ -296,7 +312,10 @@ export function crearPC(E) {
       // La copia tildada de una repetida abre la tarea de verdad.
       onclick: () => E.abrir(real), onkeydown: (e) => { if (e.key === 'Enter' && e.target === el) E.abrir(real); },
     }, ck, h('span', { class: 'tp-tx' }, t.titulo, sub ? h('small', {}, sub) : null), Array.isArray(tg) ? tag(tg[0], tg[1]) : tg);
-    if (arrastrable) el.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-tarea', t.id); e.dataTransfer.effectAllowed = 'move'; });
+    if (arrastrable) {
+      el.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-tarea', t.id); e.dataTransfer.effectAllowed = 'move'; setTimeout(() => el.classList.add('arrastrando')); });
+      el.addEventListener('dragend', () => { el.classList.remove('arrastrando'); document.querySelectorAll('.destino').forEach(x => x.classList.remove('destino')); });
+    }
     if (recienHechas.has(t.id)) { el.classList.add('llega'); setTimeout(() => recienHechas.delete(t.id), 1500); }
     return muestraHijas(t) ? conHijas(t, el) : el;
   }
@@ -531,9 +550,14 @@ export function crearPC(E) {
     const general = conFiltro(pend.filter(t => !t.proyectoId));
     const prog = ordenar((d.programadas || []).filter(t => t.areaId === id && !t.padreId && (!filtroActivo() || pasa(t, d))));
     const hechasHoyA = hechasHoy().filter(t => t.areaId === id && !t.padreId);
-    const filaA = (t) => fila(t);
+    // En la PC (mouse) las pendientes se arrastran a otro proyecto o a General (pedido de Matias).
+    // En el celular no: arrastrar con el dedo choca con deslizar la pantalla.
+    const conMouse = matchMedia('(pointer: fine)').matches;
+    const filaA = (t) => fila(t, { arrastrable: conMouse && !hecha(t) && !t.copiaRepe });
+    const destino = (els, proyectoId) => { if (conMouse) for (const el of els) soltarEnProyecto(el, proyectoId); return els; };
     const lista = [];
-    if (!pf && general.length) lista.push(grupo(`area:${id}:general`, 'General', general.length, ord(general).map(filaA)));
+    if (!pf && general.length) lista.push(...destino(grupo(`area:${id}:general`, 'General', general.length, ord(general).map(filaA)), ''));
+    else if (!pf && conMouse && proys.length) lista.push(destino([h('div', { class: 'tp-soltar-general' }, 'Soltá acá para pasarla a General')], '')[0]);
     for (const p of proys.filter(p => !pf || p.id === pf)) {
       const delP = todas.filter(t => t.proyectoId === p.id);
       const pp = conFiltro(delP.filter(t => !hecha(t)));
@@ -546,7 +570,7 @@ export function crearPC(E) {
         onclick: () => { const x = !cab.classList.contains('plegado'); cab.classList.toggle('plegado', x); cuerpoP.classList.toggle('plegado', x); cab.setAttribute('aria-expanded', String(!x)); E.plegar(clave); },
       }, ic('flecha'), h('b', {}, p.nombre), h('span', { class: 'tp-mini' }, `${pp.length} pendiente${pp.length === 1 ? '' : 's'}`),
       h('span', { class: 'tp-barra chica' }, h('i', { class: 'v', style: `width:${tot ? Math.round(hc.length / tot * 100) : 0}%` })));
-      lista.push(cab, cuerpoP);
+      lista.push(...destino([cab, cuerpoP], p.id));
     }
     if (!pf && prog.length) lista.push(grupo(`area:${id}:prog`, 'Programadas', prog.length, prog.map(filaA)));
     if (!pf && hechasHoyA.length && !filtroActivo()) lista.push(grupo(`area:${id}:hechas`, 'Completadas', hechasHoyA.length, hechasHoyA.map(filaA), 'v'));
@@ -565,7 +589,7 @@ export function crearPC(E) {
       const pp = pend.filter(t => t.proyectoId === p.id), v = pp.some(vencida);
       return h('div', { class: `tp-f tp-area-f${pf === p.id ? ' sel' : ''}`, role: 'button', tabindex: '0', onclick: () => { VER.proy[id] = pf === p.id ? '' : p.id; E.redibujar(); } },
         ic(p.icono || 'carpeta'), h('span', { class: 'tp-tx' }, p.nombre), v ? tag('vencidas', 'r') : null, h('span', { class: 'tp-der' }, String(pp.length)));
-    }) : mini('Todavía no hay proyectos. Tocá + para crear uno.');
+    }).map((el, i) => destino([el], proys[i].id)[0]) : mini('Todavía no hay proyectos. Tocá + para crear uno.');
     const nuevoProy = boton('+', async () => { const n = await pedirNombre(ctx, 'Nuevo proyecto', '', 'Crear proyecto'); if (n) { await m.crearProyecto(id, n); ctx.aviso(`Proyecto "${n}" creado`); } }, 'Nuevo proyecto');
     const hb = bloqueHechas(todas, proys);
     const pNombre = d.proyecto(pf)?.nombre;

@@ -249,6 +249,12 @@
   .tp-dia > span { font-size: 11px; color: var(--tp-suave); }
   .tp-dia > span b { color: var(--tp-texto); font-weight: 600; margin-left: 3px; }
   .tp-dia.hoy { border-color: var(--tp-laton); background: color-mix(in srgb, var(--tp-laton) 6%, transparent); }
+  /* Arrastrar una tarea a otro proyecto (o a General) en un área */
+  .tp-pcab.destino, .tp-gsec.destino, .tp-pcuerpo.destino, .tp-area-f.destino, .tp-soltar-general.destino { background: color-mix(in srgb, var(--tp-laton) 12%, transparent); box-shadow: inset 0 0 0 1px var(--tp-laton); border-radius: 6px; }
+  .tp-pcab.destino b, .tp-gsec.destino, .tp-area-f.destino .tp-tx { color: var(--tp-laton); }
+  .tp-soltar-general { display: none; }
+  .tp-lista:has(.tp-t.arrastrando) .tp-soltar-general { display: block; margin: 6px 0; padding: 10px; border: 1px dashed var(--tp-linea2); border-radius: 8px; color: var(--tp-suave); font-size: 12px; text-align: center; }
+  .tp-t.arrastrando { opacity: 0.45; }
   .tp-dia.destino { border-color: var(--tp-laton); background: color-mix(in srgb, var(--tp-laton) 12%, transparent); }
   .tp-ev { font-size: 10.5px; background: var(--tp-sup2); border-radius: 5px; padding: 2px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; flex: none; }
   .tp-ev[draggable="true"] { cursor: grab; }
