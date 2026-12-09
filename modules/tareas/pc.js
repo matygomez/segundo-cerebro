@@ -7,7 +7,7 @@
 //   Hoy                       por momento del día + cómo vas, por área y lo que viene.
 //   Próximos                  por día + programadas.
 //   Bandeja                   cuánto hace que está cada cosa y "Ordenar de a una".
-//   Cada área                 General, proyectos plegables, Programadas y Hechas hoy;
+//   Cada área                 General, proyectos plegables, Programadas y Completadas (hoy);
 //                             al costado: cómo vas, proyectos y hechas (4 formas).
 //   Mis filtros               un filtro guardado junta tareas de todas las áreas.
 //
@@ -206,7 +206,7 @@ export function crearPC(E) {
     const cab = h('button', {
       type: 'button', class: `tp-gsec${pleg ? ' plegado' : ''}${color ? ` ${color}` : ''}`, 'aria-expanded': String(!pleg),
       onclick: () => { const p = !cab.classList.contains('plegado'); cab.classList.toggle('plegado', p); cuerpo.classList.toggle('plegado', p); cab.setAttribute('aria-expanded', String(!p)); E.plegar(clave); },
-    }, h('span', {}, `${titulo.toUpperCase()} · ${n}`), ic('flecha'));
+    }, h('span', {}, n == null ? titulo.toUpperCase() : `${titulo.toUpperCase()} · ${n}`), ic('flecha'));
     return [cab, cuerpo];
   };
 
@@ -251,13 +251,38 @@ export function crearPC(E) {
   function aclaracion(t, conArea = true) {
     const partes = conArea ? [nombreArea(t)] : [];
     const subs = d.hijas?.(t.id) || [];
-    if (subs.length) partes.push(`${subs.length} ítem${subs.length === 1 ? '' : 's'} · ${subs.filter(hecha).length} hecho${subs.filter(hecha).length === 1 ? '' : 's'}`);
+    // Si las subtareas se ven debajo, la cuenta la muestra su botón; si no, va acá.
+    if (subs.length && !muestraHijas(t)) partes.push(`${subs.length} ítem${subs.length === 1 ? '' : 's'} · ${subs.filter(hecha).length} hecho${subs.filter(hecha).length === 1 ? '' : 's'}`);
     if (t.repeticion?.tipo) partes.push(`se repite ${textoRepeticion(t.repeticion).toLowerCase()}`);
     return partes.join(' · ');
   }
 
   // ── Fila de tarea: círculo, título con aclaración abajo y un tag a la derecha ──
   const recienHechas = new Set();   // brillo de la que acaba de llegar a otro grupo
+  // Las subtareas se ven debajo de su tarea (pedido de Matias). No en la copia de una repetida ni en una ya hecha.
+  const muestraHijas = (t) => !t.copiaRepe && !hecha(t) && (d.hijas?.(t.id) || []).length > 0;
+  // Debajo de la fila: sus subtareas (pendientes primero, las hechas tachadas al final), y un botón "2/4 ⌄" para plegarlas.
+  // Lo plegado se recuerda por dispositivo, como los proyectos.
+  function conHijas(t, el) {
+    const hijas = d.hijas(t.id);
+    const hc = hijas.filter(hecha).length, clave = `sub:${t.id}`;
+    const pleg = E.plegado(clave);
+    const cuerpo = h('div', { class: `tp-hijas${pleg ? ' plegado' : ''}` },
+      [...hijas.filter(x => !hecha(x)), ...hijas.filter(hecha)].map(x => fila(x, { sub: null, etiqueta: x.fecha ? undefined : null })));
+    const btn = h('button', {
+      type: 'button', class: `tp-subbtn${pleg ? ' plegado' : ''}`, 'aria-expanded': String(!pleg),
+      'aria-label': `${pleg ? 'Mostrar' : 'Ocultar'} subtareas de "${t.titulo}"`, title: pleg ? 'Mostrar subtareas' : 'Ocultar subtareas',
+      onclick: (e) => {
+        e.stopPropagation();
+        const x = !btn.classList.contains('plegado');
+        btn.classList.toggle('plegado', x); cuerpo.classList.toggle('plegado', x); btn.setAttribute('aria-expanded', String(!x));
+        btn.setAttribute('aria-label', `${x ? 'Mostrar' : 'Ocultar'} subtareas de "${t.titulo}"`); btn.title = x ? 'Mostrar subtareas' : 'Ocultar subtareas';
+        E.plegar(clave);
+      },
+    }, h('span', {}, `${hc}/${hijas.length}`), ic('flecha'));
+    el.insertBefore(btn, el.querySelector('.tp-tx').nextSibling);
+    return h('div', { class: 'tp-fam' }, el, cuerpo);
+  }
   function fila(t, { sub = null, etiqueta = undefined, enHoy = false, arrastrable = false } = {}) {
     const esHecha = hecha(t);
     const real = t.copiaRepe ? (d.tarea(t.id) || t) : t;
@@ -273,7 +298,7 @@ export function crearPC(E) {
     }, ck, h('span', { class: 'tp-tx' }, t.titulo, sub ? h('small', {}, sub) : null), Array.isArray(tg) ? tag(tg[0], tg[1]) : tg);
     if (arrastrable) el.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-tarea', t.id); e.dataTransfer.effectAllowed = 'move'; });
     if (recienHechas.has(t.id)) { el.classList.add('llega'); setTimeout(() => recienHechas.delete(t.id), 1500); }
-    return el;
+    return muestraHijas(t) ? conHijas(t, el) : el;
   }
   // Al tildar: se marca, se va con animación y recién ahí se guarda (así se ve el movimiento).
   async function tildar(t, el) {
@@ -282,11 +307,13 @@ export function crearPC(E) {
     el.querySelector('.tp-ck')?.setAttribute('disabled', '');
     recienHechas.add(t.id);
     await new Promise(r => setTimeout(r, 260));
-    el.style.maxHeight = `${el.offsetHeight}px`;
-    el.classList.add('saliendo');
+    // Una subtarea queda en su lugar (tachada); una tarea con subtareas se va junto con ellas.
+    const esHija = el.parentElement?.classList.contains('tp-hijas');
+    const caja = el.parentElement?.classList.contains('tp-fam') ? el.parentElement : el;
+    if (!esHija) { caja.style.maxHeight = `${caja.offsetHeight}px`; caja.classList.add('saliendo'); }
     await new Promise(r => setTimeout(r, 300));
     const r = await E.completar(t);
-    if (r === false) { el.classList.remove('saliendo'); el.classList.toggle('hecha', vuelve); el.style.maxHeight = ''; el.querySelector('.tp-ck')?.removeAttribute('disabled'); recienHechas.delete(t.id); }
+    if (r === false) { caja.classList.remove('saliendo'); caja.style.maxHeight = ''; el.classList.toggle('hecha', vuelve); el.style.maxHeight = ''; el.querySelector('.tp-ck')?.removeAttribute('disabled'); recienHechas.delete(t.id); }
   }
 
   // ── Agregar tarea: caja con "#área · 18:00" a la derecha. Entiende #área, #proyecto, #etiqueta y una hora. ──
@@ -361,9 +388,10 @@ export function crearPC(E) {
     const filaH = (t) => fila(t, { sub: aclaracion(t), enHoy: true });
     const momentos = [['', 'HOY'], ['maniana', 'A LA MAÑANA'], ['tarde', 'A LA TARDE'], ['noche', 'A LA NOCHE']];
     const lista = [
-      venc.length ? [sec(`VENCIDAS · ${venc.length}`, 'r'), venc.map(filaV)] : null,
-      momentos.map(([k, t]) => (en(k).length ? [sec(t), en(k).map(filaH)] : null)),
-      hechas.length && !filtroActivo() ? [sec(`HECHAS HOY · ${hechas.length}`, 'v'), hechas.map(t => fila(t, { sub: nombreArea(t), etiqueta: null }))] : null,
+      // Cada grupo se pliega tocando su título (pedido de Matias) y se recuerda.
+      venc.length ? grupo('hoy:vencidas', 'Vencidas', venc.length, venc.map(filaV), 'r') : null,
+      momentos.map(([k, t]) => (en(k).length ? grupo(`hoy:${k || 'hoy'}`, t, null, en(k).map(filaH)) : null)),
+      hechas.length && !filtroActivo() ? grupo('hoy:hechas', 'Completadas', hechas.length, hechas.map(t => fila(t, { sub: nombreArea(t), etiqueta: null })), 'v') : null,
       !venc.length && !deHoyL.length ? vacio(`Nada para hoy${VER.hoyArea ? ` en ${nArea}` : ''}`, filtroActivo() ? 'Probá sacando algún filtro' : 'Disfrutá el día 🎉') : null,
     ];
 
@@ -521,7 +549,7 @@ export function crearPC(E) {
       lista.push(cab, cuerpoP);
     }
     if (!pf && prog.length) lista.push(grupo(`area:${id}:prog`, 'Programadas', prog.length, prog.map(filaA)));
-    if (!pf && hechasHoyA.length && !filtroActivo()) lista.push(grupo(`area:${id}:hechas`, 'Hechas hoy', hechasHoyA.length, hechasHoyA.map(filaA), 'v'));
+    if (!pf && hechasHoyA.length && !filtroActivo()) lista.push(grupo(`area:${id}:hechas`, 'Completadas', hechasHoyA.length, hechasHoyA.map(filaA), 'v'));
     if (!lista.length) lista.push(vacio(filtroActivo() ? 'Nada con este filtro' : 'Nada pendiente', filtroActivo() ? 'Probá sacando algún filtro' : `Todo al día en ${a.nombre}`));
 
     const venc = ordenar(pend.filter(vencida));
