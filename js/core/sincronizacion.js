@@ -105,8 +105,9 @@ async function cicloServidor() {
   try {
     // La primera vez en este equipo: antes de pasarse al servidor, se trae lo último
     // de Drive, para que no quede afuera nada hecho en otro equipo.
-    if (!(await db.leerMeta('servidor:migrado')) && drive.conectado()) {
-      try { await pasada(); } catch (e) { console.warn('Drive antes de pasar al servidor:', e); }
+    // (Si Drive no estaba conectado en ese momento, se hace apenas se conecte.)
+    if (!(await db.leerMeta('servidor:driveTraido')) && drive.conectado()) {
+      try { await pasada(); await db.escribirMeta('servidor:driveTraido', true); } catch (e) { console.warn('Drive antes de pasar al servidor:', e); }
       fase('sincronizando');
     }
     await servidor.pasada();
