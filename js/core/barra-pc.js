@@ -121,12 +121,15 @@ export function estadoUsuario(tono, texto, desconectado) {
 function abrirMenuUsuario() {
   if (!menuUs.hidden) { menuUs.hidden = true; return; }
   const desconectado = avatar.parentElement.dataset.desconectado === '1';
+  const cuenta = opciones.cuenta?.() || {};
   const op = (ic, texto, alTocar, clase = '') => h('button', { type: 'button', class: `pc-mu ${clase}`, role: 'menuitem', onclick: () => { menuUs.hidden = true; alTocar(); } }, icono(ic), h('span', {}, texto));
   menuUs.replaceChildren(
-    h('div', { class: 'pc-mu-cab' }, h('span', { class: avatar.className }, icono('persona')), h('div', {}, h('b', {}, 'Mi cuenta'), h('small', {}, usTexto.textContent))),
+    h('div', { class: 'pc-mu-cab' }, h('span', { class: avatar.className }, icono('persona')),
+      h('div', {}, h('b', {}, cuenta.nombre || 'Mi cuenta'), cuenta.mail ? h('small', {}, cuenta.mail) : null, h('small', { class: usTexto.className }, usTexto.textContent))),
     desconectado ? op('nube', 'Conectar Drive', opciones.alConectar) : op('girar', 'Sincronizar ahora', opciones.alSincronizar),
+    op('persona', 'Mi perfil', () => { location.hash = '#/ajustes/perfil'; }),
     op('engranaje', 'Configuración', () => { location.hash = '#/ajustes'; }),
-    h('div', { class: 'pc-mu pc-mu-prox' }, icono('salir'), h('span', {}, 'Salir de la cuenta'), h('small', {}, 'llega con los usuarios')),
+    cuenta.mail ? op('salir', 'Salir de la cuenta', opciones.alSalir) : op('persona', 'Entrar', opciones.alEntrar),
   );
   menuUs.hidden = false;
 }

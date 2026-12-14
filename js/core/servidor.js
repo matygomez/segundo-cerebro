@@ -36,6 +36,7 @@ function cargar() {
     const a = app.initializeApp(FIREBASE);
     // Sin la ventanita de Google (no la usamos): la sesión queda guardada en este equipo.
     const au = auth.initializeAuth(a, { persistence: [auth.indexedDBLocalPersistence, auth.browserLocalPersistence] });
+    au.languageCode = 'es';   // los mails de Firebase (cambiar contraseña) llegan en castellano
     const base = fs.getFirestore(a);
     au.onAuthStateChanged((u) => {
       const antes = usuarioActual?.uid;
@@ -58,6 +59,22 @@ export async function usuario() {
 
 // Sin esperar: el mail con el que entraste, si ya se sabe.
 export const mailActual = () => usuarioActual?.email || '';
+export const nombreActual = () => usuarioActual?.displayName || '';
+
+// Tu nombre para mostrar (perfil). Queda guardado en el servidor, igual en todos tus equipos.
+export async function cambiarNombre(nombre) {
+  const { auth, au } = await cargar();
+  if (!au.currentUser) throw new Error('Primero entrá con tu usuario.');
+  await auth.updateProfile(au.currentUser, { displayName: String(nombre).trim() });
+  usuarioActual = au.currentUser;
+  emitir('servidor', 'adentro');
+}
+
+// Firebase te manda un mail con un link para elegir una contraseña nueva.
+export async function recuperarClave(mail) {
+  const { auth, au } = await cargar();
+  await auth.sendPasswordResetEmail(au, String(mail || mailActual()).trim());
+}
 
 export async function entrar(mail, clave) {
   const { auth, au } = await cargar();
@@ -82,6 +99,7 @@ export function mensajeError(e) {
     'auth/missing-password': 'Falta la contraseña.',
     'auth/too-many-requests': 'Demasiados intentos. Esperá unos minutos y probá de nuevo.',
     'auth/network-request-failed': 'No hay conexión con el servidor. Revisá internet.',
+    'auth/missing-email': 'Escribí tu mail.',
     'auth/user-disabled': 'Ese usuario está desactivado en Firebase.',
     'permission-denied': 'El servidor no dejó guardar: revisá las reglas de Firestore.',
     unavailable: 'El servidor no responde. Se reintenta solo.',

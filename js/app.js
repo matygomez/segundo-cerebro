@@ -14,7 +14,7 @@ import { cargar, contexto, listaModulos, iniciarModulos } from './core/registro.
 import { armarBarraPC, marcarBarraPC, dibujarColumna, estadoUsuario } from './core/barra-pc.js';
 import { pantallaAjustes } from './core/ajustes.js';
 import { escuchar } from './core/eventos.js';
-import { h, icono, aviso } from './core/ui.js';
+import { h, icono, aviso, confirmar } from './core/ui.js';
 import { botonBusqueda, abrirBusqueda } from './core/busqueda.js';
 import { ventana } from './core/android.js';
 import { abrirVentana, iniciarAndroid } from './core/android-app.js';
@@ -126,13 +126,17 @@ function dibujarPanel() {
   const tono = fotoCel.firstChild.className;
   panelModulos.replaceChildren(
     h('div', { class: 'panel-us' }, h('span', { class: tono }, icono('persona')),
-      h('div', {}, h('b', {}, 'Mi cuenta'), h('small', { class: tono.split(' ')[1] || '' }, textoSync))),
+      h('div', {}, h('b', {}, servidor.nombreActual() || 'Mi cuenta'),
+        servidor.mailActual() ? h('small', {}, servidor.mailActual()) : null,
+        h('small', { class: tono.split(' ')[1] || '' }, textoSync))),
     h('button', { type: 'button', class: 'panel-bus', onclick: () => { cerrar(); abrirBusqueda(); } }, icono('lupa'), h('span', {}, 'Buscar en todo…')),
     h('div', { class: 'panel-grilla' }, todos.map(m => h('a', {
       href: `#/${m.id}`, class: 'panel-mod', 'aria-current': m.id === actual ? 'page' : null, onclick: cerrar,
     }, icono(m.icono), h('span', {}, m.nombre)))),
     fila('engranaje', 'Configuración', () => { location.hash = '#/ajustes'; }),
-    driveDesconectado ? fila('nube', 'Conectar Drive', conectarDrive) : fila('girar', 'Sincronizar ahora', () => sincronizar()));
+    driveDesconectado ? fila('nube', 'Conectar Drive', conectarDrive) : fila('girar', 'Sincronizar ahora', () => sincronizar()),
+    fila('persona', 'Mi perfil', () => { location.hash = '#/ajustes/perfil'; }),
+    servidor.mailActual() ? fila('salir', 'Salir de la cuenta', salirCuenta) : fila('persona', 'Entrar', mostrarEntrar));
 }
 
 function itemsMenu() {
@@ -166,13 +170,15 @@ function armarCascaron() {
     menu,
     fabCel,
     // PC: barra de módulos y columna del módulo (en el celular no se ven)
-    armarBarraPC({ items: () => itemsMenu(), alBuscar: () => abrirBusqueda(), alSincronizar: () => sincronizar(), alConectar: conectarDrive, alPestanas: dibujarPestanas }),
+    armarBarraPC({ items: () => itemsMenu(), alBuscar: () => abrirBusqueda(), alSincronizar: () => sincronizar(), alConectar: conectarDrive, alPestanas: dibujarPestanas,
+      cuenta: () => ({ nombre: servidor.nombreActual(), mail: servidor.mailActual() }), alSalir: salirCuenta, alEntrar: mostrarEntrar }),
     h('main', { id: 'pantalla', tabindex: '-1' }),
   );
   dibujarMenu();
   dibujarEstado();
   escuchar('sync', dibujarEstado);
   escuchar('sesion', dibujarEstado);
+  escuchar('servidor', dibujarEstado);
   escuchar('preferencias', () => { dibujarMenu(); marcarBarraPC(leerRuta().id, true); });
   matchMedia('(min-width: 900px)').addEventListener('change', () => { abrirPanel(false); dibujarMenu(); });
   window.addEventListener('hashchange', () => abrirPanel(false));
@@ -353,6 +359,12 @@ async function arrancar() {
   iniciarModulos();
   iniciarAndroid();
   revisarEntrada();
+}
+
+// Salir: tus datos quedan en el servidor; en este equipo se vuelve a pedir mail y contraseña.
+async function salirCuenta() {
+  if (!(await confirmar('¿Salir de tu cuenta en este equipo? Lo que no se haya subido espera a que vuelvas a entrar.', { si: 'Salir' }))) return;
+  try { await servidor.salir(); } catch (e) { aviso(servidor.mensajeError(e)); }
 }
 
 // Si este equipo todavía no entró con tu usuario, se pide (una sola vez).

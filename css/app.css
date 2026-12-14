@@ -942,3 +942,4 @@ dialog.bq::backdrop { background: rgb(0 0 0 / 0.6); }
 .entrar-caja .boton { justify-content: center; padding: 12px; }
 .entrar-nota { margin: 0; font-size: 14px; color: var(--tinta-2, #A9A9A9); }
 .entrar-error { margin: 0; color: var(--rojo); font-size: 14px; }
+.entrar-olvido { background: none; border: 0; color: var(--tinta-2); font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; padding: 4px; }

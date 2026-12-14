@@ -16,6 +16,7 @@ import { CARPETA_DRIVE } from '../config.js';
 import { VERSION } from '../modulos.js';
 import * as servidor from './servidor.js';
 import { mostrarEntrar } from './entrar.js';
+import { abrirFormulario } from './formularios.js';
 import { listaModulos } from './registro.js';
 import { navegacion, guardarNavegacion, ordenBarra, MAX_BARRA } from './preferencias.js';
 import { seccionInicio } from './ajustes-inicio.js';
@@ -94,10 +95,22 @@ export function pantallaAjustes(contenedor) {
   // Tu usuario del servidor (Firebase), arriba de Drive.
   function filasServidor(s) {
     const mail = servidor.mailActual();
-    const filas = [h('h2', {}, 'Tu usuario'), h('dl', { class: 'datos' },
-      h('dt', {}, 'Usuario'), h('dd', {}, mail || 'Sin entrar'),
+    const nombre = servidor.nombreActual();
+    const filas = [h('h2', {}, 'Tu perfil'), h('dl', { class: 'datos' },
+      h('dt', {}, 'Nombre'), h('dd', {}, nombre || (mail ? 'Sin nombre' : '—')),
+      h('dt', {}, 'Mail'), h('dd', {}, mail || 'Sin entrar'),
       s.modo === 'servidor' ? [h('dt', {}, 'Última sincronización'), h('dd', {}, fechaRelativa(s.ultima)),
         h('dt', {}, 'Cambios sin subir'), h('dd', {}, String(s.pendientes))] : null)];
+    if (mail) filas.push(h('div', { class: 'botonera' },
+      h('button', { class: 'boton', onclick: async () => {
+        const r = await abrirFormulario({ titulo: 'Tu nombre', textoGuardar: 'Guardar', campos: [{ id: 'nombre', etiqueta: 'Cómo querés que te llame la app', tipo: 'texto', valor: nombre, requerido: true }] });
+        if (!r) return;
+        try { await servidor.cambiarNombre(r.nombre); aviso('Nombre guardado'); } catch (e) { aviso(servidor.mensajeError(e)); }
+      } }, 'Cambiar nombre'),
+      h('button', { class: 'boton', onclick: async () => {
+        if (!(await confirmar(`Te mandamos un mail a ${mail} con un link para elegir una contraseña nueva.`, { si: 'Mandar mail' }))) return;
+        try { await servidor.recuperarClave(mail); aviso('Listo, revisá tu mail (fijate en spam si no llega).'); } catch (e) { aviso(servidor.mensajeError(e)); }
+      } }, 'Cambiar contraseña')));
     if (s.modo === 'servidor' && s.fase === 'error') filas.push(h('p', { class: 'nota error' }, icono('alerta'), ' ', s.error));
     filas.push(h('p', { class: 'nota' }, 'El texto se guarda en tu servidor; fotos y archivos, en Drive. Todos los días queda una copia en Drive › Copias de seguridad (las últimas 30).'));
     filas.push(h('div', { class: 'botonera' }, mail
@@ -243,6 +256,7 @@ export function pantallaAjustes(contenedor) {
   const quitarInicio = seccionInicio(seccionIni);
   // #/ajustes/inicio (o un link desde el Inicio) lleva directo a esta sección.
   if (/inicio$/.test(location.hash)) setTimeout(() => seccionIni.scrollIntoView({ block: 'start' }), 300);
+  if (/perfil$/.test(location.hash)) setTimeout(() => seccionDrive.scrollIntoView({ block: 'start' }), 300);
   dibujarDrive();
   if (drive.configurado()) servidor.usuario().then(() => dibujarDrive()).catch(() => {});
   dibujarModulos();

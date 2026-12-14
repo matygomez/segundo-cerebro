@@ -3,7 +3,7 @@
 // Aparece encima de la app si este equipo todavía no entró.
 // ─────────────────────────────────────────────────────────────
 
-import { entrar, mensajeError } from './servidor.js';
+import { entrar, mensajeError, recuperarClave } from './servidor.js';
 import { sincronizar } from './sincronizacion.js';
 import { h, aviso } from './ui.js';
 
@@ -17,6 +17,11 @@ export function mostrarEntrar() {
   // en este equipo y entrar después (los cambios esperan para subirse).
   const sinRed = h('p', { class: 'entrar-nota' }, 'Sin internet. Para entrar necesitás conexión; podés seguir y entrar más tarde.');
   const despues = h('button', { type: 'button', class: 'boton', onclick: () => cerrar() }, 'Seguir sin entrar');
+  const olvido = h('button', { type: 'button', class: 'entrar-olvido', onclick: async () => {
+    error.hidden = true;
+    try { await recuperarClave(mail.value); aviso('Te mandamos un mail para elegir una contraseña nueva.'); }
+    catch (err) { error.textContent = mensajeError(err); error.hidden = false; }
+  } }, '¿Te olvidaste la contraseña?');
   const red = () => { sinRed.hidden = despues.hidden = navigator.onLine; };
 
   const form = h('form', {
@@ -41,7 +46,7 @@ export function mostrarEntrar() {
   h('p', { class: 'entrar-nota' }, 'Con tu mail y contraseña. Se pide una sola vez en cada equipo.'),
   h('label', {}, h('span', {}, 'Mail'), mail),
   h('label', {}, h('span', {}, 'Contraseña'), clave),
-  error, boton, sinRed, despues);
+  error, boton, olvido, sinRed, despues);
 
   const capa = h('div', { class: 'entrar', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Entrar' }, form);
   function cerrar() {
