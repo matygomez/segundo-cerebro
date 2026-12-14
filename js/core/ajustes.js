@@ -15,7 +15,7 @@ import { idDispositivo } from './datos.js';
 import { CARPETA_DRIVE } from '../config.js';
 import { VERSION } from '../modulos.js';
 import * as servidor from './servidor.js';
-import { mostrarEntrar } from './entrar.js';
+import { mostrarEntrar, salirDeLaCuenta } from './entrar.js';
 import { abrirFormulario } from './formularios.js';
 import { listaModulos } from './registro.js';
 import { navegacion, guardarNavegacion, ordenBarra, MAX_BARRA } from './preferencias.js';
@@ -115,9 +115,7 @@ export function pantallaAjustes(contenedor) {
     filas.push(h('p', { class: 'nota' }, 'El texto se guarda en tu servidor; fotos y archivos, en Drive. Todos los días queda una copia en Drive › Copias de seguridad (las últimas 30).'));
     filas.push(h('div', { class: 'botonera' }, mail
       ? [h('button', { class: 'boton principal', disabled: s.fase === 'sincronizando', onclick: () => sincronizar() }, icono('girar'), s.fase === 'sincronizando' ? 'Sincronizando…' : 'Sincronizar ahora'),
-        h('button', { class: 'boton', onclick: async () => {
-          if (await confirmar('¿Salir de tu usuario en este equipo? Lo que no se subió queda esperando hasta que vuelvas a entrar.', { si: 'Salir' })) await servidor.salir();
-        } }, 'Salir')]
+        h('button', { class: 'boton', onclick: () => salirDeLaCuenta() }, 'Salir')]
       : h('button', { class: 'boton principal', onclick: () => mostrarEntrar() }, icono('persona'), 'Entrar')));
     return filas;
   }

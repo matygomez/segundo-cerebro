@@ -396,7 +396,7 @@ export default {
     let esperaCine = null;
     ctx.alCambiarDatos((e) => { if (e.coleccion === 'notas' || e.coleccion === 'cine') { clearTimeout(esperaCine); esperaCine = setTimeout(() => sincronizarAvisos(ctx, m), 2500); } });
     // Copia legible en Drive: un .md por nota, en carpetas reales.
-    ctx.espejo?.definir('Bitácora', async () => espejoDe(await m.cargar()));
+    ctx.espejo?.definir('', async () => espejoDe(await m.cargar()));
     // Papelera: lo de más de 30 días se borra solo.
     setTimeout(() => m.limpiarPapelera().catch(() => {}), 4000);
     // Recordatorios en Tareas.

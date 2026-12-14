@@ -26,6 +26,8 @@ import { emitir, escuchar } from './eventos.js';
 import * as servidor from './servidor.js';
 import { pendientesServidor } from './datos.js';
 import { copiaDiaria } from './copia.js';
+import { asegurarOrden } from './reordenar.js';
+import { aviso } from './ui.js';
 
 const FORMATO = 1;
 
@@ -107,7 +109,7 @@ async function cicloServidor() {
     // de Drive, para que no quede afuera nada hecho en otro equipo.
     // (Si Drive no estaba conectado en ese momento, se hace apenas se conecte.)
     if (!(await db.leerMeta('servidor:driveTraido')) && drive.conectado()) {
-      try { await pasada(); await db.escribirMeta('servidor:driveTraido', true); } catch (e) { console.warn('Drive antes de pasar al servidor:', e); }
+      try { await pasada({ soloTraer: true }); await db.escribirMeta('servidor:driveTraido', true); } catch (e) { console.warn('Drive antes de pasar al servidor:', e); }
       fase('sincronizando');
     }
     await servidor.pasada();
@@ -125,6 +127,7 @@ async function cicloServidor() {
   // Drive: archivos en espera, copia diaria del texto y copia .md de la Bitácora.
   if (!drive.conectado()) return;
   try {
+    if (await asegurarOrden()) aviso('Listo: ordené tus carpetas de Drive. Todo sigue en su lugar dentro de la app.', { duracion: 8000 });
     await subirPendientes();
     est.archivos = await cantidadPendientes();
     emitir('sync', estadoSync());
@@ -143,7 +146,9 @@ async function enParalelo(lista, cuantas, tarea) {
   await Promise.all(Array.from({ length: Math.min(cuantas, lista.length) }, trabajador));
 }
 
-async function pasada() {
+// soloTraer: la vez que un equipo se pasa al servidor solo lee los .json viejos
+// (no crea carpetas ni sube nada a Drive).
+async function pasada({ soloTraer = false } = {}) {
   let mapa = (await db.leerMeta('drive:mapa')) || { raiz: '', carpetas: {}, archivos: {} };
 
   // Si la carpeta principal se borró en Drive, se rehace y se vuelve a subir todo lo local.
@@ -158,7 +163,8 @@ async function pasada() {
 
   // ── 1. Traer ──
   // Todos los .json de todos los módulos en un solo pedido (antes era uno por módulo, en fila).
-  const carpetas = enRaiz.filter(x => x.mimeType === 'application/vnd.google-apps.folder');
+  // Solo las carpetas con nombre de módulo ("tareas", "finanzas"…): no las de la Bitácora ni las copias.
+  const carpetas = enRaiz.filter(x => x.mimeType === 'application/vnd.google-apps.folder' && /^[a-z0-9][a-z0-9-]{0,60}$/.test(x.name));
   const nombrePorId = new Map(carpetas.map(c => [c.id, c.name]));
   for (const c of carpetas) mapa.carpetas[c.name] = c.id;
   const archivos = carpetas.length ? await drive.jsonDeCarpetas(carpetas.map(c => c.id)) : [];
@@ -178,6 +184,7 @@ async function pasada() {
     mapa.archivos[grupo] = { id: a.id, modificado: a.modifiedTime };
   });
   await db.escribirMeta('drive:mapa', mapa);
+  if (soloTraer) return;
 
   // ── 2. Subir ──
   const pendientes = await db.leerMeta('pendientes', []);

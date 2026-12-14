@@ -22,6 +22,7 @@
 // mismos archivos y no se duplican.
 // ─────────────────────────────────────────────────────────────
 
+import { asegurarOrden } from './reordenar.js';
 import * as drive from './drive.js';
 import * as db from './db.js';
 import { coleccion } from './datos.js';
@@ -52,6 +53,8 @@ async function raizApp() {
 
 // Pone al día la copia de todos los módulos. Devuelve true si quedó trabajo para la próxima.
 export async function espejar() {
+  // Primero el orden nuevo de Drive (una vez), para no crear carpetas en el lugar viejo.
+  await asegurarOrden();
   let quedan = false;
   for (const [modulo, p] of proveedores) {
     try {
@@ -76,7 +79,8 @@ async function espejarModulo(modulo, p) {
   }
   const { carpetas = [], archivos = [] } = (await p.lista()) || {};
   let pedidos = 0;
-  const raiz = await drive.carpeta(p.raiz, await raizApp());
+  // Sin raíz propia (la Bitácora, desde 0.47): las carpetas van directo en "Segundo Cerebro".
+  const raiz = p.raiz ? await drive.carpeta(p.raiz, await raizApp()) : await raizApp();
   pedidos++;
 
   const anotar = async (clave, datos) => {

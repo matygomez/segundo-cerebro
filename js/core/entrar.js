@@ -3,9 +3,30 @@
 // Aparece encima de la app si este equipo todavía no entró.
 // ─────────────────────────────────────────────────────────────
 
-import { entrar, mensajeError, recuperarClave } from './servidor.js';
+import { entrar, salir, mensajeError, recuperarClave } from './servidor.js';
 import { sincronizar } from './sincronizacion.js';
-import { h, aviso } from './ui.js';
+import { pendientesServidor } from './datos.js';
+import * as db from './db.js';
+import * as drive from './drive.js';
+import { h, aviso, confirmar } from './ui.js';
+
+const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+// Salir de la cuenta en este equipo: primero se sube lo pendiente; después se
+// borran tus datos de acá y se desconecta Drive, así nadie más los ve.
+// Todo sigue en el servidor y vuelve a bajar cuando entres de nuevo.
+export async function salirDeLaCuenta() {
+  if (!(await confirmar('¿Salir de tu cuenta en este equipo? Se borran tus datos de este equipo (siguen en el servidor) y se desconecta Drive.', { si: 'Salir' }))) return;
+  aviso('Subiendo lo último antes de salir…');
+  await Promise.race([sincronizar(), esperar(15_000)]).catch(() => {});
+  const sinSubir = (await pendientesServidor()).length + (await db.listarArchivos()).length;
+  if (sinSubir && !(await confirmar(`Hay ${sinSubir} ${sinSubir === 1 ? 'cambio que no se pudo' : 'cambios que no se pudieron'} subir (¿sin internet?). Si salís ahora se pierden.`, { si: 'Salir igual', peligro: true }))) return;
+  try { await salir(); } catch (e) { console.warn(e); }
+  drive.desconectar();
+  await db.borrarTodo();
+  try { await caches.delete('sc-imagenes'); } catch { /* sin copias de imágenes */ }
+  location.reload();
+}
 
 export function mostrarEntrar() {
   if (document.querySelector('.entrar')) return;

@@ -19,7 +19,7 @@ import { botonBusqueda, abrirBusqueda } from './core/busqueda.js';
 import { ventana } from './core/android.js';
 import { abrirVentana, iniciarAndroid } from './core/android-app.js';
 import * as servidor from './core/servidor.js';
-import { mostrarEntrar } from './core/entrar.js';
+import { mostrarEntrar, salirDeLaCuenta } from './core/entrar.js';
 import { cargarPreferencias, visible, barraCelular, esPC, definirOcultosPorDefecto, definirFueraDeBarra } from './core/preferencias.js';
 
 const INICIO = 'home';
@@ -136,7 +136,7 @@ function dibujarPanel() {
     fila('engranaje', 'Configuración', () => { location.hash = '#/ajustes'; }),
     driveDesconectado ? fila('nube', 'Conectar Drive', conectarDrive) : fila('girar', 'Sincronizar ahora', () => sincronizar()),
     fila('persona', 'Mi perfil', () => { location.hash = '#/ajustes/perfil'; }),
-    servidor.mailActual() ? fila('salir', 'Salir de la cuenta', salirCuenta) : fila('persona', 'Entrar', mostrarEntrar));
+    servidor.mailActual() ? fila('salir', 'Salir de la cuenta', salirDeLaCuenta) : fila('persona', 'Entrar', mostrarEntrar));
 }
 
 function itemsMenu() {
@@ -171,7 +171,7 @@ function armarCascaron() {
     fabCel,
     // PC: barra de módulos y columna del módulo (en el celular no se ven)
     armarBarraPC({ items: () => itemsMenu(), alBuscar: () => abrirBusqueda(), alSincronizar: () => sincronizar(), alConectar: conectarDrive, alPestanas: dibujarPestanas,
-      cuenta: () => ({ nombre: servidor.nombreActual(), mail: servidor.mailActual() }), alSalir: salirCuenta, alEntrar: mostrarEntrar }),
+      cuenta: () => ({ nombre: servidor.nombreActual(), mail: servidor.mailActual() }), alSalir: salirDeLaCuenta, alEntrar: mostrarEntrar }),
     h('main', { id: 'pantalla', tabindex: '-1' }),
   );
   dibujarMenu();
@@ -359,12 +359,6 @@ async function arrancar() {
   iniciarModulos();
   iniciarAndroid();
   revisarEntrada();
-}
-
-// Salir: tus datos quedan en el servidor; en este equipo se vuelve a pedir mail y contraseña.
-async function salirCuenta() {
-  if (!(await confirmar('¿Salir de tu cuenta en este equipo? Lo que no se haya subido espera a que vuelvas a entrar.', { si: 'Salir' }))) return;
-  try { await servidor.salir(); } catch (e) { aviso(servidor.mensajeError(e)); }
 }
 
 // Si este equipo todavía no entró con tu usuario, se pide (una sola vez).

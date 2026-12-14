@@ -22,16 +22,20 @@ import * as db from './db.js';
 import * as drive from './drive.js';
 import { nuevoId } from './datos.js';
 import { emitir } from './eventos.js';
+import { asegurarOrden, carpetaDeArchivos } from './reordenar.js';
 import { CARPETA_DRIVE, GOOGLE_API_KEY, GOOGLE_APP_ID } from '../config.js';
 
 const deDrive = (r) => ({ driveId: r.id, nombre: r.name, tipo: r.mimeType || '', url: r.webViewLink || `https://drive.google.com/file/d/${r.id}/view` });
 
+// Los archivos que subís van a "Segundo Cerebro/Archivos de <módulo>"
+// (Bitácora: "Archivos para revisar"). Antes de la primera subida se
+// ordena Drive (reordenar.js), para no crear la carpeta dos veces.
 async function carpetaAdjuntos(modulo) {
+  await asegurarOrden();
   const mapa = (await db.leerMeta('drive:mapa')) || { raiz: '', carpetas: {}, archivos: {} };
   if (!mapa.raiz) mapa.raiz = await drive.carpeta(CARPETA_DRIVE);
-  if (!mapa.carpetas[modulo]) mapa.carpetas[modulo] = await drive.carpeta(modulo, mapa.raiz);
-  const clave = `${modulo}/adjuntos`;
-  if (!mapa.carpetas[clave]) mapa.carpetas[clave] = await drive.carpeta('adjuntos', mapa.carpetas[modulo]);
+  const clave = `archivos:${modulo}`;
+  if (!mapa.carpetas[clave]) mapa.carpetas[clave] = await drive.carpeta(carpetaDeArchivos(modulo), mapa.raiz);
   await db.escribirMeta('drive:mapa', mapa);
   return mapa.carpetas[clave];
 }
