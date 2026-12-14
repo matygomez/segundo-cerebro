@@ -2,3 +2,5 @@ android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
+# La firma de la app de Android vive en el secreto FIRMA_P12 (nunca en el repo)
+android/firma.p12

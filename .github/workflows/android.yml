@@ -1,7 +1,8 @@
 # Arma la app de Android y la publica en "Releases" de GitHub, de donde se baja
 # con el link fijo .../releases/latest/download/segundo-cerebro.apk
-# Corre sola cuando cambia algo de android/. La clave de la firma va en el
-# secreto CLAVE_FIRMA del repo (Settings → Secrets and variables → Actions).
+# Corre sola cuando cambia algo de android/. La firma (archivo .p12 en base64) va en
+# el secreto FIRMA_P12 y su clave en CLAVE_FIRMA (Settings → Secrets and variables → Actions).
+# La firma NUNCA se sube al repo (se borró de todo el historial el 2026-12-14).
 name: App Android
 
 on:
@@ -25,6 +26,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
+      # La firma no está en el repo (desde 0.49): vive en el secreto FIRMA_P12 (el archivo .p12 en base64).
+      - name: Poner la firma
+        working-directory: android
+        env:
+          FIRMA_P12: ${{ secrets.FIRMA_P12 }}
+        run: |
+          if [ -z "$FIRMA_P12" ]; then echo "::error::Falta el secreto FIRMA_P12 (la firma de la app en base64)."; exit 1; fi
+          echo "$FIRMA_P12" | base64 -d > firma.p12
       - name: Armar el APK
         working-directory: android
         env:
