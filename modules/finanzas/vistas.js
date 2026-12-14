@@ -110,8 +110,7 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
       h('div', { class: 'fz-acciones' },
         h('button', { type: 'button', class: 'boton principal', onclick: () => abrirMovimiento(ctx, m, d, 'gasto') }, ic('menos'), 'Gasto'),
         h('button', { type: 'button', class: 'boton', onclick: () => abrirMovimiento(ctx, m, d, 'ingreso') }, ic('mas'), 'Ingreso'),
-        h('button', { type: 'button', class: 'boton', onclick: () => abrirMovimiento(ctx, m, d, 'transferencia') }, ic('transferir'), 'Transferencia'),
-        h('a', { href: '#/ajustes/finanzas', class: 'boton fz-config', 'aria-label': 'Configurar Finanzas', title: 'Cuentas, crédito, categorías e inversiones' }, ic('engranaje'))),
+        h('button', { type: 'button', class: 'boton', onclick: () => abrirMovimiento(ctx, m, d, 'transferencia') }, ic('transferir'), 'Transferencia')),
       h('nav', { class: 'fz-pestanas' },
         h('a', { href: '#/finanzas', 'aria-current': vista === 'panel' || vista === 'detalle' ? 'page' : false }, 'Panel'),
         h('a', { href: '#/finanzas/movimientos', 'aria-current': vista === 'movimientos' ? 'page' : false }, 'Movimientos'),
@@ -841,10 +840,11 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
     entrada();
     if (vista === 'movimientos') return vistaMovimientos(cuerpo, ctx, m, d, { mes: mesVista, alCambiarMes: (mes) => { mesVista = mes; dibujar(); avisarColumna(); } });
     if (vista === 'config') { ctx.navegar('ajustes/finanzas'); return undefined; }
-    if (vista === 'analisis') { vistaAnalisis(cuerpo, ctx, m, d, { mes: mesVista }); return; }
+    if (vista === 'analisis') { vistaAnalisis(cuerpo, ctx, m, d, { mes: mesVista }); return ajustarAlto(); }
     cuerpo.classList.toggle('fz-det-pc', esPC() && vista === 'detalle');
     cuerpo.dataset.det = vista === 'detalle' ? clave : '';
     poner(cuerpo, vista === 'detalle' ? vistaDetalle() : vistaPanel());
+    ajustarAlto();
   }
 
   // Como en Tareas: al entrar a una vista los cuadros aparecen uno detrás de otro
@@ -857,6 +857,10 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
     setTimeout(() => cuerpo.classList.remove('entra'), 900);
   }
 
+
+  // Regla base: en la PC todo entra en una pantalla sin desplazar. Lo hace app.js para toda
+  // pantalla (molde.encajar); acá solo se le avisa que cambió el contenido.
+  function ajustarAlto() { dispatchEvent(new Event('mo-encajar')); }
 
   let espera = null;
   const quitar = ctx.alCambiarDatos(() => {
@@ -873,7 +877,7 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
 
   // Si cambia de celular a PC (o al revés), cambia la cabecera y el Disponible.
   let eraPC = esPC();
-  const alRedimensionar = () => { if (esPC() !== eraPC) { eraPC = esPC(); dibujar(); } };
+  const alRedimensionar = () => { if (esPC() !== eraPC) { eraPC = esPC(); dibujar(); } else ajustarAlto(); };
   addEventListener('resize', alRedimensionar);
   redibujarPantalla = dibujar;
   dibujar();

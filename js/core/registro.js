@@ -157,7 +157,7 @@ export function contexto(moduloId) {
       FERIADOS_AR: calendario.FERIADOS_AR,
     },
     // Molde común de las pantallas (paneles en cuadrícula en la PC, en columna en el celular).
-    molde: { pantalla: molde.pantalla, panel: molde.panel, vacio: molde.vacio, detalle: molde.detalle },
+    molde: { pantalla: molde.pantalla, panel: molde.panel, vacio: molde.vacio, detalle: molde.detalle, encajar: molde.encajar, vigilarEncaje: molde.vigilarEncaje },
     // Búsqueda en toda la app.
     busqueda: { abrir: (texto) => abrirBusqueda(texto), barra: () => barraBusqueda() },
     inicio: {

@@ -12,10 +12,10 @@
 //   #/tareas/proximos             igual que /hoy/proximos
 //   #/tareas/bandeja              #/tareas/area/<id>
 //   #/tareas/proyecto/<id>        #/tareas/seccion/<id>
-//   #/tareas/buscar               #/tareas/filtro/<id>
+//   #/tareas/papelera · /archivados  #/tareas/filtro/<id>
 // ─────────────────────────────────────────────────────────────
 
-import { crearModelo, hoy, sumarDias, diasEntre, hecha, vencida, programada, ordenar, ordenarManual, aplicarFiltro, textoFecha, textoRepeticion, textoDuracion } from './modelo.js';
+import { crearModelo, hoy, sumarDias, diasEntre, hecha, vencida, programada, ordenar, ordenarManual, textoFecha, textoRepeticion, textoDuracion } from './modelo.js';
 import { abrirEditor, menu, pedirNombre, pedirFiltro, poner } from './editor.js';
 import { hacerOrdenable } from './arrastre.js';
 import { sincronizarCalendario, configCalendarios, CLAVE_AJUSTE as CLAVE_CALENDARIOS } from './calendario.js';
@@ -23,12 +23,10 @@ import { crearPC } from './pc.js';
 
 // La pantalla abierta en la PC atiende los botones de abajo de la columna
 // (Filtros y Configurar), que dibuja la app afuera del módulo.
-let pcAbierta = null, configAbierta = null, papeleraAbierta = null, archivadosAbiertos = null;
+let pcAbierta = null, configAbierta = null;
 export const abrirFiltrosPC = (boton) => pcAbierta?.abrirFiltros(boton);
 export const abrirConfigPC = () => configAbierta?.();
-// Desde Configuración › Tareas › Más: devuelven true si la pantalla de Tareas ya estaba lista para abrirla.
-export const abrirPapeleraPC = () => { if (!papeleraAbierta) return false; papeleraAbierta(); return true; };
-export const abrirArchivadosPC = () => { if (!archivadosAbiertos) return false; archivadosAbiertos(); return true; };
+
 
 // Íconos propios del módulo (mismo estilo de línea que el resto de la app).
 const TRAZOS = {
@@ -387,7 +385,6 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
   if (vista === 'sin-area') vista = 'bandeja';
   const idRuta = vista === 'hoy' ? '' : sub[1] || '';
   let d = await m.cargar();
-  let consulta = '';
 
   const esPC = () => window.matchMedia('(min-width: 900px)').matches;
   const claveHojas = () => (esPC() ? 'hojas-pc' : 'hojas-cel');
@@ -460,9 +457,7 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
     h('header', { class: 'cabecera-pantalla tr-cabecera' },
       h('h1', {}, 'Tareas'),
       h('div', { class: 'tr-herramientas' },
-        h('a', { href: '#/tareas/buscar', class: 'boton-icono', 'aria-label': 'Buscar tareas', title: 'Buscar' }, ic('buscar')),
         h('button', { type: 'button', class: 'boton-icono', 'aria-label': 'Filtros guardados', title: 'Filtros', onclick: abrirFiltros }, ic('filtro')),
-        h('button', { type: 'button', class: 'boton-icono', 'aria-label': 'Configurar Tareas', title: 'Configurar Tareas', onclick: abrirConfig }, ic('engranaje')),
         h('button', { type: 'button', class: 'boton principal tr-nueva-arriba', onclick: () => abrir(null, valoresPorDefecto()) }, icono('mas'), 'Nueva tarea'))),
     barraHojas, cuerpo);
   contenedor.replaceChildren(zona, nueva);
@@ -621,41 +616,40 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
     }).sort((a, b) => b.cuando - a.cuando);
   }
 
-  function abrirPapelera() {
-    const contenido = h('div', { class: 'tr-config' });
-    let dlg;
-    function pintar() {
-      const grupos = gruposPapelera();
-      const icTipo = { areas: (x) => iconoArea(x), proyectos: (x) => iconoProyecto(x), secciones: () => 'seccion', tareas: () => 'proyecto' };
-      poner(contenido,
-        h('p', { class: 'nota' }, 'Lo eliminado queda acá 30 días y después se borra solo.'),
-        grupos.length ? grupos.map(g => {
-          const quedan = Math.max(1, 30 - Math.floor((Date.now() - g.cuando) / 86_400_000));
-          const nT = g.items.filter(x => x.tipo === 'tareas').length;
-          return h('div', { class: 'tr-pap' }, ic(icTipo[g.raiz.tipo](g.raiz.item)),
-            h('span', {}, g.raiz.item.nombre || g.raiz.item.titulo, nT && g.raiz.tipo !== 'tareas' ? h('small', {}, ` · con ${nT} tarea${nT > 1 ? 's' : ''}`) : null),
-            h('small', {}, `${quedan} día${quedan > 1 ? 's' : ''}`),
-            h('button', { type: 'button', class: 'tr-chip', onclick: async () => { await m.recuperar(g.grupo); ctx.aviso('Recuperado'); dlg.close(); } }, 'Recuperar'));
-        }) : nada('La papelera está vacía.'));
-    }
-    pintar();
-    dlg = ventana('Papelera', contenido, {
-      botones: d.papelera.length ? [h('button', { type: 'button', class: 'boton peligro', onclick: async () => {
-        if (await ctx.confirmar('¿Vaciar la papelera? Lo que está ahí se borra para siempre.', { si: 'Vaciar', peligro: true })) { await m.vaciarPapelera(); ctx.aviso('Papelera vacía'); dlg.close(); }
-      } }, 'Vaciar papelera')] : null,
-    });
+  // Papelera y Archivados: desde 0.49 son vistas de Tareas (pestañas de la columna), no ventanas.
+
+  function vistaPapelera() {
+    const grupos = gruposPapelera();
+    const icTipo = { areas: (x) => iconoArea(x), proyectos: (x) => iconoProyecto(x), secciones: () => 'seccion', tareas: () => 'proyecto' };
+    const vaciar = async () => {
+      if (await ctx.confirmar('¿Vaciar la papelera? Lo que está ahí se borra para siempre.', { si: 'Vaciar', peligro: true })) { await m.vaciarPapelera(); ctx.aviso('Papelera vacía'); }
+    };
+    return [
+      tituloVista('papelera', 'Papelera', null, d.papelera.length ? h('button', { type: 'button', class: 'tr-chip', onclick: vaciar }, 'Vaciar papelera') : null),
+      h('p', { class: 'nota' }, 'Lo eliminado queda acá 30 días y después se borra solo.'),
+      grupos.length ? grupos.map(g => {
+        const quedan = Math.max(1, 30 - Math.floor((Date.now() - g.cuando) / 86_400_000));
+        const nT = g.items.filter(x => x.tipo === 'tareas').length;
+        return h('div', { class: 'tr-pap' }, ic(icTipo[g.raiz.tipo](g.raiz.item)),
+          h('span', {}, g.raiz.item.nombre || g.raiz.item.titulo, nT && g.raiz.tipo !== 'tareas' ? h('small', {}, ` · con ${nT} tarea${nT > 1 ? 's' : ''}`) : null),
+          h('small', {}, `${quedan} día${quedan > 1 ? 's' : ''}`),
+          h('button', { type: 'button', class: 'tr-chip', onclick: async () => { await m.recuperar(g.grupo); ctx.aviso('Recuperado'); } }, 'Recuperar'));
+      }) : nada('La papelera está vacía.'),
+    ];
   }
 
-  function abrirArchivados() {
+  function vistaArchivados() {
     const items = [
       ...d.areas.filter(a => a.archivada).map(a => ({ ic: iconoArea(a), nombre: a.nombre, detalle: 'Área', restaurar: () => m.archivarArea(a.id, false) })),
       ...d.proyectos.filter(p => p.archivado).map(p => ({ ic: iconoProyecto(p), nombre: p.nombre, detalle: `Proyecto de ${d.area(p.areaId)?.nombre || '—'}`, restaurar: () => m.archivarProyecto(p.id, false) })),
-      ...d.secciones.filter(s => s.archivada).map(s => ({ ic: 'seccion', nombre: s.nombre, detalle: `Sección de ${d.proyecto(s.proyectoId)?.nombre || '—'}`, restaurar: () => m.archivarSeccion(s.id, false) })),
+      ...d.secciones.filter(x => x.archivada).map(x => ({ ic: 'seccion', nombre: x.nombre, detalle: `Sección de ${d.proyecto(x.proyectoId)?.nombre || '—'}`, restaurar: () => m.archivarSeccion(x.id, false) })),
     ];
-    const dlg = ventana('Archivados', h('div', { class: 'tr-config' },
+    return [
+      tituloVista('archivo', 'Archivados', null),
       h('p', { class: 'nota' }, 'Lo archivado no se ve en las listas, pero sus tareas con fecha siguen apareciendo en Hoy.'),
       items.length ? items.map(x => h('div', { class: 'tr-pap' }, ic(x.ic), h('span', {}, x.nombre, h('small', {}, ` · ${x.detalle}`)),
-        h('button', { type: 'button', class: 'tr-chip', onclick: async () => { await x.restaurar(); ctx.aviso(`"${x.nombre}" restaurado`); dlg.close(); } }, 'Restaurar'))) : nada('No hay nada archivado.')));
+        h('button', { type: 'button', class: 'tr-chip', onclick: async () => { await x.restaurar(); ctx.aviso(`"${x.nombre}" restaurado`); } }, 'Restaurar'))) : nada('No hay nada archivado.'),
+    ];
   }
 
   // ── Menús de área, proyecto y sección ──
@@ -990,33 +984,11 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
 
   // ── Filtro guardado ──
 
-  // ── Búsqueda ──
-
-  const zonaResultados = h('div', { class: 'tr-resultados' });
-  function dibujarResultados() {
-    if (!consulta.trim()) { poner(zonaResultados, h('p', { class: 'nota' }, 'Buscá por título, notas o etiqueta (por ejemplo #compras).')); return; }
-    const encontradas = aplicarFiltro(d.tareas, { texto: consulta, incluirHechas: true });
-    const pend = encontradas.filter(t => !hecha(t)), hechas = encontradas.filter(hecha);
-    poner(zonaResultados,
-      encontradas.length ? null : h('p', { class: 'nota' }, 'No hay tareas que coincidan.'),
-      pend.length ? lista(pend) : null,
-      hechas.length ? h('details', { class: 'tr-hechas' }, h('summary', {}, `Completadas (${hechas.length})`), lista(hechas)) : null);
-  }
-  function vistaBuscar() {
-    const campo = h('input', {
-      type: 'search', value: consulta, placeholder: 'Buscar tareas', 'aria-label': 'Buscar tareas', autocomplete: 'off',
-      oninput: (e) => { consulta = e.target.value; dibujarResultados(); },
-    });
-    setTimeout(() => campo.focus(), 0);
-    dibujarResultados();
-    return [volver('#/tareas', 'Tareas'), campo, zonaResultados];
-  }
-
   // ── Dibujo ──
 
   const VISTAS = {
     // Resumen, Hoy, Próximos, Bandeja, áreas y filtros están en pc.js (PC y celular).
-    proyecto: vistaProyecto, seccion: vistaSeccion, buscar: vistaBuscar,
+    proyecto: vistaProyecto, seccion: vistaSeccion, papelera: vistaPapelera, archivados: vistaArchivados,
   };
 
   // Modo compacto: encabezado "Repetición · Fecha" arriba de la primera lista.
@@ -1048,13 +1020,11 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
   });
   pcAbierta = pc;
   configAbierta = abrirConfig;
-  papeleraAbierta = abrirPapelera;
-  archivadosAbiertos = abrirArchivados;
 
   let primeraVez = true;
   function dibujar() {
     // Desde 0.42 el celular usa las mismas pantallas que la PC (acomodadas en una columna, tareas-pc.css).
-    // Lo que no es Proyecto, Sección ni Buscar va a las pantallas de pc.js (si la ruta no existe, al Resumen).
+    // Lo que no es Proyecto, Sección, Papelera ni Archivados va a las pantallas de pc.js (si la ruta no existe, al Resumen).
     const nuevaPC = pc.vista(vista, idRuta) || (VISTAS[vista] ? null : pc.vista('inicio'));
     // Todas las pantallas de Tareas usan el molde común (0.49): las de pc.js y, acá abajo, Proyecto, Sección y Buscar.
     zona.classList.add('tr-pc');
@@ -1072,7 +1042,6 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
     const cfg = configHojas();
     dibujarHojas(cfg);
     cuerpo.classList.toggle('tr-compacto', cfg.compacto);
-    if (vista === 'buscar' && !primeraVez) { dibujarResultados(); return; }
     const scroll = window.scrollY;
     ordenVista = { por: 'manual', sentido: 'asc', agrupar: '' };
     // El título de la vista (y sus botones) va a la cabecera del panel; la miga "← Área", debajo del título.
@@ -1081,7 +1050,7 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
     const miga = piezas.find(x => x.classList?.contains('tr-miga'));
     const resto = piezas.filter(x => x !== tit && x !== miga);
     const panelVista = ctx.molde.panel({
-      titulo: tit ? [...tit.querySelector('h2').childNodes] : vista === 'buscar' ? 'Buscar tareas' : '',
+      titulo: tit ? [...tit.querySelector('h2').childNodes] : '',
       sub: miga || '', extra: tit?.querySelector('.tr-titulo-acc') || null,
       cuerpo: resto, ancho: 'todo', clase: 'tp-card tr-vista', claseCab: 'tp-kcab', claseCuerpo: 'tp-cuerpo',
     });
@@ -1121,7 +1090,7 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
   return () => {
     quitar(); clearTimeout(espera); window.removeEventListener('resize', alCambiarAncho);
     clearInterval(reloj); pc.cerrarFiltros();
-    if (pcAbierta === pc) { pcAbierta = null; configAbierta = null; papeleraAbierta = null; archivadosAbiertos = null; }
+    if (pcAbierta === pc) { pcAbierta = null; configAbierta = null; }
     document.removeEventListener('pointerdown', alTocarAfuera, true);
     if (abridor) abridor = null;
     det.cerrar();
@@ -1131,12 +1100,6 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
 // ── Configuración de Tareas ──
 // Desde 0.49 vive en Configuración › Tareas (core/ajustes.js le presta el lugar): Vista, Hojas,
 // Google Calendar y Más (papelera y archivados), cada uno en un panel del molde común.
-const esperar = (ms) => new Promise(r => setTimeout(r, ms));
-// Papelera y Archivados son ventanas de la pantalla de Tareas: se abre Tareas y, cuando está lista, la ventana.
-async function abrirEnTareas(abrir) {
-  location.hash = '#/tareas';
-  for (let i = 0; i < 20 && !abrir(); i++) await esperar(150);
-}
 export async function configuracionTareas(contenedor, ctx) {
   cargarEstilos();
   const { h } = ctx;
@@ -1192,8 +1155,8 @@ export async function configuracionTareas(contenedor, ctx) {
       h('p', { class: 'nota' }, esPC() ? 'Las vistas de la columna de Tareas en la PC: cuáles se ven y cómo.' : 'Las pestañas de arriba en el celular: cuáles se ven, en qué orden y cómo (ícono, nombre o los dos).'),
       filas);
     poner(pMas,
-      h('button', { type: 'button', class: 'tr-cfg-item', onclick: () => abrirEnTareas(abrirPapeleraPC) }, ic('papelera'), h('span', {}, 'Papelera'), h('small', {}, String(enPapelera))),
-      h('button', { type: 'button', class: 'tr-cfg-item', onclick: () => abrirEnTareas(abrirArchivadosPC) }, ic('archivo'), h('span', {}, 'Archivados'), h('small', {}, String(archivados))));
+      h('a', { href: '#/tareas/archivados', class: 'tr-cfg-item' }, ic('archivo'), h('span', {}, 'Archivados'), h('small', {}, String(archivados))),
+      h('a', { href: '#/tareas/papelera', class: 'tr-cfg-item' }, ic('papelera'), h('span', {}, 'Papelera'), h('small', {}, String(enPapelera))));
   }
   // ── Google Calendar (solo lectura) ──
   function seccionCalendario() {

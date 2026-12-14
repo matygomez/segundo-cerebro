@@ -268,7 +268,6 @@ export function pantallaInicio(ctx, m, d, main) {
   cont.push(cabecera(ctx, {
     titulo: 'Bitácora', marca: icono('bitacora'),
     botones: [
-      h('a', { href: '#/ajustes/bitacora', class: 'boton-icono', title: 'Configurar Bitácora', 'aria-label': 'Configurar Bitácora' }, ic('ajustes')),
       h('a', { href: '#/bitacora/pendientes', class: 'boton', title: 'Subir y ordenar archivos' }, ic('clip'), 'Archivos', d.totalRevisar ? h('span', { class: 'bt-or-num' }, String(d.totalRevisar)) : null),
       botonNueva(ctx, m, d, BANDEJA),
     ],

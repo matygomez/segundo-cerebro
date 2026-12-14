@@ -13,6 +13,7 @@ import { iniciarSincronizacion, estadoSync, sincronizar } from './core/sincroniz
 import { cargar, contexto, listaModulos, iniciarModulos } from './core/registro.js';
 import { armarBarraPC, marcarBarraPC, dibujarColumna, estadoUsuario } from './core/barra-pc.js';
 import { pantallaAjustes, defAjustes } from './core/ajustes.js';
+import { vigilarEncaje } from './core/molde.js';
 import { escuchar } from './core/eventos.js';
 import { h, icono, aviso } from './core/ui.js';
 import { botonBusqueda, abrirBusqueda } from './core/busqueda.js';
@@ -345,6 +346,9 @@ async function arrancar() {
   window.addEventListener('hashchange', mostrar);
   await mostrar();
   iniciarSincronizacion();
+  // Regla base: en la PC cada pantalla entra entera en la ventana, sin desplazar (si no entra, se achica).
+  const pant = document.getElementById('pantalla');
+  if (pant) vigilarEncaje(pant, pant);
   registrarServiceWorker();
   iniciarModulos();
   iniciarAndroid();

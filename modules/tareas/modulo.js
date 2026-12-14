@@ -77,6 +77,11 @@ export default {
           .map(a => pest(a.id, a.nombre, a.icono || 'carpeta', `#/tareas/area/${a.id}`, 0, vista === 'area' && id === a.id)) },
         ...(d.filtros.length ? [{ titulo: 'Mis filtros', pestañas: d.filtros
           .map(f => pest(f.id, f.nombre, f.icono || 'filtro', `#/tareas/filtro/${f.id}`, f.numero ? contar(f) : 0, vista === 'filtro' && id === f.id)) }] : []),
+        // Lo guardado aparte (0.49: antes eran ventanas que se abrían desde la configuración).
+        { titulo: 'Guardado', pestañas: [
+          pest('archivados', 'Archivados', 'archivo', '#/tareas/archivados', d.areas.filter(a => a.archivada).length + d.proyectos.filter(p => p.archivado).length + d.secciones.filter(s => s.archivada).length, vista === 'archivados'),
+          pest('papelera', 'Papelera', 'papelera', '#/tareas/papelera', new Set(d.papelera.map(x => x.item.papeleraGrupo || x.item.id)).size, vista === 'papelera'),
+        ] },
       ],
       filtros: (boton) => abrirFiltrosPC(boton),
       configurar: '#/ajustes/tareas',

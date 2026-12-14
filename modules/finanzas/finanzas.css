@@ -18,11 +18,10 @@
   #pantalla:has(.fz-cabecera) { max-width: none; }
   #pantalla:has(.fz-columnas[data-n="3"]), #pantalla:has(.fz-columnas[data-n="2"]) { padding-bottom: 12px; }
   .fz-cuerpo:has(> .fz-columnas) { padding-bottom: 0; }
-  /* 0.49: sin zoom. El panel mide justo la pantalla y cada columna se desplaza por dentro si no le entra. */
+  /* Todo en una pantalla, sin desplazar: si no entra, molde.encajar achica todo (regla base del molde). */
   #pantalla:has(.fz-cuerpo) { padding: 12px 14px 14px; }
-  .fz-columnas[data-n="3"], .fz-columnas[data-n="2"] { align-items: stretch; height: calc(100dvh - 26px); gap: var(--panel-separacion); }
-  .fz-columnas[data-n="3"] .fz-col, .fz-columnas[data-n="2"] .fz-col { min-height: 0; overflow-y: auto; gap: var(--panel-separacion); scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
-  .fz-det-pc, .fz-cuerpo[data-vista="analisis"] { max-height: calc(100dvh - 26px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
+  .fz-columnas[data-n="3"], .fz-columnas[data-n="2"] { align-items: stretch; min-height: calc(100dvh - 26px); gap: var(--panel-separacion); }
+  .fz-columnas[data-n="3"] .fz-col, .fz-columnas[data-n="2"] .fz-col { gap: var(--panel-separacion); }
   .fz-columnas[data-n="3"] .fz-col > .fz-cuadro:last-child, .fz-columnas[data-n="2"] .fz-col > .fz-cuadro:last-child { flex: 1; }
 }
 /* Disponible de la PC (cuadro con la cuenta de dónde sale) */

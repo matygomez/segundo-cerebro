@@ -114,8 +114,7 @@ export async function pantallaResumen(contenedor, ctx, sub = []) {
   contenedor.replaceChildren(h('div', { class: 'rs' },
     h('header', { class: 'rs-cab' },
       h('div', {}, h('h1', {}, 'Resumen'), h('p', { class: 'nota' }, 'Cómo te fue, en qué estás y hacia dónde vas.')),
-      h('nav', { class: 'rs-pest' }, pc ? h('a', { href: '#/home' }, '‹ Inicio') : tab('hoy', 'Hoy', '/hoy'), tab('semana', 'Semana', '/semana'), tab('mes', 'Mes', '/mes'), pc ? null : tab('est', 'Estadísticas', '/est'),
-        h('a', { href: '#/resumen/config', class: pestana === 'config' ? 'sel' : '', title: 'Configurar Resumen', 'aria-label': 'Configurar Resumen' }, '⚙'))),
+      h('nav', { class: 'rs-pest' }, pc ? h('a', { href: '#/home' }, '‹ Inicio') : tab('hoy', 'Hoy', '/hoy'), tab('semana', 'Semana', '/semana'), tab('mes', 'Mes', '/mes'), pc ? null : tab('est', 'Estadísticas', '/est'))),
     cuerpo));
 
   if (pestana === 'hoy') return pantallaHoy(cuerpo, ctx, m);

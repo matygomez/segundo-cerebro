@@ -41,6 +41,37 @@ export function panel({ titulo = '', sub = '', enlace = null, extra = null, arri
     cab, arriba, h('div', { class: `mo-cuerpo ${claseCuerpo}`.trim() }, cuerpo));
 }
 
+// ── Regla base: en la PC todo entra en UNA pantalla, sin desplazar ──
+// Si el contenido no entra en lo que queda de la ventana, se achica todo junto (zoom), nunca
+// menos del 60 %. Se mide sin zoom y con el ancho real (getBoundingClientRect), así no salta.
+// En el celular no se achica: se baja con el dedo, como siempre.
+export function encajar(el, { min = 0.6 } = {}) {
+  if (!el?.isConnected) return;
+  const pc = matchMedia('(min-width: 900px)').matches;
+  const antes = el.style.zoom;
+  el.style.zoom = '';
+  if (!pc) return;
+  const arriba = Math.max(0, el.getBoundingClientRect().top + window.scrollY);
+  const lugar = window.innerHeight - arriba;
+  const alto = el.scrollHeight;
+  // 2 px de tolerancia: las pantallas que ya miden justo la ventana no se tocan.
+  const z = alto > lugar + 2 ? String(Math.max(min, Math.floor((lugar / alto) * 1000) / 1000)) : '';
+  el.style.zoom = z;
+  if (z !== antes) el.dispatchEvent(new Event('mo-encajado'));
+}
+// Vuelve a encajar cuando cambia lo de adentro (paneles que se dibujan después) o el tamaño de la ventana.
+export function vigilarEncaje(el, hijo = el.firstElementChild) {
+  let espera = 0;
+  const otra = () => { cancelAnimationFrame(espera); espera = requestAnimationFrame(() => encajar(el)); };
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(otra) : null;
+  if (hijo) ro?.observe(hijo);
+  addEventListener('resize', otra);
+  addEventListener('mo-encajar', otra);   // un módulo avisa que cambió lo de adentro
+  // Cuando la pantalla deja de estar en la página, se deja de mirar.
+  const mo = new MutationObserver(() => { if (!el.isConnected) { ro?.disconnect(); removeEventListener('resize', otra); mo.disconnect(); } });
+  requestAnimationFrame(() => { otra(); if (el.parentNode) mo.observe(document.body, { childList: true, subtree: true }); });
+}
+
 // La pantalla entera: la cuadrícula con los paneles.
 //   columnas: cuántas como máximo en la PC (las columnas se acomodan solas al ancho).
 //   cuadricula: { columnas: 12, filas: 'repeat(6, minmax(0, 1fr))' } para un tablero de lugares fijos
@@ -53,8 +84,12 @@ export function pantalla(paneles, { clase = '', columnas = 3, llenar = true, cua
     ? `--mo-cols:${cuadricula.columnas};--mo-plantilla:repeat(${cuadricula.columnas}, minmax(0, 1fr));--mo-filas:${cuadricula.filas || 'none'}`
     : `--mo-cols:${columnas}`;
   const clases = ['mo', llenar ? '' : 'mo-auto', cuadricula ? 'mo-fija' : '', animar ? '' : 'mo-quieto', clase].filter(Boolean).join(' ');
-  return h('div', { class: clases, style: estilo },
+  const el = h('div', { class: clases, style: estilo },
     h('div', { class: 'mo-grilla' }, paneles.filter(Boolean)));
+  // Con llenar, los paneles miden la pantalla y lo largo se baja adentro de cada uno.
+  // Sin llenar (listas, configuración), si no entra se achica todo: lo hace app.js con
+  // encajar() sobre la pantalla entera (regla base, vale para todos los módulos).
+  return el;
 }
 
 // ── Detalle al costado (PC) ─────────────────────────────────

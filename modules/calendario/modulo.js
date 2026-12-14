@@ -67,25 +67,26 @@ function abrirTecladoYa() {
 }
 
 // Configuración del Calendario (vale para Semana y Mes).
-async function abrirConfigCal(ctx, alCerrar) {
-  const { h, icono } = ctx;
-  const cfg = await leerConfig(ctx);
-  const fila = (texto, opciones, actual, clave) => h('div', { class: 'cl-cfg-fila' }, h('span', {}, texto),
-    h('span', { class: 'cl-seg', role: 'group', 'aria-label': texto }, opciones.map(([v, t]) => h('button', {
-      type: 'button', class: v === actual ? 'activo' : '', 'aria-pressed': String(v === actual),
-      onclick: async () => { await guardarConfig(ctx, cfg, { [clave]: v }); dlg.close(); abrirConfigCal(ctx, alCerrar); },
-    }, t))));
-  const dlg = h('dialog', { class: 'hoja cl-config' },
-    h('header', { class: 'hoja-cabecera' }, h('h2', {}, 'Configurar Calendario'),
-      h('button', { type: 'button', class: 'boton-icono', 'aria-label': 'Cerrar', onclick: () => dlg.close() }, icono('cerrar'))),
-    fila('La semana empieza el', [['lunes', 'Lunes'], ['domingo', 'Domingo']], cfg.semana, 'semana'),
-    fila('Tareas que se repiten', [[true, 'Mostrar'], [false, 'No']], cfg.repetidas, 'repetidas'),
-    fila('Completadas en días pasados', [[true, 'Mostrar'], [false, 'No']], cfg.completadas, 'completadas'),
-    fila('Leyenda de colores', [[true, 'Mostrar'], [false, 'No']], cfg.leyenda, 'leyenda'),
-    h('p', { class: 'nota' }, `Se guarda por separado en la PC y en el celular (ahora estás en ${esPC() ? 'la PC' : 'el celular'}). Qué calendarios de Google llegan, y a dónde, se elige en Tareas › ⚙.`));
-  dlg.addEventListener('close', () => { dlg.remove(); alCerrar?.(); });
-  document.body.append(dlg);
-  dlg.showModal();
+// Configuración › Calendario (desde 0.49; antes era una ventana): un panel del molde común.
+async function configuracionCalendario(contenedor, ctx) {
+  cargarEstilos();
+  const { h } = ctx;
+  const pintar = async () => {
+    const cfg = await leerConfig(ctx);
+    const fila = (texto, opciones, actual, clave) => h('div', { class: 'cl-cfg-fila' }, h('span', {}, texto),
+      h('span', { class: 'cl-seg', role: 'group', 'aria-label': texto }, opciones.map(([v, t]) => h('button', {
+        type: 'button', class: v === actual ? 'activo' : '', 'aria-pressed': String(v === actual),
+        onclick: async () => { await guardarConfig(ctx, cfg, { [clave]: v }); pintar(); },
+      }, t))));
+    contenedor.replaceChildren(ctx.molde.pantalla([ctx.molde.panel({ titulo: 'Mes', cuerpo: [
+      fila('La semana empieza el', [['lunes', 'Lunes'], ['domingo', 'Domingo']], cfg.semana, 'semana'),
+      fila('Tareas que se repiten', [[true, 'Mostrar'], [false, 'No']], cfg.repetidas, 'repetidas'),
+      fila('Completadas en días pasados', [[true, 'Mostrar'], [false, 'No']], cfg.completadas, 'completadas'),
+      fila('Leyenda de colores', [[true, 'Mostrar'], [false, 'No']], cfg.leyenda, 'leyenda'),
+      h('p', { class: 'nota' }, `Se guarda por separado en la PC y en el celular (ahora estás en ${esPC() ? 'la PC' : 'el celular'}). Qué calendarios de Google llegan, y a dónde, se elige en Configuración › Tareas.`),
+    ] })], { columnas: 2, llenar: false, clase: 'cl-conf' }));
+  };
+  await pintar();
 }
 
 export default {
@@ -99,6 +100,9 @@ export default {
 
   pestañasCel: true,   // en el celular el mes y el botón + van en la barra de arriba
 
+  // Configuración › Calendario.
+  configuracion: configuracionCalendario,
+
   // Columna de la PC: + Tarea para el día elegido y el mes con sus flechas.
   columna(ctx) {
     const mes = mesVista || new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -107,7 +111,6 @@ export default {
     return {
       contexto: 'Todo lo que tiene fecha',
       sinFiltros: true,
-      configurar: () => abrirConfigCal(ctx, () => repintarMes?.(0, { soloPintar: true })),
       botones: [{ texto: 'Tarea', alTocar: () => abrirTecladoYa() || ctx.pedir('nueva-tarea', { fecha: diaElegido || hoyISO() }).catch(e => ctx.aviso(e.message)) }],
       mes: { texto: `${MESES[mes.getMonth()]}${mes.getFullYear() !== hoy.getFullYear() ? ` ${mes.getFullYear()}` : ''}`, otro: !esteMes, puedeAntes: true, puedeDespues: true, mover: (n) => repintarMes?.(n) },
       grupos: [],

@@ -983,8 +983,11 @@ dialog.bq::backdrop { background: rgb(0 0 0 / 0.6); }
   .mo-panel { grid-column: var(--mo-col, span 1); grid-row: var(--mo-fil, span 1); }
   .mo-cuerpo { flex: 1; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
   .mo-fija .mo-grilla { grid-template-columns: var(--mo-plantilla); grid-template-rows: var(--mo-filas); grid-auto-rows: minmax(0, 1fr); }
+  /* Sin llenar: cada panel mide lo que su contenido; si la pantalla no alcanza, molde.encajar achica todo. */
+  .mo-auto { height: auto; }
   .mo-auto .mo-cuerpo { flex: none; overflow: visible; }
-  .mo-auto .mo-grilla { grid-auto-rows: auto; align-content: start; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
+  .mo-auto .mo-panel { min-height: auto; }
+  .mo-auto .mo-grilla { flex: none; grid-auto-rows: auto; align-content: start; }
 }
 @media (max-width: 899px) {
   .mo-grilla { display: flex; flex-direction: column; gap: 12px; }
