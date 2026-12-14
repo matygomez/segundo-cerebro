@@ -38,13 +38,21 @@ export const defAjustes = {
   async columna() {
     const actual = seccionActual();
     const meta = Object.fromEntries(listaModulos().map(m => [m.id, m]));
-    const mods = (await conConfiguracion()).filter(d => meta[d.id]).map(d => meta[d.id]);
+    const defs = await conConfiguracion();
+    const mods = defs.filter(d => meta[d.id]).map(d => meta[d.id]);
     return {
       contexto: `Versión ${VERSION}`,
       sinFiltros: true,
       grupos: [
         { titulo: 'General', pestañas: SECCIONES.map(([id, nombre, icono]) => ({ id, nombre, icono, href: `#/ajustes/${id}`, activa: actual === id, modo: 'ambos' })) },
-        { titulo: 'Cada módulo', pestañas: mods.map(m => ({ id: m.id, nombre: m.nombre, icono: m.icono, href: `#/ajustes/${m.id}`, activa: actual === m.id, modo: 'ambos' })) },
+        // El módulo abierto muestra sus secciones debajo (Finanzas: Cuentas, Crédito, Gastos…).
+        { titulo: 'Cada módulo', pestañas: mods.flatMap(m => {
+          const def = defs.find(d => d.id === m.id);
+          const subs = actual === m.id ? (def.seccionesConfiguracion || []) : [];
+          const sub = location.hash.split('/')[3] || subs[0]?.[0];
+          return [{ id: m.id, nombre: m.nombre, icono: m.icono, href: `#/ajustes/${m.id}`, activa: actual === m.id && !subs.length, modo: 'ambos' },
+            ...subs.map(([id, nombre]) => ({ id: `${m.id}-${id}`, nombre, nivel: 1, href: `#/ajustes/${m.id}/${id}`, activa: sub === id }))];
+        }) },
       ],
     };
   },
@@ -364,7 +372,7 @@ function configuracionDeModulo(contenedor, id) {
     const def = await cargar(id).catch(() => null);
     if (!vivo) return;
     if (typeof def?.configuracion !== 'function') { location.replace('#/ajustes/perfil'); return; }
-    try { limpiar = await def.configuracion(contenedor, contexto(id)); } catch (e) { console.error(e); contenedor.replaceChildren(h('p', { class: 'nota error' }, `No se pudo abrir: ${e.message}`)); }
+    try { limpiar = await def.configuracion(contenedor, contexto(id), location.hash.split('/')[3] || def.seccionesConfiguracion?.[0]?.[0]); } catch (e) { console.error(e); contenedor.replaceChildren(h('p', { class: 'nota error' }, `No se pudo abrir: ${e.message}`)); }
     if (!vivo) limpiar?.();
   })();
   return () => { vivo = false; limpiar?.(); };

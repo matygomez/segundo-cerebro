@@ -1113,14 +1113,13 @@ export async function configuracionTareas(contenedor, ctx) {
     contador: cfg.contador, inicioCont: cfg.inicioCont, leyenda: cfg.leyenda, ...cambios,
   });
   const areasActivas = () => d.areas.filter(a => !a.archivada).sort((a, b) => Number(!!a.sistema) - Number(!!b.sistema));
-  const pVista = h('div', { class: 'tr-config' }), pCal = h('div', { class: 'tr-config' }), pHojas = h('div', { class: 'tr-config' }), pMas = h('div', { class: 'tr-config' });
+  const pVista = h('div', { class: 'tr-config' }), pCal = h('div', { class: 'tr-config' }), pHojas = h('div', { class: 'tr-config' });
   const { panel, pantalla } = ctx.molde;
   contenedor.replaceChildren(pantalla([
     panel({ titulo: 'Vista', cuerpo: pVista }),
     panel({ titulo: esPC() ? 'Vistas de la PC' : 'Pestañas del celular', cuerpo: pHojas, alto: 2 }),
     panel({ titulo: 'Google Calendar', cuerpo: pCal }),
-    panel({ titulo: 'Más', cuerpo: pMas }),
-  ], { clase: 'tr-cfg-mo', columnas: 2, llenar: false }));
+  ], { clase: 'tr-cfg-mo', columnas: 2 }));
   let cfg = configHojas();
   const guardar = async (cambios = {}) => { await guardarConfig(cfg, cambios); };
   const seg = (opciones, actual, alElegir) => h('span', { class: 'tr-seg' }, opciones.map(([v, etiqueta, titulo]) =>
@@ -1140,8 +1139,6 @@ export async function configuracionTareas(contenedor, ctx) {
           onclick: async () => { x.vacia = !x.vacia; pintar(); await guardar(); } })) : null));
     const limite = h('select', { 'aria-label': 'Hojas visibles a la vez', onchange: async (e) => { cfg.limite = Number(e.target.value); await guardar(); } },
       [0, 3, 4, 5, 6, 8].map(n => h('option', { value: String(n), selected: cfg.limite === n }, n ? `${n} (el resto en "Más")` : 'Sin límite')));
-    const enPapelera = new Set(d.papelera.map(x => x.item.papeleraGrupo || x.item.id)).size;
-    const archivados = d.areas.filter(a => a.archivada).length + d.proyectos.filter(p => p.archivado).length + d.secciones.filter(s => s.archivada).length;
     poner(pVista,
       h('div', { class: 'tr-cfg-fila' }, h('span', {}, 'Modo de las listas (Proyecto y Sección)'),
         seg([[false, 'Normal'], [true, 'Compacto']], cfg.compacto, async (v) => { cfg.compacto = v; pintar(); await guardar(); })),
@@ -1154,9 +1151,6 @@ export async function configuracionTareas(contenedor, ctx) {
     poner(pHojas,
       h('p', { class: 'nota' }, esPC() ? 'Las vistas de la columna de Tareas en la PC: cuáles se ven y cómo.' : 'Las pestañas de arriba en el celular: cuáles se ven, en qué orden y cómo (ícono, nombre o los dos).'),
       filas);
-    poner(pMas,
-      h('a', { href: '#/tareas/archivados', class: 'tr-cfg-item' }, ic('archivo'), h('span', {}, 'Archivados'), h('small', {}, String(archivados))),
-      h('a', { href: '#/tareas/papelera', class: 'tr-cfg-item' }, ic('papelera'), h('span', {}, 'Papelera'), h('small', {}, String(enPapelera))));
   }
   // ── Google Calendar (solo lectura) ──
   function seccionCalendario() {

@@ -140,7 +140,8 @@ function abrirMenuUsuario() {
 //   botones?: [{ texto, signo?, icono?, corto?, alTocar }] (el primero grande, los demás en una fila chica;
 //     signo va delante del texto, icono y corto se usan en la columna achicada),
 //   mes?: { texto, otro, puedeAntes, puedeDespues, mover(n) } (n = -1, 1, o 0 para volver al actual),
-//   sinFiltros?: true (no muestra el botón Filtros) }.
+//   sinFiltros?: true (no muestra el botón Filtros),
+//   pie?: [{ nombre, icono, href, n, activa }] (botones chicos abajo, al lado de Filtros: Papelera, Archivados…) }.
 // Un módulo pide redibujar la columna (por ejemplo al cambiar de mes) con window.dispatchEvent(new Event('pc-columna')).
 // Mientras no la tenga, la columna muestra el nombre y el botón principal.
 let turno = 0;
@@ -216,7 +217,9 @@ export async function dibujarColumna(def, ctx, { sinAnimar = false } = {}) {
   const pieCol = gris ? null : h('div', { class: 'pc-cpie' },
     // Un módulo que no usa filtros (Finanzas) lo dice con sinFiltros y el botón no aparece.
     // Configurar cada módulo está solo en Configuración (0.49): acá no se repite el engranaje.
-    filtrar ? h('button', { type: 'button', class: 'pc-tb', 'data-tip': tipFiltros, title: tipFiltros, 'aria-label': 'Filtros', onclick: filtrar }, icono('filtro')) : null);
+    filtrar ? h('button', { type: 'button', class: 'pc-tb', 'data-tip': tipFiltros, title: tipFiltros, 'aria-label': 'Filtros', onclick: filtrar }, icono('filtro')) : null,
+    // Lo que el módulo guarda aparte (Papelera, Archivados…): columna().pie = [{ nombre, icono, href, n, activa }].
+    ...(extra?.pie || []).map(p => h('a', { href: p.href, class: `pc-tb${p.activa ? ' on' : ''}`, 'data-tip': p.nombre, title: p.nombre, 'aria-label': p.nombre, 'data-n': p.n ? String(p.n) : '' }, iconoDe(p.icono))));
 
   // Celular: las mismas pestañas van debajo de la barra de arriba (si el módulo lo pide con pestañasCel).
   opciones.alPestanas?.(def, def.pestañasCel ? extra : null, { conf: null, filtrar });
@@ -239,6 +242,7 @@ export async function dibujarColumna(def, ctx, { sinAnimar = false } = {}) {
       ...g.pestañas.map(p => h('a', { href: p.href, class: 'pc-ti', 'data-tip': p.nombre, 'aria-current': p.activa ? 'page' : null }, iconoDe(p.icono), h('small', {}, p.nombre))),
     ]),
     gris ? null : h('div', { class: 'pc-tpie' },
-      filtrar ? h('button', { type: 'button', class: 'pc-ti', 'data-tip': tipFiltros, 'data-filtros': '1', onclick: filtrar }, icono('filtro'), h('small', {}, 'Filtros')) : null),
+      filtrar ? h('button', { type: 'button', class: 'pc-ti', 'data-tip': tipFiltros, 'data-filtros': '1', onclick: filtrar }, icono('filtro'), h('small', {}, 'Filtros')) : null,
+      ...(extra?.pie || []).map(p => h('a', { href: p.href, class: `pc-ti${p.activa ? ' on' : ''}`, 'data-tip': p.nombre, 'aria-current': p.activa ? 'page' : null }, iconoDe(p.icono), h('small', {}, p.nombre)))),
   ].filter(Boolean));
 }

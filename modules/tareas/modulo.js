@@ -11,7 +11,7 @@
 import { crearModelo, hecha, vencida, deHoy, siguienteFecha, textoRepeticion, hoy, sumarDias, textoFecha } from './modelo.js';
 import { pantallaTareas, cargarEstilos, alternarHecha, abrirFiltrosPC, ic, hojasDe, configuracionTareas } from './vistas.js';
 import { filtroDe, cuantasCumplen } from './pc.js';
-import { abrirEditor } from './editor.js';
+import { abrirEditor, pedirNombre } from './editor.js';
 import { sincronizarCalendario } from './calendario.js';
 
 // En el celular, el teclado solo se abre si el foco se pide en el mismo toque.
@@ -73,15 +73,17 @@ export default {
           pest('proximos', 'Próximos', 'semana', '#/tareas/proximos', 0, vista === 'proximos'),
           pest('bandeja', 'Bandeja', 'bandeja', '#/tareas/bandeja', bandeja, vista === 'bandeja'),
         ] },
-        { titulo: 'Áreas', pestañas: d.areas.filter(a => !a.archivada && !a.sistema)
+        // El + del título crea un área nueva.
+        { titulo: 'Áreas', boton: { titulo: 'Nueva área', icono: 'mas', alTocar: async () => { const n = await pedirNombre(ctx, 'Nueva área', '', 'Crear área'); if (n) { await m.crearArea(n); ctx.aviso(`Área "${n}" creada`); } } },
+          pestañas: d.areas.filter(a => !a.archivada && !a.sistema)
           .map(a => pest(a.id, a.nombre, a.icono || 'carpeta', `#/tareas/area/${a.id}`, 0, vista === 'area' && id === a.id)) },
         ...(d.filtros.length ? [{ titulo: 'Mis filtros', pestañas: d.filtros
           .map(f => pest(f.id, f.nombre, f.icono || 'filtro', `#/tareas/filtro/${f.id}`, f.numero ? contar(f) : 0, vista === 'filtro' && id === f.id)) }] : []),
-        // Lo guardado aparte (0.49: antes eran ventanas que se abrían desde la configuración).
-        { titulo: 'Guardado', pestañas: [
-          pest('archivados', 'Archivados', 'archivo', '#/tareas/archivados', d.areas.filter(a => a.archivada).length + d.proyectos.filter(p => p.archivado).length + d.secciones.filter(s => s.archivada).length, vista === 'archivados'),
-          pest('papelera', 'Papelera', 'papelera', '#/tareas/papelera', new Set(d.papelera.map(x => x.item.papeleraGrupo || x.item.id)).size, vista === 'papelera'),
-        ] },
+      ],
+      // Abajo de la columna, al lado de Filtros (0.49: antes eran ventanas de la configuración).
+      pie: [
+        pest('archivados', 'Archivados', 'archivo', '#/tareas/archivados', d.areas.filter(a => a.archivada).length + d.proyectos.filter(p => p.archivado).length + d.secciones.filter(s => s.archivada).length, vista === 'archivados'),
+        pest('papelera', 'Papelera', 'papelera', '#/tareas/papelera', new Set(d.papelera.map(x => x.item.papeleraGrupo || x.item.id)).size, vista === 'papelera'),
       ],
       filtros: (boton) => abrirFiltrosPC(boton),
       configurar: '#/ajustes/tareas',

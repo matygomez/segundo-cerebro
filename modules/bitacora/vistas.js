@@ -581,7 +581,7 @@ export function pantallaAjustes(ctx, m, d, main) {
       h('p', { class: 'nota' }, est.error ? `Último error: ${est.error}` : est.ultima ? `Al día · ${haceCuanto(est.ultima)}${est.pendientes ? ' (todavía subiendo)' : ''}` : 'Se actualiza al sincronizar con Drive.')),
     h('section', { class: 'tarjeta' }, h('div', { class: 'bt-bloque-tit' }, h('h2', {}, 'Papelera'), h('a', { href: '#/bitacora/papelera', class: 'boton' }, `Abrir (${d.papelera.length})`))),
   ];
-  poner(main, ctx.molde.pantalla(secciones.map(x => aPanel(ctx, x)), { columnas: 3, llenar: false, clase: 'bt-conf-mo' }));
+  poner(main, ctx.molde.pantalla(secciones.map(x => aPanel(ctx, x)), { columnas: 3, clase: 'bt-conf-mo' }));
 }
 
 // Configuración › Bitácora: lo dibuja la Bitácora dentro de Configuración (y se rehace si cambian sus datos).

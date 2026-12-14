@@ -9,7 +9,10 @@ import { plata, mesActual, redondear, CUADROS_PANEL, COLUMNAS_INICIALES } from '
 import { poner, hoja, campo, inputImporte, hacerOrdenable, ic } from './comun.js';
 import { recordatorioFijo, recordatorioTarjeta } from './recordatorios.js';
 
-export function vistaConfig(cuerpo, ctx, m, d) {
+// Secciones de Configuración › Finanzas (cada una entra en una pantalla, con letra normal).
+export const SECCIONES_CONFIG = [['cuentas', 'Cuentas', 'banco'], ['credito', 'Crédito', 'tarjeta'], ['gastos', 'Gastos', 'bolsa'], ['ingresos', 'Ingresos', 'subida'], ['panel', 'Orden del panel', 'grilla']];
+
+export function vistaConfig(cuerpo, ctx, m, d, parte = 'cuentas') {
   const { h } = ctx;
   const leer = (input) => redondear(Number(String(input.value || 0).replace(',', '.')));
   const nombreInput = (valor = '', placeholder = '') => h('input', { type: 'text', value: valor, placeholder, autocomplete: 'off' });
@@ -278,8 +281,16 @@ export function vistaConfig(cuerpo, ctx, m, d) {
   }
 
   // Desde 0.49 en Configuración › Finanzas, con el molde común: un panel por sección.
-  const grilla = ctx.molde.pantalla([seccionCuentas(), seccionCredito(), seccionFijos(), seccionVariables(), seccionIngresos(), seccionInversiones(), seccionPanel(), seccionArchivados()],
-    { llenar: false, columnas: 3, clase: 'fz-conf-mo' });
+  const PANELES = {
+    cuentas: () => [seccionCuentas(), seccionInversiones()],
+    credito: () => [seccionCredito()],
+    gastos: () => [seccionFijos(), seccionVariables()],
+    ingresos: () => [seccionIngresos()],
+    panel: () => [seccionPanel(), seccionArchivados()],
+  };
+  const paneles = (PANELES[parte] || PANELES.cuentas)().filter(Boolean);
+  // Los paneles llenan la pantalla y lo largo se baja adentro de cada uno (nada se achica).
+  const grilla = ctx.molde.pantalla(paneles, { columnas: Math.max(2, paneles.length), clase: 'fz-conf-mo' });
   hacerOrdenable(grilla, (lista, ids) => m.reordenar(lista.dataset.coleccion, ids));
   poner(cuerpo, grilla);
 }
