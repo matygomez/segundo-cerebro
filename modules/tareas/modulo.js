@@ -8,8 +8,8 @@
 //   - Resumen para el widget (a futuro)
 // ─────────────────────────────────────────────────────────────
 
-import { crearModelo, hecha, vencida, deHoy, ordenar, siguienteFecha, textoRepeticion, hoy, sumarDias, textoFecha } from './modelo.js';
-import { pantallaTareas, filaTarea, cargarEstilos, alternarHecha, abrirFiltrosPC, abrirConfigPC, ic, hojasDe } from './vistas.js';
+import { crearModelo, hecha, vencida, deHoy, siguienteFecha, textoRepeticion, hoy, sumarDias, textoFecha } from './modelo.js';
+import { pantallaTareas, cargarEstilos, alternarHecha, abrirFiltrosPC, abrirConfigPC, ic, hojasDe } from './vistas.js';
 import { filtroDe, cuantasCumplen } from './pc.js';
 import { abrirEditor } from './editor.js';
 import { sincronizarCalendario } from './calendario.js';
@@ -100,54 +100,6 @@ export default {
     ctx.alConectarGoogle?.(() => setTimeout(() => sincronizarCalendario(ctx, { forzar: true }), 800));
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizarCalendario(ctx); });
     setInterval(() => sincronizarCalendario(ctx, { forzar: true }), 15 * 60_000);
-  },
-
-  bloquesInicio(ctx) {
-    return [{
-      id: 'hoy',
-      titulo: 'Tareas de hoy',
-      enlace: { texto: 'Tareas ›', href: '#/tareas/hoy' },
-      ancho: 'mitad',
-      opciones: [
-        { id: 'vencidas', texto: 'Con vencidas', defecto: true },
-        { id: 'max5', texto: 'Máx. 5', defecto: true },
-        { id: 'subtareas', texto: 'Con subtareas', defecto: false },
-      ],
-      async dibujar(contenedor, { opciones = {} } = {}) {
-        cargarEstilos();
-        const { h } = ctx;
-        const m = crearModelo(ctx);
-        const MAX = opciones.max5 === false ? Infinity : 5;
-
-        async function pintar() {
-          const d = await m.cargar();
-          const pend = d.tareas.filter(t => !hecha(t) && !d.enOculto?.(t));
-          const venc = ordenar(pend.filter(vencida));
-          const deHoyL = ordenar(pend.filter(deHoy));
-          const lista = opciones.vencidas === false ? deHoyL : [...venc, ...deHoyL];
-          // Sin "Con subtareas": cada tarea sola, sin desplegar sus subtareas.
-          const dd = opciones.subtareas ? d : Object.assign(Object.create(d), { hijas: () => [] });
-          const sobran = lista.length - Math.min(lista.length, MAX);
-          const avisoVencidas = opciones.vencidas === false && venc.length
-            ? h('a', { href: '#/tareas/hoy/vencidas', class: 'tr-inicio-vencidas' }, `+ ${venc.length} tarea${venc.length > 1 ? 's' : ''} vencida${venc.length > 1 ? 's' : ''}`)
-            : null;
-          const pie = [
-            sobran > 0 ? h('a', { href: '#/tareas/hoy', class: 'tr-link' }, `+ ${sobran} más`) : null,
-            avisoVencidas,
-          ].filter(Boolean);
-          contenedor.replaceChildren(...[
-            lista.length
-              ? h('ul', { class: 'tr-lista' }, lista.slice(0, MAX).map(t => filaTarea(ctx, m, dd, t)))
-              : h('p', { class: 'nota tr-inicio-nada' }, venc.length ? 'No hay tareas para hoy.' : 'No hay tareas para hoy. ', venc.length ? null : h('a', { href: '#/tareas/proximos', class: 'tr-link' }, 'Ver próximos días')),
-            pie.length ? h('div', { class: 'tr-inicio-pie' }, pie) : null].filter(Boolean));
-        }
-
-        let espera = null;
-        const quitar = ctx.alCambiarDatos(() => { clearTimeout(espera); espera = setTimeout(pintar, 60); });
-        await pintar();
-        return () => { quitar(); clearTimeout(espera); };
-      },
-    }];
   },
 
   async capturar(texto, ctx) {

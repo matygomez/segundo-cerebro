@@ -182,6 +182,35 @@ export function marcarFaltantesServidor(enServidor) {
   });
 }
 
+// Restaurar una copia: cada registro de la copia vuelve a estar como en ella (si hoy es
+// distinto o está borrado) y queda como el cambio más nuevo, así se sube y llega a los
+// otros equipos. Lo que no está en la copia no se toca. Devuelve cuántos cambiaron.
+export function restaurarRegistros(lista) {
+  return enCola(async () => {
+    const disp = await idDispositivo();
+    const actuales = new Map((await db.todosLosRegistros()).map(r => [r.clave, r]));
+    const cambiados = [];
+    for (const x of lista || []) {
+      const [modulo, coleccionNombre] = String(x?.grupo || '').split('/');
+      if (!NOMBRE_VALIDO.test(modulo || '') || !NOMBRE_VALIDO.test(coleccionNombre || '') || typeof x.id !== 'string') continue;
+      const clave = `${x.grupo}/${x.id}`;
+      const hoy = actuales.get(clave);
+      if (hoy && !hoy.borrado && JSON.stringify(hoy.datos) === JSON.stringify(x.datos ?? {})) continue;
+      cambiados.push({
+        clave, grupo: x.grupo, modulo, coleccion: coleccionNombre, id: x.id, datos: x.datos ?? {},
+        creado: x.creado || ahora(), modificado: ahora(), borrado: false, dispositivo: disp,
+      });
+    }
+    for (let i = 0; i < cambiados.length; i += 500) await db.guardarRegistros(cambiados.slice(i, i + 500));
+    await sumarPendientesServidor(cambiados.map(r => r.clave));
+    for (const g of new Set(cambiados.map(r => r.grupo))) {
+      const [modulo, coleccionNombre] = g.split('/');
+      emitir('datos', { grupo: g, modulo, coleccion: coleccionNombre });
+    }
+    return cambiados.length;
+  });
+}
+
 // Después de subir: se quitan de la lista los que no cambiaron mientras tanto.
 export function quitarPendientesServidor(subidos) {
   return enCola(async () => {

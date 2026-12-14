@@ -727,6 +727,7 @@ dialog.bq::backdrop { background: rgb(0 0 0 / 0.6); }
   .pc-cab:hover { background: var(--superficie); }
   .pc-cab-tx b { display: block; font-family: var(--fuente-titulo); font-weight: 600; font-size: 1.2rem; line-height: 1.05; }
   .pc-cab-tx small { display: block; font-size: 0.68rem; color: var(--tinta-2); white-space: nowrap; }
+  .pc-cab-tx b.largo { font-size: 1.02rem; }
   .pc-cuad {
     width: 36px; height: 36px; border-radius: 10px; flex: none; display: grid; place-items: center; color: #151515; border: 0; padding: 0;
     background: linear-gradient(145deg, #F0D08A 0%, var(--laton) 45%, #94742f 100%);
@@ -943,3 +944,47 @@ dialog.bq::backdrop { background: rgb(0 0 0 / 0.6); }
 .entrar-nota { margin: 0; font-size: 14px; color: var(--tinta-2, #A9A9A9); }
 .entrar-error { margin: 0; color: var(--rojo); font-size: 14px; }
 .entrar-olvido { background: none; border: 0; color: var(--tinta-2); font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; padding: 4px; }
+
+/* ── Molde común de los módulos (js/core/molde.js, desde 0.49) ──
+   PC: cuadrícula que entra en la pantalla; celular: paneles uno abajo del otro. */
+.mo-panel { background: var(--superficie); border: 1px solid var(--linea); border-radius: 14px; padding: 13px 15px;
+  display: flex; flex-direction: column; gap: 9px; min-width: 0; min-height: 0;
+  animation: mo-entra 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.mo-panel:nth-child(2) { animation-delay: 40ms; } .mo-panel:nth-child(3) { animation-delay: 80ms; } .mo-panel:nth-child(n+4) { animation-delay: 120ms; }
+@keyframes mo-entra { from { opacity: 0; transform: translateY(8px); } }
+.mo-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex: none; }
+.mo-cab h2 { margin: 0; font-family: var(--fuente); font-size: 14px; font-weight: 600; }
+.mo-cab-der { display: flex; align-items: baseline; gap: 12px; }
+.mo-enlace { color: var(--laton); font-size: 12px; white-space: nowrap; text-decoration: none; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-size: 12px; }
+.mo-enlace:hover { text-decoration: underline; }
+.mo-cuerpo { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.mo-cuerpo > * { flex: none; }
+.mo-vacio { margin: 0; color: var(--tinta-2); font-size: 13px; }
+@media (min-width: 900px) {
+  #pantalla:has(> .mo) { padding: 12px 14px 14px; max-width: none; }
+  .mo { height: calc(100vh - 26px); height: calc(100dvh - 26px); display: flex; flex-direction: column; }
+  .mo-grilla { flex: 1; min-height: 0; display: grid; gap: 12px; grid-auto-flow: row dense;
+    grid-template-columns: repeat(auto-fit, minmax(max(300px, calc((100% - 24px) / var(--mo-cols, 3))), 1fr));
+    grid-auto-rows: minmax(0, 1fr); }
+  .mo-panel { grid-column: var(--mo-col, span 1); grid-row: var(--mo-fil, span 1); }
+  .mo-cuerpo { flex: 1; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
+  .mo-auto .mo-grilla { grid-auto-rows: auto; align-content: start; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
+}
+@media (max-width: 899px) {
+  .mo-grilla { display: flex; flex-direction: column; gap: 12px; }
+  .mo-panel { border-radius: 16px; padding: 13px 14px; }
+  .mo-cab h2 { font-size: 15px; }
+  .mo-enlace { font-size: 12.5px; padding: 4px 0; }
+}
+@media (prefers-reduced-motion: reduce) { .mo-panel { animation: none; } }
+/* Configuración dentro del molde: las secciones ya tienen su panel (sin marco ni título propio). */
+.mo.aj .tarjeta { background: none; border: 0; padding: 0; box-shadow: none; }
+.mo.aj .mo-cuerpo section > h2:first-child { display: none; }
+.mo.aj .aj-panel > .botonera, .mo.aj .aj-panel > .aj-forzar { margin-top: 0.4rem; }
+.aj-copias .aj-nombre { font-size: 0.9rem; }
+@media (min-width: 900px) { .mo.aj.mo-auto .mo-grilla { max-width: 82rem; } }
+/* Panel para agregar (al final de una cuadrícula de fichas): borde punteado, sin fondo. */
+.mo-agregar { background: none; border-style: dashed; justify-content: center; }
+.mo-agregar-b { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 3.2rem; background: none; border: 0; color: var(--tinta-2); font: inherit; cursor: pointer; }
+.mo-agregar-b:hover { color: var(--laton); }
+.mo-agregar-b .icono { width: 16px; height: 16px; display: inline-flex; }

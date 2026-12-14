@@ -185,7 +185,7 @@ export async function dibujarColumna(def, ctx, { sinAnimar = false } = {}) {
   if (mio !== turno) return;
 
   const cab = h('button', { type: 'button', class: 'pc-cab', title: 'Plegar la columna', onclick: () => alternarColumna(true) },
-    cuad(), h('span', { class: 'pc-cab-tx' }, h('b', {}, def.nombre), extra?.contexto ? h('small', {}, extra.contexto) : null));
+    cuad(), h('span', { class: 'pc-cab-tx' }, h('b', { class: def.nombre.length > 11 ? 'largo' : null }, def.nombre), extra?.contexto ? h('small', {}, extra.contexto) : null));
   const botones = extra?.botones || null;
   const prin = botones ? h('div', { class: 'pc-acc' },
     h('button', { type: 'button', class: 'pc-prin', onclick: () => botones[0].alTocar?.() }, h('b', {}, botones[0].signo || '+'), h('span', {}, botones[0].texto)),

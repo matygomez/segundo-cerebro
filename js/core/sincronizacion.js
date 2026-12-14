@@ -20,11 +20,12 @@ import { espejar } from './espejo.js';
 import { emitir, escuchar } from './eventos.js';
 import * as servidor from './servidor.js';
 import { pendientesServidor } from './datos.js';
-import { copiaDiaria } from './copia.js';
+import { copiaDiaria, ultimaCopia } from './copia.js';
 import { asegurarOrden } from './reordenar.js';
 import { aviso } from './ui.js';
 
-const est = { fase: 'inactivo', error: '', ultima: 0, pendientes: 0, archivos: 0 };
+// copia: fecha (AAAA-MM-DD) de la última copia diaria en Drive, para avisar si se cortan.
+const est = { fase: 'inactivo', error: '', ultima: 0, pendientes: 0, archivos: 0, copia: null };
 export const estadoSync = () => ({ ...est });
 
 function fase(f, error = '') {
@@ -88,6 +89,8 @@ async function cicloDrive() {
     est.archivos = await cantidadPendientes();
     emitir('sync', estadoSync());
     await copiaDiaria();
+    est.copia = await ultimaCopia();
+    emitir('sync', estadoSync());
     if (await espejar()) programar(2000);   // quedó trabajo: sigue en un ratito
   } catch (e) {
     if (e instanceof drive.ErrorSesion) return;
@@ -107,6 +110,7 @@ export async function iniciarSincronizacion() {
   est.ultima = await db.leerMeta('ultimaSync', 0);
   est.pendientes = (await pendientesServidor()).length;
   est.archivos = await cantidadPendientes();
+  est.copia = await ultimaCopia();
   escuchar('archivos-pendientes', async () => { est.archivos = await cantidadPendientes(); emitir('sync', estadoSync()); programar(500); });
   // Solo un cambio nuevo dispara una vuelta: si algo no se puede subir (muy grande),
   // no se reintenta cada 3 segundos, sino en la vuelta de cada 5 minutos.

@@ -12,7 +12,7 @@ import * as drive from './core/drive.js';
 import { iniciarSincronizacion, estadoSync, sincronizar } from './core/sincronizacion.js';
 import { cargar, contexto, listaModulos, iniciarModulos } from './core/registro.js';
 import { armarBarraPC, marcarBarraPC, dibujarColumna, estadoUsuario } from './core/barra-pc.js';
-import { pantallaAjustes } from './core/ajustes.js';
+import { pantallaAjustes, defAjustes } from './core/ajustes.js';
 import { escuchar } from './core/eventos.js';
 import { h, icono, aviso } from './core/ui.js';
 import { botonBusqueda, abrirBusqueda } from './core/busqueda.js';
@@ -210,7 +210,7 @@ async function mostrar() {
 
   animarEntrada(pantalla);
   if (id === 'ajustes') {
-    dibujarColumna({ id: 'ajustes', nombre: 'Configuración', icono: 'engranaje' }, null);
+    dibujarColumna(defAjustes, null);
     limpiarPantalla = pantallaAjustes(pantalla);
     return;
   }
@@ -278,9 +278,13 @@ function dibujarEstado() {
     texto = 'Conectar Drive'; clase = 'atencion';
     alTocar = async () => { try { await drive.conectar(); } catch (err) { aviso(err.message); } };
   }
+  // Con Drive conectado la copia diaria se hace sola: si hace más de 2 días que no hay, algo falla.
+  const diasSinCopia = s.copia ? Math.floor((Date.now() - new Date(`${s.copia}T00:00`).getTime()) / 864e5) : 0;
+  const copiaVieja = e === 'conectado' && s.fase === 'al-dia' && !s.pendientes && diasSinCopia > 2;
+  if (copiaVieja) { ic = 'alerta'; texto = `Sin copia hace ${diasSinCopia} días`; clase = 'atencion'; alTocar = () => { location.hash = '#/ajustes/perfil'; }; }
   zona.replaceChildren(h('button', { class: `chip-sync ${clase}`, onclick: alTocar, title: 'Estado de sincronización' }, icono(ic), h('span', {}, texto)));
   // Anillo de color alrededor de la foto: verde al día, amarillo subiendo, rojo con problema.
-  const tono = s.fase === 'sincronizando' ? 'subiendo' : ['error', 'sin-internet', 'entrar'].includes(s.fase) ? 'problema' : s.pendientes ? 'subiendo' : 'aldia';
+  const tono = s.fase === 'sincronizando' ? 'subiendo' : ['error', 'sin-internet', 'entrar'].includes(s.fase) ? 'problema' : s.pendientes || copiaVieja ? 'subiendo' : 'aldia';
   estadoUsuario(tono, texto, e === 'desconectado');
   fotoCel.firstChild.className = `pc-av ${tono}`;
   textoSync = texto; driveDesconectado = e === 'desconectado';

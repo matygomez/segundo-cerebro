@@ -7,7 +7,7 @@
 // el de la semana y el resumen del día (desde la hora de Configurar).
 // ─────────────────────────────────────────────────────────────
 
-import { pantallaResumen, dibujarAviso, cargarEstilos } from './vistas.js';
+import { pantallaResumen, cargarEstilos } from './vistas.js';
 import { crearModelo } from './datos.js';
 import { panelesResumen } from './pc.js';
 import { leerAjustes, clima } from './dia.js';
@@ -15,27 +15,6 @@ import { leerAjustes, clima } from './dia.js';
 export default {
   id: 'resumen',
   nombre: 'Resumen',
-
-  bloquesInicio(ctx) {
-    return [{
-      id: 'aviso',
-      titulo: 'Resumen (día, semana y mes)',
-      ancho: 'completo',
-      sinMarco: true,
-      fijo: true, arriba: true,   // siempre se muestra, primero, debajo de la fecha
-      async dibujar(contenedor) {
-        cargarEstilos();
-        await dibujarAviso(ctx, contenedor);
-        // Se redibuja si cambian tus revisiones o lo de hoy (tareas, hábitos).
-        let espera = null;
-        const redibujar = () => { clearTimeout(espera); espera = setTimeout(() => dibujarAviso(ctx, contenedor).then(() => {
-          contenedor.closest('.ini-pieza')?.toggleAttribute('hidden', !contenedor.childElementCount);
-        }), 300); };
-        const quitar = [ctx.alCambiarDatos(redibujar), ctx.alCambiarDatosDe('tareas', redibujar), ctx.alCambiarDatosDe('habitos', redibujar)];
-        return () => { quitar.forEach(q => q?.()); clearTimeout(espera); contenedor._limpiar?.(); };
-      },
-    }];
-  },
 
   // Inicio de la PC: el tiempo, el aviso (en la franja de arriba) y "Tu mes y patrimonio".
   panelesPC(ctx) {

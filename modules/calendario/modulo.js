@@ -9,18 +9,17 @@
 // Arranca oculto (no está en el menú): se abre tocando la fecha en
 // Inicio. Desde Ajustes › Módulos se puede mostrar en el menú.
 //
-// Dos vistas: "Semana" (el Planificador semanal, en semana.js) y "Mes".
+// Una vista: el Mes (desde 0.49; el Planificador semanal pasó a Tareas › Próximos).
 // Rutas: #/calendario (la última vista usada)  ·  #/calendario/semana
 //        #/calendario/mes  ·  #/calendario/AAAA-MM-DD (el mes, en ese día)
 // ─────────────────────────────────────────────────────────────
 
-import { pantallaSemana } from './semana.js';
 import { panelesCalendario } from './pc.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 // Última vista usada en este dispositivo.
-const vistaGuardada = () => { try { return localStorage.getItem('sc-cal-vista') || 'semana'; } catch { return 'semana'; } };
-const guardarVista = (v) => { try { localStorage.setItem('sc-cal-vista', v); } catch { /* nada */ } };
+// Para que la columna (mes elegido, flechas) y la pantalla se hablen.
+let repintarMes = null;
 const aISO = (f) => `${f.getFullYear()}-${pad(f.getMonth() + 1)}-${pad(f.getDate())}`;
 const deISO = (s) => { const [a, m, d] = s.split('-').map(Number); return new Date(a, m - 1, d); };
 const hoyISO = () => aISO(new Date());
@@ -89,94 +88,6 @@ async function abrirConfigCal(ctx, alCerrar) {
   dlg.showModal();
 }
 
-// ── Esta semana (Inicio) ──
-const DSEM = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-const LEYENDA_SEMANA = [['tarea', 'Tareas'], ['reu', 'Reuniones'], ['fin', 'Vencimientos'], ['fer', 'Feriados']];
-function abrirItem(ctx, x) {
-  if (x.tipo === 'fin' && x.clave.startsWith('finanzas:fijo:')) return ctx.navegar('finanzas/detalle/fijos');
-  if (x.tipo === 'fin' && x.clave.startsWith('finanzas:tarjeta:')) return ctx.navegar('finanzas/detalle/credito');
-  ctx.pedir('abrir-tarea', { id: x.id }).catch(e => ctx.aviso(e.message));
-}
-async function dibujarSemana(ctx, contenedor, op) {
-  const { h } = ctx;
-  const vale = (x) => {
-    if (x.tipo === 'reu' || x.tipo === 'ev') return op.reuniones !== false;
-    if (x.tipo === 'fin') return op.pagos !== false;
-    if (x.tipo === 'fer') return op.feriados !== false;
-    return true;
-  };
-  async function pintar() {
-    const cfg = await leerConfig(ctx);
-    const hoyD = new Date(); hoyD.setHours(0, 0, 0, 0);
-    const ini = new Date(hoyD);
-    if (!op.desdeHoy) ini.setDate(hoyD.getDate() - (cfg.semana === 'domingo' ? hoyD.getDay() : (hoyD.getDay() + 6) % 7));
-    const dias = Array.from({ length: 7 }, (_, i) => new Date(ini.getFullYear(), ini.getMonth(), ini.getDate() + i));
-    const desde = aISO(dias[0]), hasta = aISO(dias[6]), hoy = hoyISO();
-    let items = [];
-    try { items = ((await ctx.pedir('calendario-items', { desde, hasta, repetidas: cfg.repetidas })) || []).filter(vale); }
-    catch { contenedor.replaceChildren(h('p', { class: 'nota' }, 'El calendario muestra lo que hay en Tareas, y Tareas no está disponible.')); return; }
-    const porDia = new Map();
-    for (const x of items) { if (!porDia.has(x.fecha)) porDia.set(x.fecha, []); porDia.get(x.fecha).push(x); }
-    const proximos = items.filter(x => !x.hecha && x.fecha >= hoy);
-    const fila = (x) => {
-      const f = deISO(x.fecha);
-      const der = x.hora || (x.tipo === 'fer' ? 'Feriado' : x.lugar || '');
-      return h('button', { type: 'button', class: `cl-sem-it t-${x.tipo}`, 'data-fecha': x.fecha, onclick: () => abrirItem(ctx, x) },
-        h('span', { class: 'cl-sem-d' }, x.fecha === hoy ? 'Hoy' : DSEM[f.getDay()]),
-        h('span', { class: 'cl-sem-t' }, x.titulo),
-        der ? h('span', { class: 'cl-sem-der' }, der) : null);
-    };
-    const lista = h('div', { class: 'cl-sem-lista' }, proximos.map(fila));
-    const riel = h('span', { class: 'cl-sem-riel', 'aria-hidden': 'true' }, h('i'));
-    contenedor.replaceChildren(...[
-      h('div', { class: 'cl-sem-dias' }, dias.map(f => {
-        const k = aISO(f), del = porDia.get(k) || [];
-        return h('button', {
-          type: 'button', 'data-fecha': k, class: `cl-sem-dia${k === hoy ? ' hoy' : ''}${del.some(x => x.tipo === 'fer') ? ' feriado' : ''}`,
-          'aria-label': `${f.getDate()}${del.length ? `, ${del.length} cosa${del.length > 1 ? 's' : ''}` : ''}`,
-          onclick: () => irAlDia(k),
-        },
-        h('small', {}, DSEM[f.getDay()]), h('b', {}, String(f.getDate())),
-        h('span', { class: 'cl-puntos' }, del.slice(0, 5).map(x => h('i', { class: `cl-p t-${x.tipo}${x.repite || x.hecha ? ' suave' : ''}` }))));
-      })),
-      cfg.leyenda !== false ? h('div', { class: 'cl-sem-leyenda' }, LEYENDA_SEMANA.filter(([t]) => vale({ tipo: t })).map(([t, n]) => h('span', {}, h('i', { class: `cl-p t-${t}` }), n))) : null,
-      op.lista !== false ? (proximos.length ? h('div', { class: 'cl-sem-caja' }, lista, riel) : h('p', { class: 'nota cl-sem-nada' }, 'Nada más por esta semana.')) : null,
-    ].filter(Boolean));
-    // Barrita al costado: siempre visible si hay más de lo que entra (en Android la del sistema se esconde).
-    const moverRiel = () => {
-      const sobra = lista.scrollHeight - lista.clientHeight;
-      riel.hidden = sobra <= 1;
-      if (sobra <= 1) return;
-      const alto = Math.max(14, riel.clientHeight * lista.clientHeight / lista.scrollHeight);
-      riel.firstChild.style.height = `${alto}px`;
-      riel.firstChild.style.top = `${(riel.clientHeight - alto) * lista.scrollTop / sobra}px`;
-    };
-    // Tocar un día: la lista baja hasta lo de ese día y lo resalta.
-    function irAlDia(k) {
-      contenedor.querySelectorAll('.cl-sem-dia.sel').forEach(b => b.classList.remove('sel'));
-      contenedor.querySelector(`.cl-sem-dia[data-fecha="${k}"]`)?.classList.add('sel');
-      lista.querySelectorAll('.cl-sem-it.marcado').forEach(b => b.classList.remove('marcado'));
-      const filas = [...lista.querySelectorAll(`.cl-sem-it[data-fecha="${k}"]`)];
-      if (!filas.length) {
-        const f = deISO(k);
-        ctx.aviso(k < hoy ? `El ${DSEM[f.getDay()].toLowerCase()} ${f.getDate()} ya pasó.` : `Nada pendiente el ${DSEM[f.getDay()].toLowerCase()} ${f.getDate()}.`, { duracion: 2200 });
-        return;
-      }
-      lista.scrollTo({ top: filas[0].offsetTop, behavior: 'smooth' });
-      filas.forEach(b => b.classList.add('marcado'));
-      setTimeout(() => filas.forEach(b => b.classList.remove('marcado')), 1600);
-    }
-    lista.addEventListener('scroll', moverRiel, { passive: true });
-    requestAnimationFrame(moverRiel);
-  }
-  let espera = null;
-  const refrescar = () => { clearTimeout(espera); espera = setTimeout(pintar, 120); };
-  const quitar1 = ctx.alCambiarDatosDe?.('tareas', refrescar);
-  const quitar2 = ctx.alCambiarDatos(refrescar);
-  await pintar();
-  return () => { quitar1?.(); quitar2?.(); clearTimeout(espera); };
-}
-
 export default {
   id: 'calendario',
   nombre: 'Calendario',
@@ -186,66 +97,52 @@ export default {
     return panelesCalendario(ctx, { leerConfig, cargarEstilos });
   },
 
-  // Cuadro "Esta semana" para el Inicio.
-  bloquesInicio(ctx) {
-    return [{
-      id: 'semana',
-      titulo: 'Esta semana',
-      enlace: { texto: 'Calendario ›', href: '#/calendario' },
-      ancho: 'mitad',
-      opciones: [
-        { id: 'lista', texto: 'Lo que viene', defecto: true },
-        { id: 'reuniones', texto: 'Reuniones', defecto: true },
-        { id: 'pagos', texto: 'Vencimientos', defecto: true },
-        { id: 'feriados', texto: 'Feriados', defecto: true },
-        { id: 'desdeHoy', texto: 'Empieza hoy (no el lunes)', defecto: false },
-      ],
-      async dibujar(contenedor, { opciones = {} } = {}) {
-        cargarEstilos();
-        return dibujarSemana(ctx, contenedor, opciones);
-      },
-    }];
+  pestañasCel: true,   // en el celular el mes y el botón + van en la barra de arriba
+
+  // Columna de la PC: + Tarea para el día elegido y el mes con sus flechas.
+  columna(ctx) {
+    const mes = mesVista || new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    const hoy = new Date();
+    const esteMes = mes.getFullYear() === hoy.getFullYear() && mes.getMonth() === hoy.getMonth();
+    return {
+      contexto: 'Todo lo que tiene fecha',
+      sinFiltros: true,
+      configurar: () => abrirConfigCal(ctx, () => repintarMes?.(0, { soloPintar: true })),
+      botones: [{ texto: 'Tarea', alTocar: () => abrirTecladoYa() || ctx.pedir('nueva-tarea', { fecha: diaElegido || hoyISO() }).catch(e => ctx.aviso(e.message)) }],
+      mes: { texto: `${MESES[mes.getMonth()]}${mes.getFullYear() !== hoy.getFullYear() ? ` ${mes.getFullYear()}` : ''}`, otro: !esteMes, puedeAntes: true, puedeDespues: true, mover: (n) => repintarMes?.(n) },
+      grupos: [],
+    };
   },
 
   async pantalla(contenedor, ctx, sub = []) {
     cargarEstilos();
-    const { h, icono } = ctx;
-    const vista = sub[0] === 'semana' || sub[0] === 'mes' ? sub[0] : (sub[0] ? 'mes' : vistaGuardada());
-    guardarVista(vista);
-    // Cabecera común: título, Semana / Mes y configuración.
-    const cabecera = (v) => h('header', { class: 'cl-cab' },
-      h('div', { class: 'cl-titulos' },
-        h('h1', { class: 'cl-titulo' }, icono('calendario'), v === 'semana' ? 'Planificador semanal' : 'Calendario'),
-        v === 'semana' ? h('p', { class: 'nota cl-sub' }, 'Repartí tus tareas de la semana y ponete un premio por cumplirlas.') : null),
-      h('span', { class: 'cl-vistas', role: 'group', 'aria-label': 'Vista' },
-        h('button', { type: 'button', class: v === 'semana' ? 'activo' : '', 'aria-pressed': String(v === 'semana'), onclick: () => ctx.navegar('calendario/semana') }, 'Semana'),
-        h('button', { type: 'button', class: v === 'mes' ? 'activo' : '', 'aria-pressed': String(v === 'mes'), onclick: () => ctx.navegar('calendario/mes') }, 'Mes')),
-      h('button', { type: 'button', class: 'boton-icono', 'aria-label': 'Configurar Calendario', title: 'Configurar Calendario', onclick: () => abrirConfigCal(ctx, () => alCerrarConfig()) }, icono('ajustes')));
-    let alCerrarConfig = () => {};
-    if (vista === 'semana') {
-      return pantallaSemana(contenedor, ctx, { leerConfig: () => leerConfig(ctx), cabecera });
-    }
+    const { h } = ctx;
+    // Desde 0.49 el Calendario es solo el Mes: la semana se planifica en Tareas › Próximos.
+    if (sub[0] === 'semana') { ctx.navegar('tareas/proximos'); return; }
     if (sub[0] && /^\d{4}-\d{2}-\d{2}$/.test(sub[0])) { diaElegido = sub[0]; mesVista = new Date(deISO(sub[0]).getFullYear(), deISO(sub[0]).getMonth(), 1); }
     if (!diaElegido) diaElegido = hoyISO();
     if (!mesVista) { const d = deISO(diaElegido); mesVista = new Date(d.getFullYear(), d.getMonth(), 1); }
 
-    const titMes = h('h2', { class: 'cl-mes-titulo' });
     const grilla = h('div', { class: 'cl-grilla', role: 'grid' });
     const dsem = h('div', { class: 'cl-dsem' });
     const leyenda = h('div', { class: 'cl-leyenda' });
     const listaDia = h('section', { class: 'cl-dia', 'aria-live': 'polite' });
-    const mover = (n) => { mesVista = new Date(mesVista.getFullYear(), mesVista.getMonth() + n, 1); pintar(); };
+    // n = -1 / 1 mueve el mes; 0 vuelve a hoy. La columna muestra el mes (con sus flechas).
+    const mover = (n, { soloPintar = false } = {}) => {
+      if (!soloPintar) {
+        if (n === 0) { diaElegido = hoyISO(); const d = new Date(); mesVista = new Date(d.getFullYear(), d.getMonth(), 1); }
+        else mesVista = new Date(mesVista.getFullYear(), mesVista.getMonth() + n, 1);
+      }
+      pintar();
+      window.dispatchEvent(new Event('pc-columna'));
+    };
+    repintarMes = mover;
 
-    contenedor.replaceChildren(
-      cabecera('mes'),
-      h('div', { class: 'cl-barra' }, titMes,
-        h('button', { type: 'button', class: 'boton cl-nav', 'aria-label': 'Mes anterior', onclick: () => mover(-1) }, '‹'),
-        h('button', { type: 'button', class: 'boton cl-hoy', onclick: () => { diaElegido = hoyISO(); const d = new Date(); mesVista = new Date(d.getFullYear(), d.getMonth(), 1); pintar(); } }, 'Hoy'),
-        h('button', { type: 'button', class: 'boton cl-nav', 'aria-label': 'Mes siguiente', onclick: () => mover(1) }, '›')),
-      h('div', { class: 'cl-cuerpo' },
-        h('div', { class: 'cl-mes' }, dsem, grilla, leyenda),
-        listaDia),
-    );
+    const { panel, pantalla } = ctx.molde;
+    contenedor.replaceChildren(pantalla([
+      panel({ cuerpo: h('div', { class: 'cl-mes' }, dsem, grilla, leyenda), ancho: 2, clase: 'cl-p-mes' }),
+      panel({ cuerpo: listaDia, clase: 'cl-p-dia' }),
+    ], { clase: 'cl', columnas: 3 }));
 
     // Deslizar con el dedo: cambia de mes.
     let x0 = null;
@@ -274,7 +171,6 @@ export default {
       const porDia = new Map();
       for (const x of items) { if (!porDia.has(x.fecha)) porDia.set(x.fecha, []); porDia.get(x.fecha).push(x); }
 
-      titMes.textContent = `${MESES[mesVista.getMonth()]} ${mesVista.getFullYear()}`;
       const nombres = lunes ? ['L', 'M', 'M', 'J', 'V', 'S', 'D'] : ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
       dsem.replaceChildren(...nombres.map(n => h('span', {}, n)));
       grilla.replaceChildren(...dias.map(f => {
@@ -286,7 +182,7 @@ export default {
         return h('button', {
           type: 'button', class: clases, role: 'gridcell', 'aria-selected': String(k === diaElegido),
           'aria-label': `${f.getDate()} de ${MESES[f.getMonth()].toLowerCase()}${del.length ? `, ${del.length} cosa${del.length > 1 ? 's' : ''}` : ''}`,
-          onclick: () => { diaElegido = k; if (f.getMonth() !== mesVista.getMonth()) mesVista = new Date(f.getFullYear(), f.getMonth(), 1); pintar(); },
+          onclick: () => { diaElegido = k; if (f.getMonth() !== mesVista.getMonth()) { mesVista = new Date(f.getFullYear(), f.getMonth(), 1); window.dispatchEvent(new Event('pc-columna')); } pintar(); },
         },
         h('span', { class: 'cl-num' }, String(f.getDate())),
         h('span', { class: 'cl-puntos' }, del.slice(0, 6).map(x => h('i', { class: `cl-p t-${x.tipo}${x.repite || x.hecha ? ' suave' : ''}` }))),
@@ -328,12 +224,11 @@ export default {
       ctx.pedir('abrir-tarea', { id: x.id }).catch(e => ctx.aviso(e.message));
     }
 
-    alCerrarConfig = () => pintar();
     let espera = null;
     const refrescar = () => { clearTimeout(espera); espera = setTimeout(pintar, 120); };
     const quitar1 = ctx.alCambiarDatosDe?.('tareas', refrescar);
     const quitar2 = ctx.alCambiarDatos(refrescar);
     await pintar();
-    return () => { quitar1?.(); quitar2?.(); clearTimeout(espera); };
+    return () => { quitar1?.(); quitar2?.(); clearTimeout(espera); if (repintarMes === mover) repintarMes = null; };
   },
 };
