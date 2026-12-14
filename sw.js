@@ -6,7 +6,7 @@
 // ARCHIVOS los módulos nuevos).
 // ─────────────────────────────────────────────────────────────
 
-const VERSION = 'sc-0.45.1';
+const VERSION = 'sc-0.46.0';
 
 const ARCHIVOS = [
   './',
@@ -40,6 +40,13 @@ const ARCHIVOS = [
   './js/core/barra-pc.js',
   './js/core/sincronizacion.js',
   './js/core/ui.js',
+  './js/core/servidor.js',
+  './js/core/firebase-config.js',
+  './js/core/entrar.js',
+  './js/core/copia.js',
+  './js/vendor/firebase/firebase-app.js',
+  './js/vendor/firebase/firebase-auth.js',
+  './js/vendor/firebase/firebase-firestore.js',
   './modules/home/modulo.js',
   './modules/home/pc.js',
   './modules/home/pc.css',

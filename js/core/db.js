@@ -73,6 +73,17 @@ export async function guardarRegistros(lista) {
   return terminar(tx);
 }
 
+// Varios registros por su clave (los que no existen vuelven como undefined).
+export async function leerRegistros(claves) {
+  const s = await almacen('registros');
+  return Promise.all(claves.map(c => promesa(s.get(c))));
+}
+
+export async function todosLosRegistros() {
+  const s = await almacen('registros');
+  return promesa(s.getAll());
+}
+
 export async function todosLosGrupos() {
   const s = await almacen('registros');
   const grupos = [];

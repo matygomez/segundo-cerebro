@@ -13,6 +13,7 @@
 
 import * as db from './db.js';
 import { emitir } from './eventos.js';
+import { ganador } from './fusion.js';
 
 const NOMBRE_VALIDO = /^[a-z0-9][a-z0-9-]{0,60}$/;
 
@@ -69,6 +70,7 @@ export function coleccion(modulo, nombre) {
   async function cambiar(lista) {
     await db.guardarRegistros(lista);
     await marcarPendiente(grupo);
+    await sumarPendientesServidor(lista.map(r => r.clave));
     emitir('datos', { grupo, modulo, coleccion: nombre });
   }
 
@@ -169,6 +171,80 @@ export function quitarPendienteSiNoCambio(grupo, subidos, sonIguales) {
     emitir('pendientes', pendientes.size);
     return true;
   });
+}
+
+// ── Servidor (Firebase): cada registro se sube por separado, así que
+//    lo que falta subir se anota por clave ("modulo/coleccion/id"). ──
+
+const PEND_SERVIDOR = 'servidor:pendientes';
+
+async function sumarPendientesServidor(claves) {
+  if (!claves.length) return;
+  const pendientes = new Set(await db.leerMeta(PEND_SERVIDOR, []));
+  for (const c of claves) pendientes.add(c);
+  await db.escribirMeta(PEND_SERVIDOR, [...pendientes]);
+  emitir('pendientes-servidor', pendientes.size);
+}
+
+export const pendientesServidor = () => db.leerMeta(PEND_SERVIDOR, []);
+
+// Trae registros sueltos del servidor y se queda, por cada uno, con la
+// versión más nueva (la misma regla que con Drive). Si lo de este equipo
+// es más nuevo, queda anotado para subirlo.
+export function aplicarServidor(remotos) {
+  return enCola(async () => {
+    const porGrupo = new Map();
+    for (const r of remotos) {
+      if (!r || typeof r.id !== 'string' || typeof r.modificado !== 'number' || !r.grupo) continue;
+      if (!porGrupo.has(r.grupo)) porGrupo.set(r.grupo, []);
+      porGrupo.get(r.grupo).push(r);
+    }
+    const aSubir = [];
+    for (const [grupo, lista] of porGrupo) {
+      const [modulo, coleccionNombre] = grupo.split('/');
+      const locales = new Map((await db.registrosDeGrupo(grupo)).map(r => [r.id, r]));
+      const nuevos = [];
+      for (const r of lista) {
+        const l = locales.get(r.id);
+        if (l && mismaVersion(l, r)) continue;
+        if (ganador(l, r) === r) {
+          nuevos.push({
+            id: r.id, datos: r.datos ?? {}, creado: r.creado, modificado: r.modificado,
+            borrado: !!r.borrado, dispositivo: r.dispositivo || '',
+            clave: `${grupo}/${r.id}`, grupo, modulo, coleccion: coleccionNombre,
+          });
+        } else aSubir.push(l.clave);
+      }
+      if (nuevos.length) {
+        await db.guardarRegistros(nuevos);
+        emitir('datos', { grupo, modulo, coleccion: coleccionNombre });
+      }
+    }
+    await sumarPendientesServidor(aSubir);
+  });
+}
+
+// La primera vez en un equipo: todo lo de acá que el servidor no tiene, se sube.
+export function marcarFaltantesServidor(enServidor) {
+  return enCola(async () => {
+    const faltan = (await db.todosLosRegistros()).filter(r => !enServidor.has(r.clave)).map(r => r.clave);
+    await sumarPendientesServidor(faltan);
+  });
+}
+
+// Después de subir: se quitan de la lista los que no cambiaron mientras tanto.
+export function quitarPendientesServidor(subidos) {
+  return enCola(async () => {
+    const actuales = await db.leerRegistros(subidos.map(s => s.clave));
+    const listos = new Set(subidos.filter((s, i) => !actuales[i] || actuales[i].modificado === s.modificado).map(s => s.clave));
+    const pendientes = (await db.leerMeta(PEND_SERVIDOR, [])).filter(c => !listos.has(c));
+    await db.escribirMeta(PEND_SERVIDOR, pendientes);
+    emitir('pendientes-servidor', pendientes.length);
+  });
+}
+
+function mismaVersion(a, b) {
+  return a.modificado === b.modificado && !!a.borrado === !!b.borrado && (a.dispositivo || '') === (b.dispositivo || '');
 }
 
 // Los datos deben poder guardarse como JSON. Se quitan campos reservados.

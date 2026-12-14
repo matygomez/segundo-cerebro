@@ -929,3 +929,16 @@ dialog.bq::backdrop { background: rgb(0 0 0 / 0.6); }
   /* Drive: en el celular solo el ícono (el texto está en el menú de la foto) */
   .chip-sync { padding: 0.35rem; } .chip-sync span:last-child { display: none; }
 }
+
+/* ── Entrar con mail y contraseña (js/core/entrar.js) ── */
+.entrar { position: fixed; inset: 0; z-index: 900; background: var(--papel); display: grid; place-items: center; padding: 24px; overflow: auto; }
+.entrar-caja { width: min(360px, 100%); display: flex; flex-direction: column; gap: 14px; }
+.entrar-caja h1 { font-family: 'Barlow Condensed', sans-serif; font-size: 30px; margin: 4px 0 0; }
+.entrar .entrar-logo { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--superficie-2); }
+.entrar .entrar-logo .marca-signo { width: 20px; height: 20px; }
+.entrar-caja label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--tinta-2, #A9A9A9); }
+.entrar-caja input { background: var(--superficie); border: 1px solid var(--linea); border-radius: 10px; color: inherit; font: inherit; font-size: 16px; padding: 12px; }
+.entrar-caja input:focus { outline: 2px solid var(--laton); border-color: transparent; }
+.entrar-caja .boton { justify-content: center; padding: 12px; }
+.entrar-nota { margin: 0; font-size: 14px; color: var(--tinta-2, #A9A9A9); }
+.entrar-error { margin: 0; color: var(--rojo); font-size: 14px; }

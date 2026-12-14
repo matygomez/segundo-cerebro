@@ -14,6 +14,8 @@ import { h, icono, aviso, confirmar, fechaRelativa } from './ui.js';
 import { idDispositivo } from './datos.js';
 import { CARPETA_DRIVE } from '../config.js';
 import { VERSION } from '../modulos.js';
+import * as servidor from './servidor.js';
+import { mostrarEntrar } from './entrar.js';
 import { listaModulos } from './registro.js';
 import { navegacion, guardarNavegacion, ordenBarra, MAX_BARRA } from './preferencias.js';
 import { seccionInicio } from './ajustes-inicio.js';
@@ -89,6 +91,24 @@ export function pantallaAjustes(contenedor) {
       })));
   }
 
+  // Tu usuario del servidor (Firebase), arriba de Drive.
+  function filasServidor(s) {
+    const mail = servidor.mailActual();
+    const filas = [h('h2', {}, 'Tu usuario'), h('dl', { class: 'datos' },
+      h('dt', {}, 'Usuario'), h('dd', {}, mail || 'Sin entrar'),
+      s.modo === 'servidor' ? [h('dt', {}, 'Última sincronización'), h('dd', {}, fechaRelativa(s.ultima)),
+        h('dt', {}, 'Cambios sin subir'), h('dd', {}, String(s.pendientes))] : null)];
+    if (s.modo === 'servidor' && s.fase === 'error') filas.push(h('p', { class: 'nota error' }, icono('alerta'), ' ', s.error));
+    filas.push(h('p', { class: 'nota' }, 'El texto se guarda en tu servidor; fotos y archivos, en Drive. Todos los días queda una copia en Drive › Copias de seguridad (las últimas 30).'));
+    filas.push(h('div', { class: 'botonera' }, mail
+      ? [h('button', { class: 'boton principal', disabled: s.fase === 'sincronizando', onclick: () => sincronizar() }, icono('girar'), s.fase === 'sincronizando' ? 'Sincronizando…' : 'Sincronizar ahora'),
+        h('button', { class: 'boton', onclick: async () => {
+          if (await confirmar('¿Salir de tu usuario en este equipo? Lo que no se subió queda esperando hasta que vuelvas a entrar.', { si: 'Salir' })) await servidor.salir();
+        } }, 'Salir')]
+      : h('button', { class: 'boton principal', onclick: () => mostrarEntrar() }, icono('persona'), 'Entrar')));
+    return filas;
+  }
+
   async function dibujarDrive() {
     const s = estadoSync();
     const e = drive.estado();
@@ -106,8 +126,8 @@ export function pantallaAjustes(contenedor) {
       filas.push(h('dl', { class: 'datos' },
         h('dt', {}, 'Cuenta de Google'), h('dd', {}, textoEstado),
         h('dt', {}, 'Carpeta en Drive'), h('dd', {}, CARPETA_DRIVE),
-        h('dt', {}, 'Última sincronización'), h('dd', {}, fechaRelativa(s.ultima)),
-        h('dt', {}, 'Cambios sin subir'), h('dd', {}, String(s.pendientes)),
+        s.modo !== 'servidor' ? [h('dt', {}, 'Última sincronización'), h('dd', {}, fechaRelativa(s.ultima)),
+          h('dt', {}, 'Cambios sin subir'), h('dd', {}, String(s.pendientes))] : null,
         s.archivos ? [h('dt', {}, 'Archivos sin subir'), h('dd', {}, String(s.archivos))] : null,
       ));
       if (s.fase === 'error') filas.push(h('p', { class: 'nota error' }, icono('alerta'), ' ', s.error));
@@ -132,7 +152,7 @@ export function pantallaAjustes(contenedor) {
       }
       filas.push(botones);
     }
-    seccionDrive.replaceChildren(h('h2', {}, 'Google Drive'), ...filas);
+    seccionDrive.replaceChildren(...filasServidor(s), h('h2', {}, 'Google Drive'), ...filas);
   }
 
   // ── Actualizar la app ──
@@ -224,6 +244,7 @@ export function pantallaAjustes(contenedor) {
   // #/ajustes/inicio (o un link desde el Inicio) lleva directo a esta sección.
   if (/inicio$/.test(location.hash)) setTimeout(() => seccionIni.scrollIntoView({ block: 'start' }), 300);
   dibujarDrive();
+  if (drive.configurado()) servidor.usuario().then(() => dibujarDrive()).catch(() => {});
   dibujarModulos();
   dibujarBarra();
   dibujarDispositivo();
@@ -231,6 +252,7 @@ export function pantallaAjustes(contenedor) {
   const quitar = [
     escuchar('sync', dibujarDrive),
     escuchar('sesion', dibujarDrive),
+    escuchar('servidor', dibujarDrive),
     escuchar('datos', dibujarDispositivo),
     escuchar('preferencias', () => { dibujarModulos(); dibujarBarra(); }),
   ];

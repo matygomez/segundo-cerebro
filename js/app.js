@@ -18,6 +18,8 @@ import { h, icono, aviso } from './core/ui.js';
 import { botonBusqueda, abrirBusqueda } from './core/busqueda.js';
 import { ventana } from './core/android.js';
 import { abrirVentana, iniciarAndroid } from './core/android-app.js';
+import * as servidor from './core/servidor.js';
+import { mostrarEntrar } from './core/entrar.js';
 import { cargarPreferencias, visible, barraCelular, esPC, definirOcultosPorDefecto, definirFueraDeBarra } from './core/preferencias.js';
 
 const INICIO = 'home';
@@ -258,7 +260,20 @@ function dibujarEstado() {
   const e = drive.estado();
   let ic = 'nube-off', texto = 'Sin Drive', clase = '', alTocar = () => { location.hash = '#/ajustes'; };
 
-  if (e === 'desconectado') {
+  if (s.modo === 'servidor') {
+    // El texto va al servidor; Drive queda para archivos y copias.
+    ({
+      sincronizando: () => { ic = 'girar'; texto = 'Sincronizando'; clase = 'girando'; },
+      'sin-internet': () => { ic = 'nube-off'; texto = 'Sin internet'; },
+      error: () => { ic = 'alerta'; texto = 'Error al sincronizar'; clase = 'atencion'; },
+      entrar: () => { ic = 'persona'; texto = 'Entrar'; clase = 'atencion'; alTocar = mostrarEntrar; },
+    }[s.fase] || (() => { ic = 'nube-check'; texto = 'Guardado'; }))();
+    if (s.pendientes && s.fase !== 'sincronizando' && s.fase !== 'entrar') texto = `${s.pendientes} sin subir`;
+    if (e === 'desconectado' && s.fase !== 'entrar') {
+      texto = 'Conectar Drive'; clase = 'atencion';
+      alTocar = async () => { try { await drive.conectar(); } catch (err) { aviso(err.message); } };
+    }
+  } else if (e === 'desconectado') {
     ic = 'nube'; texto = s.ultima ? 'Reconectar' : 'Conectar Drive'; clase = 'atencion';
     alTocar = async () => { try { await drive.conectar(); } catch (err) { aviso(err.message); } };
   } else if (e === 'conectado') {
@@ -271,7 +286,9 @@ function dibujarEstado() {
   }
   zona.replaceChildren(h('button', { class: `chip-sync ${clase}`, onclick: alTocar, title: 'Estado de sincronización' }, icono(ic), h('span', {}, texto)));
   // Anillo de color alrededor de la foto (PC): verde al día, amarillo subiendo, rojo con problema, gris sin Drive.
-  const tono = e !== 'conectado' ? 'apagado' : s.fase === 'sincronizando' ? 'subiendo' : (s.fase === 'error' || s.fase === 'sin-internet') ? 'problema' : s.pendientes ? 'subiendo' : 'aldia';
+  const tono = s.modo === 'servidor'
+    ? (s.fase === 'sincronizando' ? 'subiendo' : ['error', 'sin-internet', 'entrar'].includes(s.fase) ? 'problema' : s.pendientes ? 'subiendo' : 'aldia')
+    : e !== 'conectado' ? 'apagado' : s.fase === 'sincronizando' ? 'subiendo' : (s.fase === 'error' || s.fase === 'sin-internet') ? 'problema' : s.pendientes ? 'subiendo' : 'aldia';
   estadoUsuario(tono, texto, e === 'desconectado');
   fotoCel.firstChild.className = `pc-av ${tono}`;
   textoSync = texto; driveDesconectado = e === 'desconectado';
@@ -335,6 +352,15 @@ async function arrancar() {
   registrarServiceWorker();
   iniciarModulos();
   iniciarAndroid();
+  revisarEntrada();
+}
+
+// Si este equipo todavía no entró con tu usuario, se pide (una sola vez).
+// Solo en la app real: en las pruebas automáticas no hay usuario.
+function revisarEntrada() {
+  if (!drive.configurado() || navigator.webdriver) return;
+  servidor.usuario().then((u) => { if (!u) mostrarEntrar(); }).catch(() => mostrarEntrar());
+  escuchar('servidor', (s) => { if (s === 'afuera') mostrarEntrar(); });
 }
 
 arrancar();

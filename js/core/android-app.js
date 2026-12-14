@@ -6,7 +6,6 @@
 // ─────────────────────────────────────────────────────────────
 
 import * as android from './android.js';
-import * as drive from './drive.js';
 import { pedir, capturar, existeAccion } from './registro.js';
 import { sincronizar } from './sincronizacion.js';
 import { escuchar } from './eventos.js';
@@ -15,9 +14,8 @@ import { h, aviso } from './ui.js';
 
 const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-// Antes de cerrar algo, que lo nuevo llegue a Drive (sin esperar para siempre).
+// Antes de cerrar algo, que lo nuevo llegue al servidor (o a Drive) sin esperar para siempre.
 async function subirADrive(maximo) {
-  if (!drive.conectado()) return;
   await Promise.race([sincronizar(), esperar(maximo)]).catch(() => {});
 }
 

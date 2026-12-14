@@ -8,6 +8,11 @@
 //
 // Se dispara sola: después de un cambio, al volver internet,
 // al volver a la app y cada 5 minutos con la app abierta.
+//
+// Desde 0.46 el texto vive en el servidor (Firebase, servidor.js):
+// una vez que entrás con tu usuario, esta sincronización ya no usa
+// los .json de Drive (quedan como estaban, de respaldo). Drive sigue
+// para los archivos, la copia .md de la Bitácora y la copia diaria.
 // ─────────────────────────────────────────────────────────────
 
 import * as db from './db.js';
@@ -18,10 +23,14 @@ import { fusionar, sonIguales } from './fusion.js';
 import { subirPendientes, cantidadPendientes } from './archivos.js';
 import { espejar } from './espejo.js';
 import { emitir, escuchar } from './eventos.js';
+import * as servidor from './servidor.js';
+import { pendientesServidor } from './datos.js';
+import { copiaDiaria } from './copia.js';
 
 const FORMATO = 1;
 
-const est = { fase: 'inactivo', error: '', ultima: 0, pendientes: 0, archivos: 0 };
+// modo: 'drive' (como antes) o 'servidor' (desde que entraste con tu usuario).
+const est = { fase: 'inactivo', error: '', ultima: 0, pendientes: 0, archivos: 0, modo: 'drive' };
 export const estadoSync = () => ({ ...est });
 
 function fase(f, error = '') {
@@ -64,6 +73,7 @@ export function sincronizar() {
 }
 
 async function ciclo() {
+  if (await db.leerMeta('servidor:usar', false)) { est.modo = 'servidor'; return cicloServidor(); }
   if (!drive.configurado()) return fase('sin-configurar');
   if (!navigator.onLine) return fase('sin-internet');
   if (!drive.conectado()) return fase('reconectar');
@@ -82,6 +92,46 @@ async function ciclo() {
     }
     console.error(e);
     fase('error', e?.message || 'Error desconocido');
+  }
+}
+
+async function cicloServidor() {
+  if (!navigator.onLine) return fase('sin-internet');
+  let u = null;
+  try { u = await servidor.usuario(); } catch (e) { console.warn(e); return fase('error', 'No se pudo abrir la conexión con el servidor.'); }
+  if (!u) return fase('entrar');
+
+  fase('sincronizando');
+  try {
+    // La primera vez en este equipo: antes de pasarse al servidor, se trae lo último
+    // de Drive, para que no quede afuera nada hecho en otro equipo.
+    if (!(await db.leerMeta('servidor:migrado')) && drive.conectado()) {
+      try { await pasada(); } catch (e) { console.warn('Drive antes de pasar al servidor:', e); }
+      fase('sincronizando');
+    }
+    await servidor.pasada();
+    await db.escribirMeta('servidor:migrado', true);
+    servidor.escucharCambios().catch((e) => console.warn(e));
+  } catch (e) {
+    console.error(e);
+    return fase('error', servidor.mensajeError(e));
+  }
+  est.pendientes = (await pendientesServidor()).length;
+  est.ultima = Date.now();
+  await db.escribirMeta('ultimaSync', est.ultima);
+  fase('al-dia');
+
+  // Drive: archivos en espera, copia diaria del texto y copia .md de la Bitácora.
+  if (!drive.conectado()) return;
+  try {
+    await subirPendientes();
+    est.archivos = await cantidadPendientes();
+    emitir('sync', estadoSync());
+    await copiaDiaria();
+    if (await espejar()) programar(2000);
+  } catch (e) {
+    if (e instanceof drive.ErrorSesion) return;
+    console.warn('Drive:', e);
   }
 }
 
@@ -171,10 +221,13 @@ function programar(ms = 3000) {
 
 export async function iniciarSincronizacion() {
   est.ultima = await db.leerMeta('ultimaSync', 0);
-  est.pendientes = (await db.leerMeta('pendientes', [])).length;
+  if (await db.leerMeta('servidor:usar', false)) est.modo = 'servidor';
+  est.pendientes = est.modo === 'servidor' ? (await pendientesServidor()).length : (await db.leerMeta('pendientes', [])).length;
   est.archivos = await cantidadPendientes();
   escuchar('archivos-pendientes', async () => { est.archivos = await cantidadPendientes(); emitir('sync', estadoSync()); programar(500); });
-  escuchar('pendientes', (n) => { est.pendientes = n; emitir('sync', estadoSync()); if (n) programar(); });
+  escuchar('pendientes', (n) => { if (est.modo !== 'drive') return; est.pendientes = n; emitir('sync', estadoSync()); if (n) programar(); });
+  escuchar('pendientes-servidor', (n) => { if (est.modo !== 'servidor') return; est.pendientes = n; emitir('sync', estadoSync()); if (n) programar(); });
+  escuchar('servidor', (s) => { if (s === 'adentro') { est.modo = 'servidor'; programar(100); } else emitir('sync', estadoSync()); });
   escuchar('sesion', (s) => { if (s === 'conectado') programar(100); else emitir('sync', estadoSync()); });
   window.addEventListener('online', () => programar(500));
   window.addEventListener('offline', () => fase('sin-internet'));

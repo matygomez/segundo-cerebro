@@ -1,0 +1,57 @@
+// ─────────────────────────────────────────────────────────────
+// Pantalla para entrar con tu mail y contraseña (una vez por equipo).
+// Aparece encima de la app si este equipo todavía no entró.
+// ─────────────────────────────────────────────────────────────
+
+import { entrar, mensajeError } from './servidor.js';
+import { sincronizar } from './sincronizacion.js';
+import { h, aviso } from './ui.js';
+
+export function mostrarEntrar() {
+  if (document.querySelector('.entrar')) return;
+  const mail = h('input', { type: 'email', name: 'mail', autocomplete: 'username', required: true, placeholder: 'tu@mail.com' });
+  const clave = h('input', { type: 'password', name: 'clave', autocomplete: 'current-password', required: true });
+  const error = h('p', { class: 'entrar-error', role: 'alert', hidden: true });
+  const boton = h('button', { type: 'submit', class: 'boton principal' }, 'Entrar');
+  // Sin internet no se puede entrar la primera vez: se puede seguir usando la app
+  // en este equipo y entrar después (los cambios esperan para subirse).
+  const sinRed = h('p', { class: 'entrar-nota' }, 'Sin internet. Para entrar necesitás conexión; podés seguir y entrar más tarde.');
+  const despues = h('button', { type: 'button', class: 'boton', onclick: () => cerrar() }, 'Seguir sin entrar');
+  const red = () => { sinRed.hidden = despues.hidden = navigator.onLine; };
+
+  const form = h('form', {
+    class: 'entrar-caja', onsubmit: async (e) => {
+      e.preventDefault();
+      boton.disabled = true; boton.textContent = 'Entrando…'; error.hidden = true;
+      try {
+        await entrar(mail.value, clave.value);
+        cerrar();
+        aviso('Listo, entraste. Tus datos se están subiendo al servidor.');
+        sincronizar();
+      } catch (err) {
+        error.textContent = mensajeError(err);
+        error.hidden = false;
+      } finally {
+        boton.disabled = false; boton.textContent = 'Entrar';
+      }
+    },
+  },
+  h('span', { class: 'marca-cuad entrar-logo', 'aria-hidden': 'true' }, h('span', { class: 'marca-signo' })),
+  h('h1', {}, 'Entrá a tu Cerebro'),
+  h('p', { class: 'entrar-nota' }, 'Con tu mail y contraseña. Se pide una sola vez en cada equipo.'),
+  h('label', {}, h('span', {}, 'Mail'), mail),
+  h('label', {}, h('span', {}, 'Contraseña'), clave),
+  error, boton, sinRed, despues);
+
+  const capa = h('div', { class: 'entrar', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Entrar' }, form);
+  function cerrar() {
+    window.removeEventListener('online', red);
+    window.removeEventListener('offline', red);
+    capa.remove();
+  }
+  window.addEventListener('online', red);
+  window.addEventListener('offline', red);
+  red();
+  document.body.append(capa);
+  mail.focus();
+}
