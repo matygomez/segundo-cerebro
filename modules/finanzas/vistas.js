@@ -8,7 +8,7 @@
 //   #/finanzas/config             configurar cuentas, crédito, categorías…
 // ─────────────────────────────────────────────────────────────
 
-import { crearModelo, plata, mesActual, sumarMeses, nombreMes, mesCorto, fechaCorta, fechaLarga, AJUSTE, mesDe, hoy, redondear } from './modelo.js';
+import { crearModelo, plata, mesActual, sumarMeses, nombreMes, mesCorto, fechaCorta, fechaLarga, mesDe, hoy, redondear } from './modelo.js';
 import { poner, ic, cargarEstilos, hojaInfo, linea, barras, conSigno, hoja, campo, inputImporte } from './comun.js';
 import { abrirMovimiento, abrirAjuste, abrirPresupuesto, abrirActualizarInversion, abrirPrestamo, abrirPagoPrestamo, abrirFechasResumen } from './formularios.js';
 import { vistaMovimientos } from './movimientos.js';
@@ -373,14 +373,6 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
       h('span', { class: 'fz-transferir-v num' }, ahora > 0 ? plata(ahora) : 'Nada ✓'),
       nota ? h('span', { class: 'nota' }, nota) : null,
       conDetalle ? h('div', { class: 'fz-transferir-det' }, filas) : null);
-  }
-
-  function avisoFondo(plan) {
-    if (!plan.meses.length) return h('p', { class: 'nota' }, 'No hay nada pendiente de pagar.');
-    if (!plan.fondo) return h('p', { class: 'nota' }, 'Elegí una cuenta como fondo para crédito en Configurar Finanzas para ver hasta qué mes tenés pagado.');
-    return h('div', { class: plan.pagadoHasta ? 'fz-aviso-fondo ok' : 'fz-aviso-fondo' },
-      h('b', {}, plan.pagadoHasta ? `Pagado hasta ${nombreMes(plan.pagadoHasta, false).toLowerCase()}` : 'El fondo no cubre el próximo vencimiento'),
-      plan.siguiente ? h('span', { class: 'nota' }, `Para cubrir ${nombreMes(plan.siguiente.mes, false).toLowerCase()} faltan ${plata(plan.siguiente.falta)} en el fondo`) : h('span', { class: 'nota' }, plan.sobra > 0 ? `Todo lo comprometido está cubierto y sobran ${plata(plan.sobra)}` : 'Todo lo comprometido está cubierto'));
   }
 
   // El resumen de cada tarjeta que lleva el nombre del mes que se está viendo (ver mesNombreResumen)
@@ -898,10 +890,4 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
   redibujarPantalla = dibujar;
   dibujar();
   return () => { quitar(); clearTimeout(espera); observador?.disconnect(); removeEventListener('resize', alRedimensionar); if (redibujarPantalla === dibujar) redibujarPantalla = null; };
-}
-
-// Para el bloque de Inicio.
-export async function resumenParaInicio(ctx) {
-  const d = await crearModelo(ctx).cargar();
-  return { d, r: d.resumenMes(mesActual()) };
 }

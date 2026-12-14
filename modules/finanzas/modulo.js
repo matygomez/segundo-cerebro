@@ -269,10 +269,4 @@ export default {
       },
     }];
   },
-
-  async resumen(ctx) {
-    const d = await crearModelo(ctx).cargar();
-    const r = d.resumenMes(mesActual());
-    return { disponible: r.disponible, gastosMes: r.totalGastos };
-  },
 };

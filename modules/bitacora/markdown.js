@@ -161,10 +161,3 @@ export function renderizar(texto, op) {
   cerrarParrafo();
   return raiz;
 }
-
-// Marca o desmarca la casilla de la línea n del texto.
-export function alternarCasilla(texto, linea, marcada) {
-  const lineas = String(texto || '').split('\n');
-  if (lineas[linea] !== undefined) lineas[linea] = lineas[linea].replace(/\[[ xX]\]/, marcada ? '[x]' : '[ ]');
-  return lineas.join('\n');
-}

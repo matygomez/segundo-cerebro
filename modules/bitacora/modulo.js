@@ -19,10 +19,10 @@
 
 import { crearModelo, espejoDe, sincronizarRecordatorios, BANDEJA, hoyISO, textoArchivo } from './modelo.js';
 import {
-  cargarEstilos, esPC, arbol, pantallaInicio, pantallaCarpeta, pantallaEtiqueta, pantallaBuscar,
+  cargarEstilos, esPC, pantallaInicio, pantallaCarpeta, pantallaEtiqueta, pantallaBuscar,
   pantallaPapelera, pantallaAjustes, recibirCompartido, ic, crearYAbrir, plegados, alternarPlegado, marcaCarpeta, nuevaCarpeta,
 } from './vistas.js';
-import { vistaNota, cuerpoLectura } from './nota.js';
+import { vistaNota } from './nota.js';
 import { renderBase, pantallaCampos } from './base.js';
 import { pantallaPendientes, recibirArchivos, sincronizarMensuales, reintentarSolo, preguntarGemini, elegirDelDispositivo } from './ordenar.js';
 import { pantallaFilmoteca, pantallaLista, pantallaAgregar, pantallaStats, pantallaPrevia, actualizarEnFondo, sincronizarAvisos, listaViendo, subtituloViendo, progreso, vivo, poster, items as itemsCine } from './filmoteca.js';

@@ -1,8 +1,9 @@
+import os
 from playwright.sync_api import sync_playwright
 import json, datetime, urllib.parse
 exec(open('test_bit.py').read().split("\nwith sync_playwright")[0])
 hoy=datetime.date.today(); fut=(hoy+datetime.timedelta(days=10)).isoformat(); fut2=(hoy+datetime.timedelta(days=40)).isoformat()
-PNG=open('/home/claude/segundo-cerebro/icons/icono-192.png','rb').read()
+PNG=open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'icons', 'icono-192.png'),'rb').read()
 TV={'id':101,'name':'El Eternauta','original_name':'El Eternauta','first_air_date':'2025-04-30','poster_path':'/ete.jpg','backdrop_path':'/ete_b.jpg','genres':[{'name':'Ciencia ficción'},{'name':'Drama'}],'episode_run_time':[50],'overview':'Una nevada mortal…','status':'Returning Series',
   'seasons':[{'season_number':0,'episode_count':2,'name':'Especiales'},{'season_number':1,'episode_count':6,'name':'Temporada 1','air_date':'2025-04-30'},{'season_number':2,'episode_count':6,'name':'Temporada 2','air_date':fut}],
   'last_episode_to_air':{'season_number':1,'episode_number':6,'runtime':50},'next_episode_to_air':{'season_number':2,'episode_number':1,'name':'Episodio 1','air_date':fut},

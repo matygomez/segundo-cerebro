@@ -60,11 +60,6 @@ export async function registrosDeGrupo(grupo) {
   return promesa(s.index('grupo').getAll(grupo));
 }
 
-export async function registrosDeModulo(modulo) {
-  const s = await almacen('registros');
-  return promesa(s.index('modulo').getAll(modulo));
-}
-
 export async function guardarRegistros(lista) {
   const db = await abrir();
   const tx = db.transaction('registros', 'readwrite');
@@ -82,21 +77,6 @@ export async function leerRegistros(claves) {
 export async function todosLosRegistros() {
   const s = await almacen('registros');
   return promesa(s.getAll());
-}
-
-export async function todosLosGrupos() {
-  const s = await almacen('registros');
-  const grupos = [];
-  return new Promise((ok, mal) => {
-    const req = s.index('grupo').openKeyCursor(null, 'nextunique');
-    req.onsuccess = () => {
-      const c = req.result;
-      if (!c) return ok(grupos);
-      grupos.push(c.key);
-      c.continue();
-    };
-    req.onerror = () => mal(req.error);
-  });
 }
 
 // ── Meta ────────────────────────────────────────────────────

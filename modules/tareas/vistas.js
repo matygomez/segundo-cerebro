@@ -15,11 +15,11 @@
 //   #/tareas/buscar               #/tareas/filtro/<id>
 // ─────────────────────────────────────────────────────────────
 
-import { crearModelo, hoy, sumarDias, diasEntre, hecha, vencida, deHoy, programada, ordenar, ordenarManual, aplicarFiltro, textoFecha, textoRepeticion, textoDuracion } from './modelo.js';
+import { crearModelo, hoy, sumarDias, diasEntre, hecha, vencida, programada, ordenar, ordenarManual, aplicarFiltro, textoFecha, textoRepeticion, textoDuracion } from './modelo.js';
 import { abrirEditor, menu, pedirNombre, pedirFiltro, poner } from './editor.js';
 import { hacerOrdenable } from './arrastre.js';
 import { sincronizarCalendario, configCalendarios, CLAVE_AJUSTE as CLAVE_CALENDARIOS } from './calendario.js';
-import { crearPC, filtrarTareas, filtroDe } from './pc.js';
+import { crearPC } from './pc.js';
 
 // La pantalla abierta en la PC atiende los botones de abajo de la columna
 // (Filtros y Configurar), que dibuja la app afuera del módulo.
@@ -147,7 +147,6 @@ function repeticionCaja(rep) {
 const mostrarHechas = new Set();
 const verProgramadas = new Set();     // vistas con las tareas programadas desplegadas     // vistas donde se pidió ver las completadas
 const subPlegadas = new Set();       // tareas con las subtareas plegadas
-let verMasAdelante = false;          // en Hoy: mostrar también lo que viene después de 7 días
 
 // ── Fila de una tarea (se usa también en el bloque de Inicio) ──
 
@@ -381,10 +380,8 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
   const { h, icono } = ctx;
   const m = crearModelo(ctx);
   let vista = sub[0] || 'inicio';
-  let ancla = '';
-  if (vista === 'vencidas') { vista = 'hoy'; ancla = 'vencidas'; }
+  if (vista === 'vencidas') vista = 'hoy';
   if (vista === 'sin-area') vista = 'bandeja';
-  if (vista === 'hoy' && sub[1]) ancla = sub[1];
   const idRuta = vista === 'hoy' ? '' : sub[1] || '';
   let d = await m.cargar();
   let consulta = '';
@@ -508,21 +505,12 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
   const pendientes = () => d.tareas.filter(t => !hecha(t) && !d.enOculto?.(t));
   // En listas por lugar (bandeja, área, proyecto) las subtareas van debajo de su madre.
   const principales = (ts) => ts.filter(t => !t.padreId || !d.tarea(t.padreId));
-  // En listas por fecha, una subtarea aparece suelta si su fecha es distinta a la de su madre
-  // (o la madre no tiene fecha, o ya está hecha); si no, se ve debajo de la madre.
-  const sueltaPorFecha = (t) => {
-    const madre = d.padre(t);
-    return !madre || hecha(madre) || !madre.fecha || madre.fecha !== t.fecha;
-  };
-  const porFecha = (ts) => ts.filter(sueltaPorFecha);
-  const cuenta = (filtro) => pendientes().filter(filtro).length;
   // Sistemas va siempre al final.
   const areasActivas = () => d.areas.filter(a => !a.archivada).sort((a, b) => Number(!!a.sistema) - Number(!!b.sistema));
   const proyectosDe = (areaId) => d.proyectos.filter(p => p.areaId === areaId && !p.archivado);
   const seccionesDe = (proyectoId) => d.secciones.filter(s => s.proyectoId === proyectoId && !s.archivada);
   const iconoArea = (a) => a?.icono || 'carpeta';
   const iconoProyecto = (p) => p?.icono || 'proyecto';
-  const finSemana = () => sumarDias(hoy(), 7);
 
   // Lista común: ordenada por fecha. Con { manual: true } se ordena a mano y se puede arrastrar.
   function lista(tareas, opciones = {}) {
@@ -909,98 +897,9 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
 
   // ── Inicio: resumen de todo ──
 
-  function vistaInicio() {
-    const venc = porFecha(pendientes().filter(vencida)), deHoyL = porFecha(pendientes().filter(deHoy));
-    const semana = porFecha(pendientes().filter(t => t.fecha && t.fecha > hoy() && t.fecha <= finSemana()));
-    const cuadro = (n, texto, ancla2, clase = '') => h('a', { href: `#/tareas/hoy/${ancla2}`, class: `tr-cuadrito ${clase}` }, h('b', {}, String(n)), h('span', {}, texto));
-    // Contadores de cada área/proyecto: vencidas (rojo), para hoy (verde) y total (gris).
-    // Cómo se ven se elige en Configuración: con símbolo, solo color o nada (solo el total).
-    const cfg = configHojas();
-    const modoCont = cfg.inicioCont;
-    const contador = (clase, icNombre, n, titulo) => h('span', { class: `tr-cont ${clase}`, title: titulo }, modoCont === 'simbolo' ? ic(icNombre) : null, String(n));
-    const nodo = (href, icNombre, nombre, f, clase = '', { flecha = null, oculto = false } = {}) => {
-      const total = cuenta(f), v = cuenta(t => f(t) && vencida(t)), hy = cuenta(t => f(t) && deHoy(t));
-      return h('a', { href, class: `tr-nodo ${clase}${oculto ? ' oculto' : ''}` },
-        clase.includes('tr-nodo-area') ? (flecha || h('span', { class: 'tr-plegar-hueco' })) : null,
-        ic(icNombre), h('span', { class: 'tr-nodo-nombre' }, nombre),
-        oculto ? h('span', { class: 'tr-pill-oculto', title: 'Oculto de Hoy e Inicio' }, 'oculto') : h('span', { class: `tr-conts modo-${modoCont}` },
-          modoCont !== 'nada' && v ? contador('venc', 'alerta', v, `${v} vencida${v > 1 ? 's' : ''}`) : null,
-          modoCont !== 'nada' && hy ? contador('hoy', 'sol', hy, `${hy} para hoy`) : null,
-          total ? contador('total', 'circulo', total, `${total} pendiente${total > 1 ? 's' : ''} en total`) : null));
-    };
-    const leyendaItem = (clase, icNombre, texto) => h('span', { class: `tr-ley ${clase}` }, modoCont === 'simbolo' ? ic(icNombre) : h('i', {}), texto);
-    const leyenda = modoCont !== 'nada' && cfg.leyenda
-      ? h('div', { class: 'tr-leyenda' }, leyendaItem('venc', 'alerta', 'vencidas'), leyendaItem('hoy', 'sol', 'para hoy'), leyendaItem('total', 'circulo', 'pendientes'))
-      : null;
-    const crearArea = async () => { const n = await pedirNombre(ctx, 'Nueva área', '', 'Crear área'); if (n) { await m.crearArea(n); ctx.aviso(`Área "${n}" creada`); } };
-    return [
-      h('div', { class: 'tr-cuadritos' }, cuadro(venc.length, 'Vencidas', 'vencidas', venc.length ? 'alerta' : ''), cuadro(deHoyL.length, 'Para hoy', 'hoy'), cuadro(semana.length, 'Esta semana', 'proximos')),
-      h('section', { class: 'tr-tarjeta' },
-        h('div', { class: 'tr-tarjeta-cab' }, h('h2', {}, 'Hoy'), h('a', { href: '#/tareas/hoy/hoy', class: 'tr-link' }, 'Ver todo ›')),
-        deHoyL.length ? lista(deHoyL) : nada(venc.length ? `Nada para hoy. Tenés ${venc.length} vencida${venc.length > 1 ? 's' : ''}.` : 'Nada para hoy.')),
-      h('section', { class: 'tr-tarjeta' },
-        h('div', { class: 'tr-tarjeta-cab' }, h('h2', {}, 'Áreas'), h('button', { type: 'button', class: 'boton-icono chico', 'aria-label': 'Nueva área', onclick: crearArea }, icono('mas'))),
-        leyenda,
-        h('nav', { class: 'tr-arbol', 'aria-label': 'Áreas' },
-          nodo('#/tareas/bandeja', 'bandeja', 'Bandeja de entrada', t => !t.areaId, 'tr-nodo-area'),
-          areasActivas().map(a => {
-            const proys = proyectosDe(a.id);
-            const plegada = estaPlegado(`arbol:${a.id}`);
-            const sis = a.sistema ? ' tr-nodo-sistema' : '';
-            return [
-              nodo(`#/tareas/area/${a.id}`, iconoArea(a), a.nombre, t => t.areaId === a.id, `tr-nodo-area${sis}`,
-                { flecha: proys.length ? flechaPlegar(`arbol:${a.id}`, a.nombre) : null }),
-              plegada ? null : proys.map(p => nodo(`#/tareas/proyecto/${p.id}`, iconoProyecto(p), p.nombre, t => t.proyectoId === p.id, `tr-nodo-proyecto${sis}`, { oculto: d.proyectoOculto(p) })),
-            ];
-          })),
-        areasActivas().length ? null : h('p', { class: 'nota' }, 'Creá tu primera área con el botón +. Un área es una parte permanente de tu vida, como el trabajo o la casa.')),
-    ];
-  }
-
   // ── Hoy: vencidas, hoy y próximos ──
 
-  function vistaHoy() {
-    const venc = porFecha(pendientes().filter(vencida)), deHoyL = porFecha(pendientes().filter(deHoy));
-    const prox = porFecha(pendientes().filter(t => t.fecha && t.fecha > hoy() && t.fecha <= finSemana()));
-    const despues = porFecha(pendientes().filter(t => t.fecha && t.fecha > finSemana()));
-    const hechasHoy = porFecha(d.tareas.filter(t => hecha(t) && t.completada && new Date(t.completada).toDateString() === new Date().toDateString()));
-    const fechaHoy = new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
-    const porDia = (ts) => [...new Set(ts.map(t => t.fecha))].sort().map(f => [h('p', { class: 'tr-dia-nombre' }, textoFecha(f)), lista(ts.filter(t => t.fecha === f))]);
-    return [
-      venc.length ? h('section', { class: 'tr-grupo tr-grupo-vencidas', id: 'tr-ancla-vencidas' },
-        h('div', { class: 'tr-grupo-cabecera' }, h('h2', {}, 'Vencidas', h('span', { class: 'tr-grupo-n' }, String(venc.length)))), lista(venc)) : h('span', { id: 'tr-ancla-vencidas' }),
-      h('section', { class: 'tr-grupo', id: 'tr-ancla-hoy' },
-        h('div', { class: 'tr-grupo-cabecera' }, h('h2', {}, 'Hoy', h('span', { class: 'tr-grupo-n' }, fechaHoy))),
-        deHoyL.length ? lista(deHoyL) : nada('Nada para hoy.'),
-        lineaRapida({ fecha: hoy() }, 'Agregar tarea para hoy…'),
-        hechasHoy.length ? h('details', { class: 'tr-hechas' }, h('summary', {}, `Completadas hoy (${hechasHoy.length})`), lista(hechasHoy)) : null),
-      h('section', { class: 'tr-proximos', id: 'tr-ancla-proximos' },
-        h('h2', {}, 'Próximos 7 días'),
-        prox.length ? porDia(prox) : nada('Nada en los próximos 7 días.'),
-        despues.length ? h('button', { type: 'button', class: 'tr-link', onclick: () => { verMasAdelante = !verMasAdelante; dibujar(); } },
-          verMasAdelante ? 'Ocultar lo que viene después' : `Más adelante (${despues.length})`) : null,
-        verMasAdelante && despues.length ? porDia(despues) : null,
-        bloqueProgramadas('proximos', () => true)),
-    ];
-  }
-
   // ── Bandeja ──
-
-  function vistaBandeja() {
-    const todas = principales(d.tareas.filter(t => !t.areaId));
-    const pend = todas.filter(t => !hecha(t)), hechas = todas.filter(hecha);
-    const ver = mostrarHechas.has('bandeja');
-    ordenVista = ordenDe('bandeja', 'lista');
-    const porFechaG = ordenVista.agrupar === 'fecha';
-    return [
-      tituloVista('bandeja', 'Bandeja de entrada', null, botonOrden('bandeja', 'lista'), chipHechas('bandeja', hechas.length)),
-      h('p', { class: 'nota' }, 'Lo que capturás desde Inicio llega acá. Abrí cada tarea y asignale un área cuando puedas.'),
-      pend.length ? (porFechaG ? porGruposDeFecha(pend, { ubicacion: false }) : lista(pend, { ubicacion: false, manual: true })) : nada('Bandeja vacía.'),
-      lineaRapida({}),
-      ver && hechas.length ? lista(hechas, { ubicacion: false, manual: true }) : null,
-      bloqueProgramadas('bandeja', t => !t.areaId),
-    ];
-  }
 
   // ── Ordenar y agrupar (cada hoja recuerda lo suyo, por dispositivo) ──
   let ordenVista = { por: 'manual', sentido: 'asc', agrupar: '' };
@@ -1137,25 +1036,6 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
     return `${f.toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '')} ${hhmm}`;
   }
 
-  // Proyectos de un área: se pliegan con la flecha y se ordenan arrastrando ⋮⋮.
-  function listaProyectos(a, proys, visibles) {
-    if (!proys.length) return null;
-    const ul = h('ul', { class: 'tr-bloques tr-proyectos' }, proys.map(p => {
-      const ts = visibles.filter(t => t.proyectoId === p.id);
-      const plegado = estaPlegado(`proyecto:${p.id}`);
-      return h('li', { class: `tr-proyecto${plegado ? ' plegado' : ''}${d.proyectoOculto(p) ? ' oculto' : ''}`, 'data-id': p.id },
-        h('div', { class: 'tr-proyecto-cab' },
-          h('button', { type: 'button', class: 'tr-asa', 'aria-label': `Mover ${p.nombre} (arrastrá, o usá las flechas)` }, ic('asa')),
-          flechaPlegar(`proyecto:${p.id}`, p.nombre),
-          h('a', { href: `#/tareas/proyecto/${p.id}`, class: 'tr-proyecto-nombre' }, ic(iconoProyecto(p)), h('span', {}, p.nombre), h('span', { class: 'tr-grupo-n' }, String(ts.filter(t => !hecha(t)).length))),
-          h('button', { type: 'button', class: 'boton-icono chico', 'aria-label': `Opciones de ${p.nombre}`, onclick: () => opcionesProyecto(p) }, ic('puntos'))),
-        chipOculto(p),
-        plegado ? null : [cuerpoProyecto(p, ts), seccionesDe(p.id).length ? null : agregarEn({ areaId: a.id, proyectoId: p.id })]);
-    }));
-    hacerOrdenable(ul, (id, antes, despues) => m.moverProyecto(id, antes, despues));
-    return ul;
-  }
-
   // Ocultar un proyecto de Hoy e Inicio: por defecto 1 día.
   function ocultarProyecto(p) {
     const OPCIONES = [['1d', '1 día (hasta mañana a esta hora)', 1], ['3d', '3 días', 3], ['1s', '1 semana', 7], ['siempre', 'Hasta que lo vuelva a mostrar', -1]];
@@ -1182,29 +1062,6 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
   }
 
   // ── Área: tareas sueltas y cada proyecto con sus secciones ──
-
-  function vistaArea() {
-    const a = d.area(idRuta);
-    if (!a) return [vacio('Esta área no existe', 'Puede que se haya eliminado en otro dispositivo.', h('a', { href: '#/tareas', class: 'boton' }, 'Volver a Tareas'))];
-    const clave = `area-${a.id}`;
-    const delArea = principales(d.tareas.filter(t => t.areaId === a.id));
-    const visibles = mostrarHechas.has(clave) ? delArea : delArea.filter(t => !hecha(t));
-    const proys = proyectosDe(a.id);
-    const sueltas = visibles.filter(t => !t.proyectoId || !proys.some(p => p.id === t.proyectoId));
-    ordenVista = ordenDe(clave, 'area');
-    const cabecera = [
-      tituloVista(iconoArea(a), a.nombre + (a.archivada ? ' (archivada)' : ''), () => opcionesArea(a), botonOrden(clave, 'area'), chipHechas(clave, delArea.filter(hecha).length)),
-    ];
-    if (ordenVista.agrupar === 'fecha') return [...cabecera, visibles.length ? porGruposDeFecha(visibles, { ubicacion: 'proyecto' }) : nada('Sin tareas pendientes.'), agregarEn({ areaId: a.id }), bloqueProgramadas(clave, t => t.areaId === a.id)];
-    if (ordenVista.agrupar === 'ninguno') return [...cabecera, visibles.length ? lista(visibles, { ubicacion: 'proyecto', manual: true }) : nada('Sin tareas pendientes.'), agregarEn({ areaId: a.id }), bloqueProgramadas(clave, t => t.areaId === a.id)];
-    return [
-      ...cabecera,
-      sueltas.length ? lista(sueltas, { ubicacion: false, manual: true }) : (proys.length ? null : nada('Sin tareas todavía. Tocá "Nueva tarea", o creá un proyecto desde el menú (···).')),
-      agregarEn({ areaId: a.id }),
-      listaProyectos(a, proys, visibles),
-      bloqueProgramadas(clave, t => t.areaId === a.id),
-    ];
-  }
 
   // ── Proyecto ──
 
@@ -1253,25 +1110,6 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
 
   // ── Filtro guardado ──
 
-  function vistaFiltro() {
-    const f = d.filtro(idRuta);
-    if (!f) return [vacio('Este filtro no existe', null, h('a', { href: '#/tareas', class: 'boton' }, 'Volver a Tareas'))];
-    const opciones = () => menu(ctx, f.nombre, [
-      { texto: 'Editar filtro', accion: async () => { const nuevo = await pedirFiltro(ctx, d, f); if (nuevo) await m.actualizarFiltro(f.id, nuevo); } },
-      { texto: 'Borrar filtro', peligro: true, accion: async () => { if (await ctx.confirmar(`¿Borrar el filtro "${f.nombre}"? Las tareas no se tocan.`, { si: 'Borrar', peligro: true })) { await m.borrarFiltro(f.id); ctx.navegar('tareas'); } } },
-    ]);
-    // Los filtros armados en la PC (con muchas más opciones) se leen con su propio motor.
-    const resultado = f.nuevo ? filtrarTareas(d, d.tareas, filtroDe(f)) : aplicarFiltro(d.tareas, f);
-    const pend = resultado.filter(t => !hecha(t)), hechas = resultado.filter(hecha);
-    return [
-      volver('#/tareas', 'Tareas'),
-      tituloVista('filtro', f.nombre, opciones),
-      resultado.length ? null : h('p', { class: 'nota' }, 'Ninguna tarea cumple este filtro por ahora.'),
-      pend.length ? lista(pend) : null,
-      hechas.length ? h('details', { class: 'tr-hechas' }, h('summary', {}, `Completadas (${hechas.length})`), lista(hechas)) : null,
-    ];
-  }
-
   // ── Búsqueda ──
 
   const zonaResultados = h('div', { class: 'tr-resultados' });
@@ -1297,9 +1135,8 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
   // ── Dibujo ──
 
   const VISTAS = {
-    inicio: vistaInicio, hoy: vistaHoy,
-    bandeja: vistaBandeja, area: vistaArea, proyecto: vistaProyecto, seccion: vistaSeccion,
-    filtro: vistaFiltro, buscar: vistaBuscar,
+    // Resumen, Hoy, Próximos, Bandeja, áreas y filtros están en pc.js (PC y celular).
+    proyecto: vistaProyecto, seccion: vistaSeccion, buscar: vistaBuscar,
   };
 
   // Modo compacto: encabezado "Repetición · Fecha" arriba de la primera lista.
@@ -1335,7 +1172,8 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
   let primeraVez = true;
   function dibujar() {
     // Desde 0.42 el celular usa las mismas pantallas que la PC (acomodadas en una columna, tareas-pc.css).
-    const nuevaPC = pc.vista(vista, idRuta);
+    // Lo que no es Proyecto, Sección ni Buscar va a las pantallas de pc.js (si la ruta no existe, al Resumen).
+    const nuevaPC = pc.vista(vista, idRuta) || (VISTAS[vista] ? null : pc.vista('inicio'));
     zona.classList.toggle('tr-pc', !!nuevaPC);
     if (nuevaPC) {
       // Al redibujar la misma pantalla (ordenar, tildar, filtrar) cada tarjeta queda donde estaba, sin saltar arriba.
@@ -1354,18 +1192,12 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
     if (vista === 'buscar' && !primeraVez) { dibujarResultados(); return; }
     const scroll = window.scrollY;
     ordenVista = { por: 'manual', sentido: 'asc', agrupar: '' };
-    poner(cuerpo, (VISTAS[vista] || VISTAS.inicio)());
-    const areaVista = vista === 'area' ? d.area(idRuta) : vista === 'proyecto' ? d.area(d.proyecto(idRuta)?.areaId) : vista === 'seccion' ? d.area(d.proyecto(d.seccion(idRuta)?.proyectoId)?.areaId) : null;
+    poner(cuerpo, VISTAS[vista]());
+    const areaVista = vista === 'proyecto' ? d.area(d.proyecto(idRuta)?.areaId) : vista === 'seccion' ? d.area(d.proyecto(d.seccion(idRuta)?.proyectoId)?.areaId) : null;
     cuerpo.classList.toggle('tr-vista-sistema', !!areaVista?.sistema);
     if (cfg.compacto) ponerEncabezadoColumnas();
     marcarActiva();
-    if (primeraVez && ancla) {
-      // Desde Inicio: bajar hasta Vencidas, Hoy o Próximos.
-      requestAnimationFrame(() => {
-        const el = document.getElementById(`tr-ancla-${ancla}`);
-        if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: 'smooth' });
-      });
-    } else if (!primeraVez) window.scrollTo(0, scroll);
+    if (!primeraVez) window.scrollTo(0, scroll);
     primeraVez = false;
   }
 

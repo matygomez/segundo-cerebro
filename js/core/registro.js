@@ -151,10 +151,7 @@ export function contexto(moduloId) {
     // Búsqueda en toda la app.
     busqueda: { abrir: (texto) => abrirBusqueda(texto), barra: () => barraBusqueda() },
     inicio: {
-      bloques: () => juntar('bloquesInicio'),
       paneles: () => juntar('panelesPC'),
-      botones: () => juntar('botonesInicio'),
-      quienCaptura: async () => (await receptorCaptura())?.nombre || null,
       // Todo lo del Inicio ya ordenado y filtrado según Ajustes › Inicio.
       armar: () => armarInicio(),
       // Avisa cuando cambia la configuración del Inicio o qué módulos se ven.

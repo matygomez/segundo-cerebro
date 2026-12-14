@@ -79,7 +79,6 @@ export async function recuperarClave(mail) {
 export async function entrar(mail, clave) {
   const { auth, au } = await cargar();
   await auth.signInWithEmailAndPassword(au, String(mail).trim(), clave);
-  await db.escribirMeta('servidor:usar', true);
 }
 
 export async function salir() {
@@ -163,6 +162,9 @@ export async function pasada() {
   await subir(fb, u.uid);
 }
 
+// Registros que no entran en el servidor (se avisa una sola vez por registro).
+const avisados = new Set();
+
 async function subir(fb, uid) {
   const pendientes = await pendientesServidor();
   for (let i = 0; i < pendientes.length; i += POR_ENVIO) {
@@ -172,13 +174,14 @@ async function subir(fb, uid) {
     let lote = fb.fs.writeBatch(fb.base), enLote = 0, bytes = 0;
     for (const [k, r] of registros.entries()) {
       if (!r) { subidos.push({ clave: claves[k], modificado: null }); continue; }
-      subidos.push({ clave: r.clave, modificado: r.modificado });
       const doc = aDoc(r, fb.fs);
       if (doc.datos.length > MAX_REGISTRO) {
         // Demasiado grande para el servidor: queda en este equipo y en la copia de Drive.
-        console.warn('Registro muy grande, no se sube:', r.clave);
+        // No se da por subido: sigue contando como "sin subir" hasta que se achique.
+        if (!avisados.has(r.clave)) { avisados.add(r.clave); console.warn('Registro muy grande, no se sube:', r.clave); }
         continue;
       }
+      subidos.push({ clave: r.clave, modificado: r.modificado });
       // Cada envío tiene un tope de tamaño: si este no entra, se manda lo juntado y se sigue.
       if (enLote && bytes + doc.datos.length > BYTES_POR_ENVIO) {
         await lote.commit();

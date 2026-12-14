@@ -227,30 +227,8 @@ export async function carpeta(nombre, padreId = 'root') {
   return (await r.json()).id;
 }
 
-// Devuelve null si el archivo no existe o está en la papelera.
-export async function existe(id) {
-  try {
-    const r = await (await pedir(`${API}/files/${id}?fields=id,trashed`)).json();
-    return r.trashed ? null : r;
-  } catch (e) {
-    if (String(e.message).includes('404')) return null;
-    throw e;
-  }
-}
-
 export async function hijos(padreId) {
   return buscar(`'${padreId}' in parents and trashed = false`);
-}
-
-// Los .json de varias carpetas en un solo pedido (de a 40 carpetas, por el largo de la búsqueda).
-// Cada archivo trae "parents" para saber de qué carpeta es.
-export async function jsonDeCarpetas(ids) {
-  const tandas = [];
-  for (let i = 0; i < ids.length; i += 40) tandas.push(ids.slice(i, i + 40));
-  const res = await Promise.all(tandas.map(t => buscar(
-    `(${t.map(id => `'${id}' in parents`).join(' or ')}) and name contains '.json' and trashed = false`,
-    'id, name, mimeType, modifiedTime, parents')));
-  return res.flat();
 }
 
 export async function leerJSON(id) {
@@ -275,13 +253,6 @@ export async function crearJSON(nombre, padreId, datos) {
     JSON.stringify(datos), 'application/json');
   const r = await pedir(`${SUBIDA}/files?uploadType=multipart&fields=id,modifiedTime`, {
     method: 'POST', headers: { 'Content-Type': tipoCuerpo }, body: cuerpo,
-  });
-  return r.json();
-}
-
-export async function actualizarJSON(id, datos) {
-  const r = await pedir(`${SUBIDA}/files/${id}?uploadType=media&fields=id,modifiedTime`, {
-    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos),
   });
   return r.json();
 }

@@ -1,3 +1,4 @@
+import os
 from playwright.sync_api import sync_playwright
 exec(open('test_tareas.py').read().split("\nwith sync_playwright")[0])
 EVT="""async (code) => { const D = await import('/js/core/datos.js'); const c = (n) => D.coleccion('tareas', n); return await (new Function('c', 'return (async()=>{'+code+'})()'))(c); }"""
@@ -42,7 +43,7 @@ with sync_playwright() as p:
     page.locator('dialog[open] .tr-com-campo').fill('Primer comentario')
     page.locator('dialog[open] .tr-com-enviar').click(); page.wait_for_timeout(300)
     chk(page.locator('dialog[open] .tr-com-pendiente').count()==1, 'comentario en espera')
-    page.set_input_files('dialog[open] .tr-nuevo-comentario input[type=file]', '/home/claude/segundo-cerebro/icons/icono-192.png'); page.wait_for_timeout(1500)
+    page.set_input_files('dialog[open] .tr-nuevo-comentario input[type=file]', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'icons', 'icono-192.png')); page.wait_for_timeout(1500)
     chk(page.locator('dialog[open] .tr-nuevo-comentario .tr-miniatura').count()==1, 'imagen en borrador')
     page.locator('dialog[open] .tr-com-enviar').click(); page.wait_for_timeout(300)
     chk(page.locator('dialog[open] .tr-com-pendiente').count()==2, 'comentario solo imagen en espera')
@@ -71,7 +72,7 @@ with sync_playwright() as p:
     page.locator('.tr-tarea:has(.tr-titulo:text-is("Pagar seguro")) .tr-cuerpo').first.click(); page.wait_for_timeout(900)
     ed='.tr-editor'
     chk(page.locator(f'{ed} .tr-notas .ed-area ul li').count()==1, 'notas existentes con formato')
-    page.set_input_files(f'{ed} .tr-nuevo-comentario input[type=file]', '/home/claude/segundo-cerebro/icons/icono-192.png'); page.wait_for_timeout(1500)
+    page.set_input_files(f'{ed} .tr-nuevo-comentario input[type=file]', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'icons', 'icono-192.png')); page.wait_for_timeout(1500)
     page.locator(f'{ed} .tr-com-enviar').click(); page.wait_for_timeout(800)
     cs=evt(f"return (await c('comentarios').listar()).filter(x=>x.tareaId==='{tid}').map(x=>[x.texto,(x.adjuntos||[]).length])")
     chk(cs==[['',1]], f'comentario solo imagen tarea existente {cs}')

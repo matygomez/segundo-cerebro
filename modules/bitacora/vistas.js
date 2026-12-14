@@ -486,20 +486,6 @@ export function menuCarpeta(ctx, m, d, c) {
   ]);
 }
 
-function iconoYColor(ctx, m, c) {
-  const { h } = ctx;
-  let color = c.color || COLORES_CARPETA[0];
-  const emoji = h('input', { type: 'text', value: c.icono || '', placeholder: 'Ej: 🎯 📁 🔫 📚 (opcional)', maxlength: '4', 'aria-label': 'Ícono' });
-  const muestras = h('div', { class: 'bt-colores' });
-  const pintar = () => poner(muestras, ...COLORES_CARPETA.map(x => h('button', { type: 'button', class: `bt-color${x === color ? ' sel' : ''}`, style: `background:${x}`, 'aria-label': x, onclick: () => { color = x; pintar(); } })));
-  pintar();
-  const dlg = ventana(ctx, 'Ícono y color', h('div', { class: 'formulario-campos' },
-    h('label', { class: 'fila-campo' }, h('span', { class: 'etiqueta-campo' }, 'Ícono (un emoji; vacío = punto de color)'), emoji),
-    h('div', { class: 'fila-campo' }, h('span', { class: 'etiqueta-campo' }, 'Color'), muestras)),
-  { botones: [h('button', { type: 'button', class: 'boton', onclick: () => dlg.close() }, 'Cancelar'),
-    h('button', { type: 'button', class: 'boton principal', onclick: async () => { await m.guardarCarpeta(c.id, { color, icono: emoji.value.trim() }); dlg.close(); } }, 'Guardar')] });
-}
-
 // ── Etiqueta ──
 export function pantallaEtiqueta(ctx, m, d, tag, main) {
   const { h } = ctx;

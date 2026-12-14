@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright
 import os
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 exec(open('test_020.py').read().split("\nwith sync_playwright")[0])
-exec('SEEDR=' + open('test_021.py').read().split('SEEDR=', 1)[1].split('\nwith sync_playwright')[0])
+exec(open('semilla_resumen.py').read())
 with sync_playwright() as p:
   b=p.chromium.launch()
   for w, hgt in ((1366, 700), (1920, 940)):

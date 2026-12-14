@@ -50,7 +50,6 @@ const DN = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const cuando = (fecha) => { const k = diasEntre(fecha, hoyISO()); if (k === 0) return 'Hoy'; if (k === 1) return 'Ayer'; const f = deISO(fecha); return `${DN[f.getDay()]} ${f.getDate()}`; };
 const cuandoLargo = (fecha) => { const k = diasEntre(fecha, hoyISO()); if (k === 0) return 'hoy'; if (k === 1) return 'ayer'; const f = deISO(fecha); return `el ${['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][f.getDay()]} ${f.getDate()}`; };
-const esPC = () => matchMedia('(min-width: 900px)').matches;
 
 // ── Cuadraditos de los últimos 7 días ──
 function mini7(ctx, d, h, { resaltar = '' } = {}) {
@@ -571,7 +570,7 @@ export function formHabito(ctx, m, h = null) {
 // ── Pantalla del módulo ──
 export async function pantallaHabitos(contenedor, ctx, sub = []) {
   cargarEstilos();
-  const { h: hh, icono } = ctx;
+  const { h: hh } = ctx;
   const m = crearModelo(ctx);
   const pestana = sub[0] === 'lista' || sub[0] === 'h' ? 'lista' : sub[0] === 'metas' ? 'metas' : sub[0] === 'est' ? 'est' : sub[0] === 'config' ? 'config' : 'hoy';
   const cuerpo = hh('div', { class: 'hb-cuerpo' });

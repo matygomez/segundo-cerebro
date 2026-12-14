@@ -99,8 +99,8 @@ export function pantallaAjustes(contenedor) {
     const filas = [h('h2', {}, 'Tu perfil'), h('dl', { class: 'datos' },
       h('dt', {}, 'Nombre'), h('dd', {}, nombre || (mail ? 'Sin nombre' : '—')),
       h('dt', {}, 'Mail'), h('dd', {}, mail || 'Sin entrar'),
-      s.modo === 'servidor' ? [h('dt', {}, 'Última sincronización'), h('dd', {}, fechaRelativa(s.ultima)),
-        h('dt', {}, 'Cambios sin subir'), h('dd', {}, String(s.pendientes))] : null)];
+      h('dt', {}, 'Última sincronización'), h('dd', {}, fechaRelativa(s.ultima)),
+      h('dt', {}, 'Cambios sin subir'), h('dd', {}, String(s.pendientes)))];
     if (mail) filas.push(h('div', { class: 'botonera' },
       h('button', { class: 'boton', onclick: async () => {
         const r = await abrirFormulario({ titulo: 'Tu nombre', textoGuardar: 'Guardar', campos: [{ id: 'nombre', etiqueta: 'Cómo querés que te llame la app', tipo: 'texto', valor: nombre, requerido: true }] });
@@ -111,7 +111,7 @@ export function pantallaAjustes(contenedor) {
         if (!(await confirmar(`Te mandamos un mail a ${mail} con un link para elegir una contraseña nueva.`, { si: 'Mandar mail' }))) return;
         try { await servidor.recuperarClave(mail); aviso('Listo, revisá tu mail (fijate en spam si no llega).'); } catch (e) { aviso(servidor.mensajeError(e)); }
       } }, 'Cambiar contraseña')));
-    if (s.modo === 'servidor' && s.fase === 'error') filas.push(h('p', { class: 'nota error' }, icono('alerta'), ' ', s.error));
+    if (s.fase === 'error') filas.push(h('p', { class: 'nota error' }, icono('alerta'), ' ', s.error));
     filas.push(h('p', { class: 'nota' }, 'El texto se guarda en tu servidor; fotos y archivos, en Drive. Todos los días queda una copia en Drive › Copias de seguridad (las últimas 30).'));
     filas.push(h('div', { class: 'botonera' }, mail
       ? [h('button', { class: 'boton principal', disabled: s.fase === 'sincronizando', onclick: () => sincronizar() }, icono('girar'), s.fase === 'sincronizando' ? 'Sincronizando…' : 'Sincronizar ahora'),
@@ -137,8 +137,6 @@ export function pantallaAjustes(contenedor) {
       filas.push(h('dl', { class: 'datos' },
         h('dt', {}, 'Cuenta de Google'), h('dd', {}, textoEstado),
         h('dt', {}, 'Carpeta en Drive'), h('dd', {}, CARPETA_DRIVE),
-        s.modo !== 'servidor' ? [h('dt', {}, 'Última sincronización'), h('dd', {}, fechaRelativa(s.ultima)),
-          h('dt', {}, 'Cambios sin subir'), h('dd', {}, String(s.pendientes))] : null,
         s.archivos ? [h('dt', {}, 'Archivos sin subir'), h('dd', {}, String(s.archivos))] : null,
       ));
       if (s.fase === 'error') filas.push(h('p', { class: 'nota error' }, icono('alerta'), ' ', s.error));

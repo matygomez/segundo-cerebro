@@ -29,7 +29,6 @@ let FILT = {};                          // filtro que se está aplicando ahora
 const VER = { hoyArea: '', proy: {}, ordenFecha: false, hechas: 'semana', registro: 'todas', semana: 0 };
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const horaAhora = () => { const n = new Date(); return `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`; };
 const isoDe = (ms) => { const f = new Date(ms); return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`; };
 // Cada vez que se completó (las que se repiten guardan todas sus veces).
@@ -199,7 +198,6 @@ export function crearPC(E) {
   // Fila de datos de "Cómo vas": título chico, número, aclaración.
   const cv = (antes, items) => h('div', { class: 'tp-cv' }, antes, items.map(([lab, val, pie]) => h('div', {}, h('small', {}, lab), h('b', {}, val), h('i', {}, pie || ''))));
   // Título de grupo como "A LA MAÑANA". Con clave se pliega (y se recuerda).
-  const sec = (texto, color = '') => h('div', { class: `tp-sec${color ? ` ${color}` : ''}` }, texto);
   const grupo = (clave, titulo, n, contenido, color = '') => {
     const pleg = E.plegado(clave);
     const cuerpo = h('div', { class: `tp-pcuerpo tp-gcuerpo${pleg ? ' plegado' : ''}` }, contenido);

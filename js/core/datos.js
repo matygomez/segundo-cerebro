@@ -5,10 +5,9 @@
 //   ctx.datos('tareas').crear({ titulo: 'Algo' })
 // Así ningún módulo puede leer ni tocar lo de otro.
 //
-// En Drive, cada colección es un archivo:
-//   Segundo Cerebro/<modulo>/<coleccion>.json
-// Un módulo puede partir datos grandes por mes usando nombres
-// como 'movimientos-2026-10'.
+// Cada registro se guarda primero en el dispositivo y después se
+// sube al servidor (servidor.js). Un módulo puede partir datos
+// grandes por mes usando nombres como 'movimientos-2026-10'.
 // ─────────────────────────────────────────────────────────────
 
 import * as db from './db.js';
@@ -50,13 +49,6 @@ function ahora() {
   return ultimaHora;
 }
 
-export async function marcarPendiente(grupo) {
-  const pendientes = new Set(await db.leerMeta('pendientes', []));
-  pendientes.add(grupo);
-  await db.escribirMeta('pendientes', [...pendientes]);
-  emitir('pendientes', pendientes.size);
-}
-
 // Vista pública de un registro: los datos más id y fechas.
 function vista(r) {
   return { ...r.datos, id: r.id, creado: r.creado, modificado: r.modificado };
@@ -69,7 +61,6 @@ export function coleccion(modulo, nombre) {
 
   async function cambiar(lista) {
     await db.guardarRegistros(lista);
-    await marcarPendiente(grupo);
     await sumarPendientesServidor(lista.map(r => r.clave));
     emitir('datos', { grupo, modulo, coleccion: nombre });
   }
@@ -129,49 +120,8 @@ export function coleccion(modulo, nombre) {
   };
 }
 
-// ── Usado por la sincronización (pasa por la misma cola que las
-//    escrituras, así nunca pisa un cambio que estés haciendo) ──
-
-export function aplicarRemoto(grupo, remotos, fusionar, sonIguales) {
-  return enCola(async () => {
-    const [modulo, coleccionNombre] = grupo.split('/');
-    const locales = await db.registrosDeGrupo(grupo);
-    const fusionados = fusionar(locales, remotos).map(r => ({
-      id: r.id, datos: r.datos ?? {}, creado: r.creado, modificado: r.modificado,
-      borrado: !!r.borrado, dispositivo: r.dispositivo || '',
-      clave: `${grupo}/${r.id}`, grupo, modulo, coleccion: coleccionNombre,
-    }));
-    const cambioLocal = !sonIguales(fusionados, locales);
-    if (cambioLocal) {
-      await db.guardarRegistros(fusionados);
-      emitir('datos', { grupo, modulo, coleccion: coleccionNombre });
-    }
-    const remotoDesactualizado = !sonIguales(fusionados, remotos);
-    if (remotoDesactualizado) await marcarPendiente(grupo);
-    return { fusionados, cambioLocal, remotoDesactualizado };
-  });
-}
-
-// Si la carpeta de Drive desapareció, todo lo local se vuelve a subir.
-export function marcarTodoPendiente() {
-  return enCola(async () => {
-    const pendientes = new Set([...(await db.leerMeta('pendientes', [])), ...(await db.todosLosGrupos())]);
-    await db.escribirMeta('pendientes', [...pendientes]);
-    emitir('pendientes', pendientes.size);
-  });
-}
-
-export function quitarPendienteSiNoCambio(grupo, subidos, sonIguales) {
-  return enCola(async () => {
-    const locales = await db.registrosDeGrupo(grupo);
-    if (!sonIguales(locales, subidos)) return false;
-    const pendientes = new Set(await db.leerMeta('pendientes', []));
-    pendientes.delete(grupo);
-    await db.escribirMeta('pendientes', [...pendientes]);
-    emitir('pendientes', pendientes.size);
-    return true;
-  });
-}
+// Lo que sigue lo usa la sincronización: pasa por la misma cola que las
+// escrituras, así nunca pisa un cambio que estés haciendo.
 
 // ── Servidor (Firebase): cada registro se sube por separado, así que
 //    lo que falta subir se anota por clave ("modulo/coleccion/id"). ──

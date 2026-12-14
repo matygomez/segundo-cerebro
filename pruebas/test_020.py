@@ -2,7 +2,7 @@ from playwright.sync_api import sync_playwright
 import os
 S=__import__('os').path.dirname(__import__('os').path.abspath(__file__))+'/capturas/'
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
-exec(open('test_tareas.py').read().split("\nwith sync_playwright")[0])
+exec(open('semilla_tareas.py').read())
 SEEDH="""async () => {
   const D = await import('/js/core/datos.js'); const c = (n) => D.coleccion('habitos', n);
   const p=(x)=>String(x).padStart(2,'0'); const f=(n)=>{const d=new Date();d.setDate(d.getDate()+n);return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;};

@@ -4,8 +4,8 @@
 // En la PC es una tabla ordenable; en el celular, una lista.
 // ─────────────────────────────────────────────────────────────
 
-import { plata, fechaCorta, nombreMes, mesDe, sumarMeses } from './modelo.js';
-import { poner, ic, hoja, campo, inputImporte } from './comun.js';
+import { plata, fechaCorta, nombreMes, mesDe } from './modelo.js';
+import { poner, hoja, campo, inputImporte } from './comun.js';
 import { abrirMovimiento, abrirClasificar } from './formularios.js';
 
 // Se conservan mientras la app está abierta.

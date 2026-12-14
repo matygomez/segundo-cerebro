@@ -2,13 +2,13 @@
 
 PWA personal de **Matías Gómez** (Argentina, Android + Windows, **no programa**).
 App: https://matygomez.github.io/segundo-cerebro/ · repo `matygomez/segundo-cerebro` (GitHub Pages, rama `main`).
-JS puro con módulos ES, sin build. IndexedDB local + sincronización con Google Drive. Versión actual: ver `VERSION` en `js/modulos.js`.
+JS puro con módulos ES, sin build. IndexedDB local + servidor Firebase para el texto (`js/core/servidor.js`); Google Drive solo para archivos, la copia .md de la Bitácora y la copia diaria. Versión actual: ver `VERSION` en `js/modulos.js`.
 
 ## Reglas con Matías (no negociables)
 - Hablale en **español rioplatense (vos)**, corto, sin jerga. Él no ve el código: contale lo que va a ver en la app.
-- **Antes de cambiar la app, preguntá siempre: ¿vista previa o aplicar directo?** (aunque sea chico).
+- **Antes de cambiar la app, preguntá siempre: ¿vista previa o aplicar directo?** (aunque sea chico). **Todo lo que cambie algo que se ve va primero a vista previa**, aunque ya esté aprobado; directo solo lo invisible.
 - Aprobado ("procede", "mandale", "perfecto") → construir, probar, **subir directo a `main`**. Avisar que tarda 1–2 min.
-- **Nunca incluir ni tocar `js/config.js`** (sus claves de Google; no está en el repo).
+- **Nunca tocar `js/config.js`** (sus claves de Google). Está en el repo; su `VERSION`/`MODULOS` son viejos y no se usan: valen los de `js/modulos.js`.
 
 ## Ahorro de tokens (prioridad)
 1. **No leas todo.** Este archivo + la sección del módulo en `docs/ESTADO.md`. Nada más hasta saber qué archivo tocar.
@@ -16,7 +16,7 @@ JS puro con módulos ES, sin build. IndexedDB local + sincronización con Google
    `tareas/vistas.js` 1300 l · `finanzas/vistas.js` 740 · `habitos/vistas.js` 715 · `tareas/modelo.js` 690 · `bitacora/filmoteca.js` 680 · `css/app.css` 590.
 3. **Vistas previas aprobadas** (`docs/vistas-previas/*.html`, 30–60 KB): no las abras enteras; `grep` la pantalla que vas a construir.
 4. **Editá con Edit puntual**, no reescribas archivos. Un módulo nuevo sí se escribe entero (y de una).
-5. **Pruebas:** corré solo las del módulo tocado (`pruebas/LEEME.md`). Suite completa solo si tocaste `js/core/`.
+5. **Pruebas:** corré solo las del módulo tocado (`pruebas/LEEME.md`). Suite completa (`python3 pruebas/correr.py`) si tocaste `js/core/` y antes de cada versión.
    Mirá 1–2 capturas por tamaño (390 y 1366 px), recortadas si hace falta.
 6. **Vistas previas nuevas:** un HTML chico, reusando el CSS base de una previa existente; datos de ejemplo mínimos.
 7. **Al terminar**, actualizá en `docs/ESTADO.md` solo las 1–3 líneas del módulo que cambiaste (y `docs/PENDIENTES.md` si corresponde). Sin historiales largos.

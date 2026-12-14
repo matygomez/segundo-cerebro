@@ -27,7 +27,6 @@ with sync_playwright() as p:
   chk('Segundo Cerebro/Lecturas/1 - Tiro/1.2 - Alumnos/Lucía Fernández.md' in md, 'md lucia')
   chk('Segundo Cerebro/Lecturas/Bandeja/Idea- checklist de cierre.md' in md, 'md bandeja')
   chk(b'Estado MiRenar: "Rindi' in md['Segundo Cerebro/Lecturas/1 - Tiro/1.2 - Alumnos/Lucía Fernández.md']['content'], 'contenido md')
-  chk(any(fd.ruta(f['id'])=='Segundo Cerebro/bitacora/espejo.json' for f in fd.vivos()), 'espejo.json')
   # renombrar + mover carpeta + borrar nota
   ev(f"await m.renombrar('{ids['clase']}', 'Clase básica CLU')")
   ev(f"await m.guardarCarpeta('{ids['clu']}', {{ nombre: 'Curso CLU 2026' }})")
@@ -44,8 +43,9 @@ with sync_playwright() as p:
   afuera=[fd.ruta(f['id']) for f in fd.vivos() if f['mimeType'].endswith('folder') and fd.ruta(f['id']) in ('Segundo Cerebro/Bandeja','Segundo Cerebro/Tiro')]
   chk(not afuera, 'sin carpetas de solo .md afuera de Lecturas %s'%afuera)
   # Archivo subido: se mueve el original a su carpeta (no se copia) y vuelve a adjuntos si la nota va a la papelera.
-  bit=[f for f in fd.vivos() if fd.ruta(f['id'])=='Segundo Cerebro/bitacora'][0]
-  adjc=fd.nuevo('adjuntos',[bit['id']],'application/vnd.google-apps.folder')
+  # (desde 0.47 los subidos esperan en "Segundo Cerebro/Archivos para revisar")
+  raiz=[f for f in fd.vivos() if fd.ruta(f['id'])=='Segundo Cerebro'][0]
+  adjc=fd.nuevo('Archivos para revisar',[raiz['id']],'application/vnd.google-apps.folder')
   orig=fd.nuevo('factura.pdf',[adjc['id']],'application/pdf',b'%PDF')
   ev(f"const n=await m.crearNota({{titulo:'Factura gas', carpetaId:'{ids['clu']}', adjuntos:[{{origen:'subido', principal:true, driveId:'{orig['id']}', nombre:'factura.pdf', tipo:'application/pdf'}}]}}); window.__notaFac=n;")
   for i in range(3):
@@ -56,7 +56,7 @@ with sync_playwright() as p:
   ev("const n=d.notas.find(x=>x.titulo==='Factura gas'); await m.aPapelera(n.id)")
   for i in range(3):
       page.wait_for_timeout(2500); page.evaluate(SYNC)
-  chk(fd.ruta(orig['id']).startswith('Segundo Cerebro/bitacora/adjuntos/') and not orig['trashed'], 'papelera devuelve el original a adjuntos '+fd.ruta(orig['id']))
+  chk(fd.ruta(orig['id']).startswith('Segundo Cerebro/Archivos para revisar/') and not orig['trashed'], 'papelera devuelve el original a adjuntos '+fd.ruta(orig['id']))
   n_md=len(md)
   # Segundo dispositivo: misma Drive, no duplica
   page2,err2=armar(b, fd)

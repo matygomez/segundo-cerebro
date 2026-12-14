@@ -380,10 +380,4 @@ export default {
     for (const t of d.tareas) await m.actualizarAdjunto(t, pendiente, archivo);
     await m.actualizarAdjuntoComentarios(pendiente, archivo);
   },
-
-  async resumen(ctx) {
-    const d = await crearModelo(ctx).cargar();
-    const pend = d.tareas.filter(t => !hecha(t) && !d.enOculto?.(t));
-    return { hoy: pend.filter(deHoy).length, vencidas: pend.filter(vencida).length };
-  },
 };
