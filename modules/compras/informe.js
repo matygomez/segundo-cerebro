@@ -188,7 +188,7 @@ export async function pintarInforme(cuerpo, ctx, m, d, repintar) {
   const barras = (lista, clase = '') => { const mx = Math.max(1, ...lista.map(x => x[1])); return lista.map(([nom, v]) => h('div', { class: 'cp-barra' }, h('span', { class: 'n' }, nom), h('span', { class: 'b' }, h('i', { class: clase, style: `width:${(v / mx * 100).toFixed(1)}%` })), h('b', {}, plata(v)))); };
 
   const escribirResumen = async (boton) => {
-    if (!(await ctx.existeAccion('gemini-preguntar')) || !(await ctx.pedir('gemini-hay-clave').catch(() => false))) { ctx.aviso('Falta la clave de Gemini: se carga en Configurar Bitácora.'); return; }
+    if (!(await ctx.existeAccion('gemini-preguntar')) || !(await ctx.pedir('gemini-hay-clave').catch(() => false))) { ctx.aviso('Falta la clave de Gemini: se carga en Configuración › Claves.'); return; }
     boton.disabled = true; boton.textContent = 'Escribiendo…';
     const datos = {
       mes: nombreMes(ym), gastado: Math.round(n.gastado), mesAnterior: Math.round(ant.gastado), ahorroEnPromos: Math.round(n.ahorro), tirado: Math.round(n.tirado),

@@ -12,8 +12,15 @@
 //   // Pantalla del módulo. Puede devolver una función de limpieza.
 //   pantalla(contenedor, ctx, subruta) { ... },
 //
-//   // Bloques que el módulo ofrece para Inicio.
-//   bloquesInicio(ctx) { return [{ id, titulo, dibujar(contenedor) {} }]; },
+//   // Su configuración, dentro de Configuración › <módulo> (#/ajustes/<id>): dibuja sus paneles con
+//   // ctx.molde en el contenedor. Puede devolver una función de limpieza.
+//   configuracion(contenedor, ctx) { ... },
+//   // Sus claves de servicios (Gemini, TMDB…), en Configuración › Claves: dibuja paneles en el contenedor.
+//   claves(contenedor, ctx) { ... },
+//
+//   // Columna de la PC y, con pestañasCel: true, pestañas en la barra de arriba del celular
+//   // (contrato completo en barra-pc.js). El contenido se arma con ctx.molde (molde.js).
+//   columna(ctx) { return { contexto, botones, grupos: [{ titulo, pestañas }] }; },
 //
 //   // Paneles del Inicio en la PC (una sola pantalla, sin columna). Cada uno va a un lugar fijo:
 //   //   dia, semana, habitos, mes, bitacora, viendo (tarjetas) · aviso, clima (franja de arriba).
@@ -25,7 +32,7 @@
 //   // Sin columna en la PC (el Inicio): la barra de módulos queda sola a la izquierda.
 //   sinColumna: true,
 //
-//   // Botones que el módulo ofrece para Inicio.
+//   // Botón principal de la columna si el módulo no da columna().botones (el primero).
 //   botonesInicio(ctx) { return [{ id, texto, icono, alTocar() {} }]; },
 //
 //   // Búsqueda general: devuelve resultados para lo que escribiste.
@@ -65,6 +72,7 @@ import * as espejo from './espejo.js';
 import * as compartido from './compartido.js';
 import { crearEditor } from './editor-texto.js';
 import { armarInicio } from './inicio.js';
+import * as molde from './molde.js';
 import { abrirBusqueda, barraBusqueda } from './busqueda.js';
 
 const cargados = new Map();
@@ -148,6 +156,8 @@ export function contexto(moduloId) {
       conectar: drive.conectar,
       FERIADOS_AR: calendario.FERIADOS_AR,
     },
+    // Molde común de las pantallas (paneles en cuadrícula en la PC, en columna en el celular).
+    molde: { pantalla: molde.pantalla, panel: molde.panel, vacio: molde.vacio, detalle: molde.detalle, encajar: molde.encajar, vigilarEncaje: molde.vigilarEncaje },
     // Búsqueda en toda la app.
     busqueda: { abrir: (texto) => abrirBusqueda(texto), barra: () => barraBusqueda() },
     inicio: {

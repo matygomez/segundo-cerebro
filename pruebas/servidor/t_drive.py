@@ -95,6 +95,21 @@ with sync_playwright() as p:
     chequear('copia del día', len(vivos(copias)) == 2)
     grupos = page.evaluate("async () => [...new Set((await (await import('./js/core/db.js')).todosLosRegistros()).map(r => r.grupo))]")
     chequear('sin grupos raros', all(not g.startswith('Copias') for g in grupos))
+    # 0.49: volver a una copia (Configuración › Tu perfil › Copias de seguridad)
+    vieja = fd.nuevo('copia-2026-12-01.json', [copias], 'application/json',
+        json.dumps({'formato': 1, 'registros': [{'grupo': 'tareas/tareas', 'id': 'r-copia', 'datos': {'titulo': 'De la copia'}, 'creado': 1, 'modificado': 1}]}).encode())['id']
+    r = page.evaluate("""async (id) => { const c = await import('./js/core/copia.js');
+      const lista = await c.listarCopias(); const l = await c.leerCopia(id);
+      const n = await c.restaurarCopia(l.copia); const n2 = await c.restaurarCopia(l.copia);
+      const d = await import('./js/core/datos.js');
+      const t = (await d.coleccion('tareas','tareas').listar()).map(x => x.titulo);
+      return { fechas: lista.map(x => x.fecha), total: l.total, porModulo: l.porModulo, n, n2, t, pend: await d.pendientesServidor() }; }""", vieja)
+    print('restaurar:', r)
+    chequear('lista de copias', '2026-12-01' in r['fechas'] and r['fechas'] == sorted(r['fechas'], reverse=True))
+    chequear('lee la copia', r['total'] == 1 and r['porModulo'] == {'tareas': 1})
+    chequear('restaura', r['n'] == 1 and 'De la copia' in r['t'] and 'tareas/tareas/r-copia' in r['pend'])
+    chequear('restaurar otra vez no cambia nada', r['n2'] == 0)
+    chequear('copia de antes de restaurar', any(n.startswith('antes-de-restaurar-') for n in vivos(copias)))
     # Salir borrando
     print('saliendo', flush=True)
     page.evaluate("import('./js/core/entrar.js').then(m => { m.salirDeLaCuenta(); })")

@@ -12,7 +12,6 @@ import { crearModelo, plata, mesActual, sumarMeses, nombreMes, mesCorto, fechaCo
 import { poner, ic, cargarEstilos, hojaInfo, linea, barras, conSigno, hoja, campo, inputImporte } from './comun.js';
 import { abrirMovimiento, abrirAjuste, abrirPresupuesto, abrirActualizarInversion, abrirPrestamo, abrirPagoPrestamo, abrirFechasResumen } from './formularios.js';
 import { vistaMovimientos } from './movimientos.js';
-import { vistaConfig } from './config.js';
 import { vistaAnalisis } from './analisis.js';
 import { abrirControlResumen } from './control.js';
 
@@ -111,8 +110,7 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
       h('div', { class: 'fz-acciones' },
         h('button', { type: 'button', class: 'boton principal', onclick: () => abrirMovimiento(ctx, m, d, 'gasto') }, ic('menos'), 'Gasto'),
         h('button', { type: 'button', class: 'boton', onclick: () => abrirMovimiento(ctx, m, d, 'ingreso') }, ic('mas'), 'Ingreso'),
-        h('button', { type: 'button', class: 'boton', onclick: () => abrirMovimiento(ctx, m, d, 'transferencia') }, ic('transferir'), 'Transferencia'),
-        h('a', { href: '#/finanzas/config', class: 'boton fz-config', 'aria-label': 'Configurar Finanzas', title: 'Cuentas, crédito, categorías e inversiones' }, ic('engranaje'))),
+        h('button', { type: 'button', class: 'boton', onclick: () => abrirMovimiento(ctx, m, d, 'transferencia') }, ic('transferir'), 'Transferencia')),
       h('nav', { class: 'fz-pestanas' },
         h('a', { href: '#/finanzas', 'aria-current': vista === 'panel' || vista === 'detalle' ? 'page' : false }, 'Panel'),
         h('a', { href: '#/finanzas/movimientos', 'aria-current': vista === 'movimientos' ? 'page' : false }, 'Movimientos'),
@@ -548,7 +546,7 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
     const fija = !sinNada ? disponiblePC(r) : h('div', { class: 'fz-fija' }, piezasCabecera(), disponible,
       sinNada ? h('div', { class: 'vacio' }, h('h2', {}, 'Empecemos'),
         h('p', {}, 'Creá tus cuentas, tarjetas y categorías desde Configurar Finanzas. Después ya podés cargar gastos e ingresos.'),
-        h('a', { href: '#/finanzas/config', class: 'boton principal' }, ic('engranaje'), 'Configurar Finanzas')) : null);
+        h('a', { href: '#/ajustes/finanzas', class: 'boton principal' }, ic('engranaje'), 'Configurar Finanzas')) : null);
     const plegados = leerPlegados();
     const n = columnasVisibles();
     nDibujado = n;
@@ -634,7 +632,7 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
     h('div', { class: 'fz-metrica fija' }, h('span', { class: 'nota' }, t), h('span', { class: `fz-valor num ${clase}` }, v), nota ? h('span', { class: 'nota' }, nota) : null)));
   const tarjeta = (titulo, ...contenido) => h('section', { class: 'fz-tarjeta-det' }, titulo ? h('div', { class: 'fz-det-cab' }, titulo) : null, contenido);
   const volver = () => h('a', { href: '#/finanzas', class: 'fz-volver' }, '← Panel');
-  const sinDatos = (texto) => h('div', { class: 'vacio' }, h('p', {}, texto), h('a', { href: '#/finanzas/config', class: 'boton' }, ic('engranaje'), 'Configurar Finanzas'));
+  const sinDatos = (texto) => h('div', { class: 'vacio' }, h('p', {}, texto), h('a', { href: '#/ajustes/finanzas', class: 'boton' }, ic('engranaje'), 'Configurar Finanzas'));
 
   let elegido = null;   // elemento elegido dentro de un detalle (cuenta, gasto fijo, categoría)
 
@@ -841,7 +839,7 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
     cuerpo.dataset.vista = vista;
     entrada();
     if (vista === 'movimientos') return vistaMovimientos(cuerpo, ctx, m, d, { mes: mesVista, alCambiarMes: (mes) => { mesVista = mes; dibujar(); avisarColumna(); } });
-    if (vista === 'config') return vistaConfig(cuerpo, ctx, m, d);
+    if (vista === 'config') { ctx.navegar('ajustes/finanzas'); return undefined; }
     if (vista === 'analisis') { vistaAnalisis(cuerpo, ctx, m, d, { mes: mesVista }); return ajustarAlto(); }
     cuerpo.classList.toggle('fz-det-pc', esPC() && vista === 'detalle');
     cuerpo.dataset.det = vista === 'detalle' ? clave : '';
@@ -859,16 +857,10 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
     setTimeout(() => cuerpo.classList.remove('entra'), 900);
   }
 
-  // En la PC el panel y cada detalle se ven enteros en la ventana, sin barra:
-  // si el contenido no entra, se achica un poco todo (nunca menos del 60 %).
-  function ajustarAlto() {
-    cuerpo.style.zoom = '';
-    if (!esPC() || !['panel', 'detalle', 'analisis'].includes(vista)) return;
-    const arriba = cuerpo.getBoundingClientRect().top + window.scrollY;
-    const lugar = window.innerHeight - arriba - 12;
-    const alto = cuerpo.scrollHeight;
-    if (alto > lugar + 1) cuerpo.style.zoom = String(Math.max(0.6, Math.floor(lugar / alto * 1000) / 1000));
-  }
+
+  // Regla base: en la PC todo entra en una pantalla sin desplazar. Lo hace app.js para toda
+  // pantalla (molde.encajar); acá solo se le avisa que cambió el contenido.
+  function ajustarAlto() { dispatchEvent(new Event('mo-encajar')); }
 
   let espera = null;
   const quitar = ctx.alCambiarDatos(() => {

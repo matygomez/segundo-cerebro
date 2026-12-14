@@ -6,7 +6,7 @@
 // ARCHIVOS los módulos nuevos).
 // ─────────────────────────────────────────────────────────────
 
-const VERSION = 'sc-0.48.0';
+const VERSION = 'sc-0.49.0';
 
 const ARCHIVOS = [
   './',
@@ -45,6 +45,7 @@ const ARCHIVOS = [
   './js/core/entrar.js',
   './js/core/copia.js',
   './js/core/reordenar.js',
+  './js/core/molde.js',
   './js/vendor/firebase/firebase-app.js',
   './js/vendor/firebase/firebase-auth.js',
   './js/vendor/firebase/firebase-firestore.js',
@@ -62,7 +63,6 @@ const ARCHIVOS = [
   './modules/tareas/tareas-pc.css',
   './modules/calendario/modulo.js',
   './modules/calendario/calendario.css',
-  './modules/calendario/semana.js',
   './modules/calendario/pc.js',
   './modules/habitos/modulo.js',
   './modules/habitos/modelo.js',

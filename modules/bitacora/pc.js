@@ -1,23 +1,20 @@
 // ─────────────────────────────────────────────────────────────
-// Bitácora en la PC: Inicio tipo tablero (variante A de la maqueta
-// vistas-previas/bitacora-pc.html). Solo desde 900 px; el celular no cambia.
+// Bitácora: Inicio tipo tablero (variante A de la maqueta vistas-previas/bitacora-pc.html),
+// con el molde común. Desde 0.49 también en el celular (los paneles van uno abajo del otro).
 // Cuadros: Para revisar, Bandeja, Fijadas, Para recordar, Recientes y
 // Seguir viendo, en una cuadrícula que entra en una pantalla.
 // ─────────────────────────────────────────────────────────────
 
 import { BANDEJA, etiquetasDe, hoyISO, fechaCorta } from './modelo.js';
-import { poner, ic, haceCuanto, elegirCarpeta } from './vistas.js';
+import { poner, ic, haceCuanto, elegirCarpeta, esPC } from './vistas.js';
 import { listaViendo, subtituloViendo, progreso, vivo, poster } from './filmoteca.js';
 
 const extension = (nombre) => (String(nombre || '').match(/\.([a-z0-9]{1,5})$/i) || ['', ''])[1].toUpperCase();
 const plata = (n) => `$ ${Number(n).toLocaleString('es-AR', { maximumFractionDigits: 2 })}`;
 
-// Una tarjeta del tablero: título, bajada, enlace a la derecha y cuerpo que se desplaza adentro.
-function cuadro(h, { col, fil, titulo, sub = '', enlace = null, cuerpo, clase = '' }) {
-  return h('section', { class: `bp-card ${clase}`.trim(), style: `grid-column:span ${col};grid-row:span ${fil}` },
-    h('div', { class: 'bp-cab' }, h('div', {}, h('b', {}, titulo), sub ? h('small', {}, sub) : null),
-      enlace ? h('a', { href: enlace.href, class: 'bp-link' }, enlace.texto, ' →') : null),
-    h('div', { class: 'bp-cuerpo' }, cuerpo));
+// Una tarjeta del tablero: un panel del molde común (título, bajada, enlace y cuerpo que se desplaza adentro).
+function cuadro(ctx, { col, fil, titulo, sub = '', enlace = null, cuerpo, clase = '' }) {
+  return ctx.molde.panel({ titulo, sub, enlace, cuerpo, ancho: col, alto: fil, clase: `bp-card ${clase}`.trim(), claseCab: 'bp-cab', claseCuerpo: 'bp-cuerpo' });
 }
 
 // Fila compacta (como las de Tareas en la PC): ícono, título con una línea gris abajo, y algo a la derecha.
@@ -79,29 +76,31 @@ export function inicioPC(ctx, m, d, main) {
   const recientes = d.notas.filter(n => !n.cine).sort((a, b) => b.modificado - a.modificado).slice(0, 14);
   const viendo = listaViendo(d).slice(0, 3);
 
-  poner(main, h('div', { class: 'bp-bento bp-inicio' },
-    cuadro(h, { col: 4, fil: 3, titulo: 'Para revisar', sub: revisar.length ? 'Archivos que falta ubicar o confirmar' : '', enlace: { texto: revisar.length ? 'Revisar todo' : 'Subir', href: '#/bitacora/pendientes' },
+  // El tablero es la cuadrícula del molde (12 columnas × 6 filas en la PC; en el celular, uno abajo del otro).
+  poner(main, ctx.molde.pantalla([
+    cuadro(ctx, { col: 4, fil: 3, titulo: 'Para revisar', sub: revisar.length ? 'Archivos que falta ubicar o confirmar' : '', enlace: { texto: revisar.length ? 'Revisar todo' : 'Subir', href: '#/bitacora/pendientes' },
       cuerpo: revisar.length ? revisar : vacio('Nada para revisar. Lo que subas o compartas aparece acá.') }),
-    cuadro(h, { col: 4, fil: 3, titulo: 'Bandeja', sub: bandeja.length ? `${bandeja.length} sin carpeta` : '', enlace: bandeja.length ? { texto: 'Ver', href: '#/bitacora/bandeja' } : null,
+    cuadro(ctx, { col: 4, fil: 3, titulo: 'Bandeja', sub: bandeja.length ? `${bandeja.length} sin carpeta` : '', enlace: bandeja.length ? { texto: 'Ver', href: '#/bitacora/bandeja' } : null,
       cuerpo: bandeja.length ? bandeja.slice(0, 12).map(n => filaNotaPC(ctx, d, n, { ruta: false, extra: botonMover(ctx, m, d, n) })) : vacio('La Bandeja está vacía.') }),
-    cuadro(h, { col: 4, fil: 2, titulo: 'Fijadas',
+    cuadro(ctx, { col: 4, fil: 2, titulo: 'Fijadas',
       cuerpo: fijadas.length ? fijadas.map(n => filaNotaPC(ctx, d, n, { der: null })) : vacio('Fijá notas con el pin para tenerlas acá.') }),
-    cuadro(h, { col: 4, fil: 2, titulo: 'Para recordar', sub: 'Recordatorios y vencimientos',
+    cuadro(ctx, { col: 4, fil: 2, titulo: 'Para recordar', sub: 'Recordatorios y vencimientos',
       cuerpo: recordar.length ? recordar.map(x => filaPC(h, { href: `#/bitacora/n/${x.n.id}`, icono: x.icono, titulo: x.n.titulo, sub: [x.que, d.rutaCorta(x.n.carpetaId)].filter(Boolean).join(' · '),
         der: h('span', { class: `bp-tag ${x.f < hoy ? 'r' : x.f === hoy ? 'a' : 'g'}` }, x.f === hoy ? 'hoy' : fechaCorta(x.f)) })) : vacio('Sin recordatorios ni vencimientos cerca.') }),
-    cuadro(h, { col: 8, fil: 3, titulo: 'Recientes', sub: 'Lo último que creaste o tocaste',
+    cuadro(ctx, { col: 8, fil: 3, titulo: 'Recientes', sub: 'Lo último que creaste o tocaste',
       cuerpo: recientes.length ? recientes.map(n => filaNotaPC(ctx, d, n)) : vacio('Todavía no hay notas.') }),
-    cuadro(h, { col: 4, fil: 2, titulo: 'Seguir viendo', sub: 'Filmoteca', enlace: { texto: 'Filmoteca', href: '#/bitacora/f' }, clase: 'bp-cine',
+    cuadro(ctx, { col: 4, fil: 2, titulo: 'Seguir viendo', sub: 'Filmoteca', enlace: { texto: 'Filmoteca', href: '#/bitacora/f' }, clase: 'bp-cine',
       cuerpo: viendo.length ? h('div', { class: 'bp-posters' }, viendo.map(n => {
         const p = progreso(n.cine, vivo(d, n.cine));
         return h('a', { href: `#/bitacora/n/${n.id}`, class: 'bp-poster' }, poster(ctx, n.cine, { tam: 'w185', clase: 'chico' }),
           h('span', { class: 'bp-poster-t' }, h('b', {}, n.cine.titulo), h('small', {}, subtituloViendo(d, n.cine).replace(' próximo', ''))),
           h('span', { class: 'bp-prog' }, h('i', { style: `width:${p.pct}%` })));
       })) : vacio('No estás viendo ninguna serie.') }),
-  ));
-  // Animación de entrada, como Tareas y Finanzas.
-  const b = main.querySelector('.bp-bento');
-  b.classList.add('entra');
+    // Celular: las carpetas de primer nivel (en la PC están en la columna).
+    esPC() ? null : cuadro(ctx, { col: 12, fil: 1, titulo: 'Carpetas', sub: `${d.hijas('').length} carpetas`,
+      cuerpo: d.hijas('').map(c => filaPC(h, { href: `#/bitacora/c/${c.id}`, icono: 'carpeta', titulo: d.nombreNum(c),
+        sub: `${d.cantidad(c.id)} notas${d.hijas(c.id).length ? ` · ${d.hijas(c.id).length} subcarpetas` : ''}` })) }),
+  ], { cuadricula: { columnas: 12, filas: 'repeat(6, minmax(0, 1fr))' }, clase: 'bp-bento bp-inicio' }));
 }
 
 export { plata, extension };

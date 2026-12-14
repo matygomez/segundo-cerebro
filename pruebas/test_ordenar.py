@@ -112,7 +112,9 @@ with sync_playwright() as p:
     chk(len(t)==1 and t[0].startswith('Falta subir: Luz'),'tarea mensual solo de Luz')
     page.goto(U+'#/bitacora/ajustes'); page.wait_for_timeout(1200)
     chk(page.locator('section:has-text("Cargas mensuales") .bt-or-falta').count()==1 and page.locator('section:has-text("Cargas mensuales") .bt-or-ok').count()==1,'ajustes mensuales')
-    chk(page.locator('section:has-text("Clave de Gemini") input[type=password]').count()==1,'ajustes clave')
+    # 0.49: la clave de Gemini está en Configuración › Claves.
+    page.goto(U+'#/ajustes/claves'); page.wait_for_timeout(1500)
+    chk(page.locator('.mo-panel:has-text("Clave de Gemini") input[type=password]').count()==1,'ajustes clave')
     page.screenshot(path=S+f'or_ajustes_{w}.png', full_page=True)
     # Compartir desde el celular: va a Para revisar
     page.evaluate("""async () => { const c = await caches.open('sc-compartido'); const u = (n) => new URL('./__compartido/'+n, location.href).href;

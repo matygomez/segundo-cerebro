@@ -13,6 +13,7 @@ const sumarMes = (mes) => { const [a, m] = mes.split('-').map(Number); const f =
 import { pantallaFinanzas, mesFinanzas, moverMesFinanzas, limitesDe } from './vistas.js';
 import { abrirMovimiento } from './formularios.js';
 import { cargarEstilos, ic } from './comun.js';
+import { vistaConfig, SECCIONES_CONFIG } from './config.js';
 import { sincronizarRecordatorios, estadoRecordatorio, pagarRecordatorio } from './recordatorios.js';
 
 // Formulario de movimiento nuevo con pestañas arriba para cambiar el tipo
@@ -35,6 +36,22 @@ export default {
   nombre: 'Finanzas',
 
   pantalla: pantallaFinanzas,
+
+  // Configuración › Finanzas: cuentas, crédito, categorías, inversiones y orden del panel.
+  seccionesConfiguracion: SECCIONES_CONFIG,
+  async configuracion(contenedor, ctx, seccion) {
+    cargarEstilos();
+    const m = crearModelo(ctx);
+    const pintar = async () => {
+      // Si estás escribiendo en un campo, se espera (no se pierde lo que tipeás).
+      if (contenedor.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+      vistaConfig(contenedor, ctx, m, await m.cargar(), seccion);
+    };
+    await pintar();
+    let espera = null;
+    const quitar = ctx.alCambiarDatos(() => { clearTimeout(espera); espera = setTimeout(pintar, 80); });
+    return () => { quitar(); clearTimeout(espera); };
+  },
   pestañasCel: true,   // en el celular: pestañas, mes y botones van en la barra de arriba y el botón +
 
   // Columna de la PC: Gasto / Ingreso / Transferencia, el mes, las vistas y cada panel.
@@ -221,52 +238,4 @@ export default {
     ];
   },
 
-  bloquesInicio(ctx) {
-    return [{
-      id: 'disponible',
-      titulo: 'Disponible',
-      enlace: { texto: 'Finanzas ›', href: '#/finanzas' },
-      ancho: 'mitad',
-      opciones: [
-        { id: 'barra', texto: 'Barra', defecto: true },
-        { id: 'desglose', texto: 'De dónde sale', defecto: true },
-      ],
-      async dibujar(contenedor, { opciones = {} } = {}) {
-        cargarEstilos();
-        const { h } = ctx;
-        const m = crearModelo(ctx);
-        async function pintar() {
-          const d = await m.cargar();
-          if (!d.cuentas.length) {
-            contenedor.replaceChildren(h('p', { class: 'nota' }, 'Configurá tus cuentas para ver tu disponible.'),
-              h('a', { href: '#/finanzas/config', class: 'tr-link fz-link' }, 'Configurar Finanzas'));
-            return;
-          }
-          const r = d.resumenMes(mesActual());
-          const comprometido = Math.max(0, r.fijosPendientes) + Math.max(0, r.faltanteCredito);
-          const base = Math.max(r.enCuentas, r.disponible + comprometido, 1);
-          const anchoDisp = Math.max(0, Math.min(100, (r.disponible / base) * 100));
-          const anchoComp = Math.max(0, Math.min(100 - anchoDisp, (comprometido / base) * 100));
-          const datos = [
-            ['Gastado este mes', 'Gastado', r.totalGastos, ''],
-            ['Gastos fijos pendientes', 'Fijos pend.', r.fijosPendientes, ''],
-            ['Falta para la tarjeta', 'Falta tarjeta', r.faltanteCredito, r.faltanteCredito > 0 ? 'rojo' : ''],
-          ];
-          contenedor.replaceChildren(...[
-            h('a', { href: '#/finanzas', class: 'fz-ini-num' },
-              h('span', { class: `fz-ini-valor num${r.disponible < 0 ? ' negativo' : ''}` }, plata(r.disponible)),
-              h('span', { class: 'nota' }, 'hasta fin de mes')),
-            opciones.barra !== false ? h('div', { class: 'fz-ini-barra', title: `Dorado: disponible. Oscuro: lo que ya está comprometido (fijos pendientes y tarjeta) de ${plata(r.enCuentas)} en cuentas.` },
-              h('i', { style: `width:${anchoDisp}%` }), h('i', { style: `width:${anchoComp}%` })) : null,
-            opciones.desglose !== false ? h('div', { class: 'fz-ini-filas' }, datos.map(([largo, , v, cl]) => h('div', {}, h('span', {}, largo), h('b', { class: `num ${cl}` }, plata(v))))) : null,
-            opciones.desglose !== false ? h('div', { class: 'fz-ini-cajas' }, datos.map(([, corto, v, cl]) => h('div', {}, h('small', {}, corto), h('b', { class: `num ${cl}` }, plata(v))))) : null,
-          ].filter(Boolean));
-        }
-        let espera = null;
-        const quitar = ctx.alCambiarDatos(() => { clearTimeout(espera); espera = setTimeout(pintar, 60); });
-        await pintar();
-        return () => { quitar(); clearTimeout(espera); };
-      },
-    }];
-  },
 };

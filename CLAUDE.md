@@ -25,10 +25,14 @@ JS puro con módulos ES, sin build. IndexedDB local + servidor Firebase para el 
 ## Arquitectura (respetar)
 - **Módulos independientes:** un módulo **nunca importa código de otro**. Usa solo `ctx`; lo de otro lo pide con `ctx.pedir('accion', datos)` / `ctx.existeAccion`.
 - Registro: `js/modulos.js` (`MODULOS` + `VERSION`). Contrato del módulo arriba de `js/core/registro.js`:
-  `pantalla, acciones, alIniciar, bloquesInicio, botonesInicio, capturar, buscar, archivoSubido`.
+  `pantalla, columna, pestañasCel, panelesPC, configuracion, configuracionInicio, claves, acciones, alIniciar, botonesInicio, capturar, buscar, archivoSubido`.
+- **Molde común (0.49, `js/core/molde.js`, `ctx.molde`):** toda pantalla de módulo se arma con `pantalla([panel…], {columnas|cuadricula, llenar, animar})`,
+  `panel({titulo, sub, enlace|extra, arriba, cuerpo, ancho, alto})` y `detalle({clave, titulo, pie})` (panel al costado). Pestañas y botones van en `columna()`
+  (PC) y, con `pestañasCel: true`, arriba en el celular. La configuración de cada módulo va en `configuracion(contenedor, ctx)` → Configuración › <módulo>;
+  sus claves (Gemini, TMDB) en `claves()` → Configuración › Claves. Tokens de paneles: `--panel-*` en `css/app.css`. Un módulo nuevo usa esto y nada propio.
 - `ctx`: `datos(nombre)` (listar/crear/actualizar/borrar), `alCambiarDatos`, `alCambiarDatosDe(otro)`, `pedir`, `existeAccion`, `navegar`, `h`, `icono`,
-  `aviso(t,{accion,alTocar,duracion})`, `confirmar(t,{si,no,peligro})`→bool, `formulario`, `editorTexto`, `busqueda.{abrir,barra}`, `inicio.{armar,alCambiar}`.
-- `bloquesInicio`: `{id,titulo,enlace,ancho:'mitad'|'completo',opciones,sinMarco?,dibujar(cont,{opciones})}`. Inicio armado en `js/core/inicio.js`.
+  `aviso(t,{accion,alTocar,duracion})`, `confirmar(t,{si,no,peligro})`→bool, `formulario`, `editorTexto`, `busqueda.{abrir,barra}`, `inicio.{armar,paneles,alCambiar}`, `molde`.
+- Inicio (`modules/home/pc.js`): orden fijo con los `panelesPC` de cada módulo; `js/core/inicio.js` solo guarda el memento mori.
 - Búsqueda: `js/core/busqueda.js`; cada módulo exporta `buscar(texto, ctx, {coincide, fragmento})`.
 - Tema siempre oscuro: `--papel #0B0B0C --superficie #1B1C1E --superficie-2 #242528 --linea #2E3033 --laton #D3AB5C` (acento amarillo). Barlow / Barlow Condensed.
   Iconos SVG en `js/core/ui.js` (TRAZOS). CSS de cada módulo en su carpeta, cargado por el módulo.

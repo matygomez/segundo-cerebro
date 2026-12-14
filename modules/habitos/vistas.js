@@ -357,7 +357,7 @@ async function menuMeta(ctx, m, d, meta) {
 }
 
 // Formulario de meta (nueva o editar), con de dónde saca su número.
-async function formMeta(ctx, m, d, meta = null) {
+export async function formMeta(ctx, m, d, meta = null) {
   const { h: hh, icono } = ctx;
   const f0 = meta?.fuente || { tipo: 'manual' };
   const est = { tipo: f0.tipo, ...f0 };
@@ -573,15 +573,11 @@ export async function pantallaHabitos(contenedor, ctx, sub = []) {
   const { h: hh } = ctx;
   const m = crearModelo(ctx);
   const pestana = sub[0] === 'lista' || sub[0] === 'h' ? 'lista' : sub[0] === 'metas' ? 'metas' : sub[0] === 'est' ? 'est' : sub[0] === 'config' ? 'config' : 'hoy';
-  const cuerpo = hh('div', { class: 'hb-cuerpo' });
-  const tab = (id, texto, ruta) => hh('a', { href: `#/habitos${ruta}`, class: pestana === id ? 'sel' : '' }, texto);
-  contenedor.replaceChildren(hh('div', { class: 'hb' },
-    hh('header', { class: 'hb-cab' },
-      hh('div', { class: 'hb-titulos' }, hh('h1', {}, 'Hábitos y metas'), hh('p', { class: 'nota' }, 'Lo que hacés todos los días y hacia dónde vas.')),
-      hh('div', { class: 'hb-der' },
-        hh('nav', { class: 'hb-pest' }, tab('hoy', 'Hoy', ''), tab('lista', 'Hábitos', '/lista'), tab('metas', 'Metas', '/metas'), tab('est', 'Estadísticas', '/est')),
-        hh('a', { href: '#/habitos/config', class: `boton-icono${pestana === 'config' ? ' activo' : ''}`, 'aria-label': 'Configurar', title: 'Configurar' }, ic('ajustes')))),
-    cuerpo));
+  // Desde 0.49 usa el molde común: las pestañas y los botones van en la columna (PC)
+  // o en la barra de arriba (celular); acá solo van los paneles.
+  const cuerpo = contenedor;
+  const { panel, vacio } = ctx.molde;
+  const mostrar = (paneles, columnas = 3, llenar = true) => contenedor.replaceChildren(ctx.molde.pantalla(paneles, { clase: 'hb', columnas, llenar }));
 
   let turno = 0, yaAbrioNuevo = false;
   async function pintar() {
@@ -594,12 +590,12 @@ export async function pantallaHabitos(contenedor, ctx, sub = []) {
     if (pestana === 'hoy') {
       const metas = await Promise.all(d.metas.slice(0, 4).map(x => tarjetaMeta(ctx, m, d, x, { compacta: true })));
       if (mio !== turno) return;
-      poner(cuerpo, hh('div', { class: 'hb-cols' },
-        hh('div', { class: 'hb-col' }, cuadroHoy(ctx, m, d)),
-        hh('div', { class: 'hb-col' },
-          hh('section', { class: 'tarjeta hb-card' }, hh('h3', {}, ic('meta'), 'Metas', hh('a', { href: '#/habitos/metas', class: 'hb-link' }, d.metas.length ? 'Ver todas ›' : '+ Nueva meta')),
-            metas.length ? metas : hh('p', { class: 'nota' }, 'Sin metas todavía.')),
-          d.habitos.length ? carrusel(ctx, d, { compacto: true }) : null)));
+      mostrar([
+        panel({ titulo: 'Hoy', cuerpo: cuadroHoy(ctx, m, d), alto: 2 }),
+        panel({ titulo: 'Metas', enlace: d.metas.length ? { texto: 'Ver todas', href: '#/habitos/metas' } : { texto: 'Nueva meta', alTocar: () => formMeta(ctx, m, d) },
+          cuerpo: metas.length ? metas : vacio('Sin metas todavía.') }),
+        d.habitos.length ? panel({ titulo: 'Rachas', enlace: { texto: 'Estadísticas', href: '#/habitos/est' }, cuerpo: carrusel(ctx, d, { compacto: true }) }) : null,
+      ], 2);
       return;
     }
 
@@ -613,12 +609,14 @@ export async function pantallaHabitos(contenedor, ctx, sub = []) {
         hh('span', { class: 'hb-flechas' },
           hh('button', { type: 'button', 'aria-label': 'Subir', disabled: i === 0, onclick: () => mover(d, i, -1) }, '↑'),
           hh('button', { type: 'button', 'aria-label': 'Bajar', disabled: i === d.habitos.length - 1, onclick: () => mover(d, i, 1) }, '↓')));
-      poner(cuerpo, hh('section', { class: 'tarjeta hb-card hb-ancho' },
-        hh('h3', {}, 'Tus hábitos', hh('button', { type: 'button', class: 'hb-link', onclick: () => formHabito(ctx, m) }, '+ Nuevo hábito')),
-        d.habitos.length ? d.habitos.map(fila) : hh('p', { class: 'nota' }, 'Todavía no tenés hábitos.'),
-        d.archivados.length ? hh('details', { class: 'hb-det' }, hh('summary', {}, `Archivados (${d.archivados.length})`),
-          d.archivados.map(h => hh('div', { class: 'hb-lfila' }, hh('span', { class: 'hb-lnom' }, h.nombre),
-            hh('button', { type: 'button', class: 'boton chico', onclick: () => m.guardarHabito(h.id, { archivado: false }) }, 'Volver a activar')))) : null));
+      mostrar([
+        panel({ titulo: 'Tus hábitos', enlace: { texto: 'Nuevo hábito', alTocar: () => formHabito(ctx, m) },
+          cuerpo: d.habitos.length ? d.habitos.map(fila) : vacio('Todavía no tenés hábitos.') }),
+        panel({ titulo: `Archivados${d.archivados.length ? ` · ${d.archivados.length}` : ''}`,
+          cuerpo: d.archivados.length ? d.archivados.map(h => hh('div', { class: 'hb-lfila' }, hh('span', { class: 'hb-lnom' }, h.nombre),
+            hh('button', { type: 'button', class: 'boton chico', onclick: () => m.guardarHabito(h.id, { archivado: false }) }, 'Volver a activar')))
+            : vacio('Un hábito archivado deja de aparecer, pero guarda su historial.') }),
+      ], 2, false);
       if (sub[1] === 'nuevo' && !yaAbrioNuevo) { yaAbrioNuevo = true; formHabito(ctx, m); }
       return;
     }
@@ -626,13 +624,21 @@ export async function pantallaHabitos(contenedor, ctx, sub = []) {
     if (pestana === 'metas') {
       const tarjetas = await Promise.all(d.metas.map(x => tarjetaMeta(ctx, m, d, x)));
       if (mio !== turno) return;
-      poner(cuerpo, hh('section', { class: 'tarjeta hb-card hb-ancho' },
-        hh('h3', {}, ic('meta'), 'Metas', hh('button', { type: 'button', class: 'hb-link', onclick: () => formMeta(ctx, m, d) }, '+ Nueva meta')),
-        tarjetas.length ? tarjetas : hh('p', { class: 'nota' }, 'Una meta tiene fecha y un número a alcanzar. Puede avanzar a mano, con hitos, con un hábito, o leyendo la Bitácora, Finanzas o Tareas.')));
+      // Cada meta en su panel: la cuadrícula se acomoda sola a cuántas haya. Al final, uno para agregar.
+      const agregar = panel({ clase: 'mo-agregar', cuerpo: hh('button', { type: 'button', class: 'mo-agregar-b', onclick: () => formMeta(ctx, m, d) }, ic('mas'), 'Nueva meta') });
+      mostrar(tarjetas.length ? [...tarjetas.map(t => panel({ cuerpo: t })), agregar]
+        : [panel({ titulo: 'Metas', enlace: { texto: 'Nueva meta', alTocar: () => formMeta(ctx, m, d) }, ancho: 'todo',
+          cuerpo: vacio('Una meta tiene fecha y un número a alcanzar. Puede avanzar a mano, con hitos, con un hábito, o leyendo la Bitácora, Finanzas o Tareas.') })], 3, false);
       return;
     }
 
-    if (pestana === 'est') { poner(cuerpo, hh('div', { class: 'hb-ancho' }, d.habitos.length ? carrusel(ctx, d) : hh('p', { class: 'nota' }, 'Todavía no tenés hábitos.'))); return; }
+    if (pestana === 'est') {
+      // Un panel por hábito (mapa de 6 meses y números), en vez del carrusel de a uno.
+      const lista = d.estadisticas();
+      mostrar(lista.length ? lista.map(h => panel({ titulo: h.nombre, enlace: { texto: 'Historial', href: `#/habitos/h/${h.id}` }, cuerpo: [mapaCalor(ctx, d, h), numeros(ctx, d, h)] }))
+        : [panel({ titulo: 'Estadísticas', ancho: 'todo', cuerpo: vacio(d.habitos.length ? 'Elegí en Configurar qué hábitos mostrar en Estadísticas.' : 'Todavía no tenés hábitos.') })], 3, false);
+      return;
+    }
 
     if (pestana === 'config') {
       const c = d.cfg;
@@ -648,14 +654,14 @@ export async function pantallaHabitos(contenedor, ctx, sub = []) {
       const opcion = (titulo, texto, control, { abajo = false } = {}) => hh('div', { class: `hb-cf${abajo ? ' abajo' : ''}` },
         hh('div', { class: 'hb-cf-txt' }, hh('b', {}, titulo), hh('small', {}, texto)),
         hh('div', { class: 'hb-cf-ctrl' }, control));
-      poner(cuerpo, hh('div', { class: 'hb-cols' },
-        hh('section', { class: 'tarjeta hb-card' }, hh('h3', {}, 'Configurar'),
+      mostrar([
+        panel({ titulo: 'Opciones', cuerpo: [
           opcion('Días para marcar un pendiente', 'Pasado ese tiempo sin marcar, el día cuenta como no hecho.', hh('span', { class: 'hb-cf-num' }, dias, 'días')),
           opcion('Descansos', 'No cuentan como hechos, pero no cortan la racha.', [
             hh('span', { class: 'hb-seg' }, [['limite', 'Con límite'], ['libre', 'Sin límite'], ['off', 'Apagados']].map(([v, t]) => hh('button', { type: 'button', class: c.descansos === v ? 'sel' : '', onclick: () => guardar({ descansos: v }) }, t))),
             c.descansos === 'limite' ? hh('span', { class: 'hb-cf-num' }, nDesc, 'por mes') : null], { abajo: true }),
-          opcion('Agrupar lo ya marcado', 'En Hoy, lo que ya marcaste se junta en una línea "N completados".', llave(c.agruparHechos !== false, () => guardar({ agruparHechos: c.agruparHechos === false }), 'Agrupar lo ya marcado'))),
-        hh('section', { class: 'tarjeta hb-card' }, hh('h3', {}, 'Hábitos en Estadísticas'),
+          opcion('Agrupar lo ya marcado', 'En Hoy, lo que ya marcaste se junta en una línea "N completados".', llave(c.agruparHechos !== false, () => guardar({ agruparHechos: c.agruparHechos === false }), 'Agrupar lo ya marcado'))] }),
+        panel({ titulo: 'Hábitos en Estadísticas', cuerpo: [
           hh('p', { class: 'nota hb-cf-nota' }, 'Cuáles aparecen y en qué orden.'),
           lista.length ? lista.map((h, i) => hh('div', { class: 'hb-cf hb-cf-hab' },
             hh('div', { class: 'hb-cf-txt' }, hh('b', {}, h.nombre)),
@@ -663,7 +669,8 @@ export async function pantallaHabitos(contenedor, ctx, sub = []) {
               hh('span', { class: 'hb-flechas' },
                 hh('button', { type: 'button', 'aria-label': 'Subir', disabled: i === 0, onclick: () => moverEst(i, -1) }, '↑'),
                 hh('button', { type: 'button', 'aria-label': 'Bajar', disabled: i === lista.length - 1, onclick: () => moverEst(i, 1) }, '↓')),
-              llave(h.enEstadisticas !== false, () => m.guardarHabito(h.id, { enEstadisticas: h.enEstadisticas === false }), `Mostrar ${h.nombre}`)))) : hh('p', { class: 'nota' }, 'Todavía no tenés hábitos.'))));
+              llave(h.enEstadisticas !== false, () => m.guardarHabito(h.id, { enEstadisticas: h.enEstadisticas === false }), `Mostrar ${h.nombre}`)))) : vacio('Todavía no tenés hábitos.')] }),
+      ], 2, false);
     }
   }
 
@@ -678,7 +685,7 @@ export async function pantallaHabitos(contenedor, ctx, sub = []) {
   let mesDet = null, diaSel = null;
   function pintarDetalle(d, id) {
     const h = d.habito(id);
-    if (!h) { poner(cuerpo, hh('p', { class: 'nota' }, 'Ese hábito ya no existe.'), hh('a', { href: '#/habitos/lista', class: 'boton' }, 'Volver')); return; }
+    if (!h) { mostrar([panel({ titulo: 'Hábito', cuerpo: [vacio('Ese hábito ya no existe.'), hh('a', { href: '#/habitos/lista', class: 'boton' }, 'Volver')] })]); return; }
     const hoy = hoyISO();
     if (!mesDet) mesDet = hoy.slice(0, 7);
     const [a, mm] = mesDet.split('-').map(Number);
@@ -707,20 +714,16 @@ export async function pantallaHabitos(contenedor, ctx, sub = []) {
       ctx.aviso(`${cuando(f)} corregido`);
     };
     const mover = (n) => { const x = new Date(a, mm - 1 + n, 1); mesDet = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; diaSel = null; pintarDetalle(d, id); };
-    poner(cuerpo, hh('div', { class: 'hb-cols' },
-      hh('div', { class: 'hb-col' },
-        hh('section', { class: 'tarjeta hb-card' },
-          hh('a', { href: '#/habitos/lista', class: 'hb-volver' }, '‹ Hábitos'),
-          hh('h2', { class: 'hb-det-tit' }, h.nombre),
+    mostrar([
+      panel({ titulo: h.nombre, enlace: { texto: 'Todos los hábitos', href: '#/habitos/lista' }, cuerpo: [
           hh('p', { class: 'nota' }, [{ si: 'Sí / No', cant: `Cantidad · ${h.objetivo || 1} ${h.unidad || ''} por día`, evitar: 'Evitar' }[h.tipo || 'si'], textoFrecuencia(h) || 'Todos los días', MOMENTOS.find(x => x[0] === (h.momento || 'manana'))[1]].join(' · ')),
           numeros(ctx, d, h),
           hh('div', { class: 'hb-botones' },
             hh('button', { type: 'button', class: 'boton', onclick: () => formHabito(ctx, m, h) }, 'Editar'),
             hh('button', { type: 'button', class: 'boton', onclick: async () => { if (await ctx.confirmar(`¿Archivar "${h.nombre}"? Deja de aparecer, pero se guarda su historial.`, { si: 'Archivar' })) { await m.archivarHabito(h.id); ctx.navegar('habitos/lista'); } } }, 'Archivar'),
-            hh('button', { type: 'button', class: 'boton peligro', onclick: async () => { if (await ctx.confirmar(`¿Borrar "${h.nombre}" y todo su historial?`, { si: 'Borrar', peligro: true })) { await m.borrarHabito(h.id); ctx.navegar('habitos/lista'); } } }, 'Borrar'))),
-        hh('section', { class: 'tarjeta hb-card' }, hh('h3', {}, 'Últimos 6 meses'), mapaCalor(ctx, d, h))),
-      hh('div', { class: 'hb-col' },
-        hh('section', { class: 'tarjeta hb-card' },
+            hh('button', { type: 'button', class: 'boton peligro', onclick: async () => { if (await ctx.confirmar(`¿Borrar "${h.nombre}" y todo su historial?`, { si: 'Borrar', peligro: true })) { await m.borrarHabito(h.id); ctx.navegar('habitos/lista'); } } }, 'Borrar'))] }),
+      panel({ titulo: 'Últimos 6 meses', cuerpo: mapaCalor(ctx, d, h) }),
+      panel({ titulo: 'Corregir un día', cuerpo: [
           hh('div', { class: 'hb-mes-cab' },
             hh('button', { type: 'button', class: 'hb-flecha', 'aria-label': 'Mes anterior', onclick: () => mover(-1) }, ic('izq')),
             hh('b', {}, `${MESES[mm - 1][0].toUpperCase()}${MESES[mm - 1].slice(1)} ${a}`),
@@ -733,7 +736,8 @@ export async function pantallaHabitos(contenedor, ctx, sub = []) {
             hh('button', { type: 'button', class: 'no', onclick: () => corregir('x') }, '✗ No'),
             d.cfg.descansos !== 'off' ? hh('button', { type: 'button', class: 'de', onclick: () => corregir('d') }, 'Descanso') : null,
             hh('button', { type: 'button', onclick: () => corregir(null) }, 'Sin marcar'))
-            : hh('small', { class: 'nota' }, 'Tocá un día para corregirlo. Es el único lugar donde se cambia algo ya marcado.')))));
+            : hh('small', { class: 'nota' }, 'Tocá un día para corregirlo. Es el único lugar donde se cambia algo ya marcado.')] }),
+    ], 2, false);
   }
 
   let espera = null;

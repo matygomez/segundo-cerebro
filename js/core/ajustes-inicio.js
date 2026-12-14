@@ -1,15 +1,15 @@
 // ─────────────────────────────────────────────────────────────
-// Ajustes › Inicio: todo lo que se ve en el Inicio se arma acá.
-//   - Memento mori: estilo, fecha de nacimiento y frase.
-//   - Qué aparece y en qué orden (mezclado como quieras), el ancho en la
-//     PC, qué botones van en la fila de botones y las opciones de cada cuadro.
+// Configuración › Inicio: el memento mori (estilo, fecha de nacimiento,
+// frase y años) y el link a la configuración del aviso del día.
+// Los paneles del Inicio tienen un orden fijo (desde 0.41 en la PC y
+// 0.42 en el celular), así que no hay lista para ordenarlos.
 // Vale para todos los dispositivos.
 // ─────────────────────────────────────────────────────────────
 
-import { h, confirmar, aviso } from './ui.js';
+import { h, aviso } from './ui.js';
 import { escuchar } from './eventos.js';
 import { guardarConfigInicio } from './preferencias.js';
-import { armarInicio, aGuardar, MEMENTO_INICIAL } from './inicio.js';
+import { armarInicio, aGuardar } from './inicio.js';
 
 const ESTILOS = [
   ['mezcla', 'Barras + Contador'],
@@ -26,7 +26,7 @@ const MINI = {
 };
 
 export function seccionInicio(seccion) {
-  let estado = null;   // { cfg, piezas, botones }
+  let estado = null;   // { cfg }
   let ocupado = false;
 
   async function cargar() {
@@ -35,17 +35,16 @@ export function seccionInicio(seccion) {
   }
   async function guardar() {
     ocupado = true;
-    try { await guardarConfigInicio(aGuardar(estado.cfg, estado.piezas, estado.botones)); }
+    try { await guardarConfigInicio(aGuardar(estado.cfg)); }
     catch (e) { aviso(`No se pudo guardar: ${e.message}`); }
     finally { ocupado = false; }
     dibujar();
   }
-  const mover = (lista, i, d) => { const j = i + d; if (j < 0 || j >= lista.length) return; [lista[i], lista[j]] = [lista[j], lista[i]]; guardar(); };
   const sw = (on, etiqueta, alTocar, extra = {}) => h('button', { type: 'button', role: 'switch', class: `aj-switch${on ? ' on' : ''}`, 'aria-checked': String(on), 'aria-label': etiqueta, onclick: alTocar, ...extra });
 
   function dibujar() {
     if (!estado) return;
-    const { cfg, piezas, botones } = estado;
+    const { cfg } = estado;
 
     // ── Memento mori ──
     const fecha = h('input', { type: 'date', value: cfg.nacimiento || '', 'aria-label': 'Fecha de nacimiento', class: 'ai-fecha' });
@@ -81,53 +80,8 @@ export function seccionInicio(seccion) {
         h('span', {}, vida, h('span', { class: 'nota' }, ' años'))),
     ];
 
-    // ── Qué aparece y en qué orden ──
-    const filas = piezas.map((p, i) => {
-      const filaBotones = p.clave === 'botones' && p.on ? h('div', { class: 'ai-chips' }, botones.length ? botones.map((b, bi) => h('span', { class: `ai-chip-b${b.on ? ' on' : ''}${b.oculto ? ' oculto' : ''}` },
-        h('button', { type: 'button', class: 'ai-tog', 'aria-pressed': String(b.on), onclick: () => { b.on = !b.on; guardar(); } }, b.on ? '✓ ' : '+ ', b.texto),
-        h('button', { type: 'button', 'aria-label': `Mover ${b.texto} antes`, disabled: bi === 0, onclick: () => mover(botones, bi, -1) }, '‹'),
-        h('button', { type: 'button', 'aria-label': `Mover ${b.texto} después`, disabled: bi === botones.length - 1, onclick: () => mover(botones, bi, 1) }, '›')))
-        : h('span', { class: 'nota' }, 'Ningún módulo ofrece botones.')) : null;
-      const filaOpciones = p.opciones?.length && p.on ? h('div', { class: 'ai-chips' }, p.opciones.map(o => h('button', {
-        type: 'button', class: `ai-op${p.op[o.id] ? ' on' : ''}`, 'aria-pressed': String(!!p.op[o.id]),
-        onclick: () => { p.op[o.id] = !p.op[o.id]; guardar(); },
-      }, o.texto))) : null;
-      return h('div', { class: `ai-fila${p.on ? '' : ' apagada'}` },
-        h('span', { class: 'ai-nombre' }, p.nombre, h('span', { class: 'ai-mod' }, p.nombreModulo),
-          p.oculto ? h('small', { class: 'nota' }, ' oculto en este dispositivo') : null),
-        h('span', { class: 'ai-ancho-sel', title: 'Ancho en la PC' },
-          h('button', { type: 'button', class: p.ancho === 'mitad' ? 'sel' : '', onclick: () => { p.ancho = 'mitad'; guardar(); } }, '½'),
-          h('button', { type: 'button', class: p.ancho !== 'mitad' ? 'sel' : '', onclick: () => { p.ancho = 'completo'; guardar(); } }, 'Entero')),
-        h('span', { class: 'aj-acciones' },
-          h('button', { type: 'button', class: 'aj-flecha', 'aria-label': `Subir ${p.nombre}`, disabled: i === 0, onclick: () => mover(piezas, i, -1) }, '↑'),
-          h('button', { type: 'button', class: 'aj-flecha', 'aria-label': `Bajar ${p.nombre}`, disabled: i === piezas.length - 1, onclick: () => mover(piezas, i, 1) }, '↓'),
-          p.fijo ? h('span', { class: 'nota ai-siempre' }, 'siempre')
-            : sw(p.on, `Mostrar ${p.nombre}`, () => { p.on = !p.on; guardar(); })),
-        filaBotones, filaOpciones);
-    });
-
-    seccion.replaceChildren(
-      h('h2', {}, 'Inicio'),
-      h('p', { class: 'nota' }, 'Todo lo del Inicio se arma acá: qué aparece, en qué orden (mezclado como quieras) y las opciones de cada cuadro. Vale para la PC y el celular; lo de un módulo oculto en un dispositivo no aparece ahí.'),
-      ...memento,
-      // El Resumen vive dentro del Inicio (en la PC no tiene lugar en la barra): su configuración se abre desde acá.
-      h('h3', { class: 'ai-sub' }, 'Aviso del día y tiempo'),
-      h('p', { class: 'nota' }, 'Tu nombre para el saludo, desde qué hora aparece el aviso del día y de qué lugar es el tiempo. ',
-        h('a', { href: '#/resumen/config' }, 'Configurarlo ›')),
-      ...(matchMedia('(min-width: 900px)').matches ? [h('p', { class: 'nota' }, 'En la PC el Inicio tiene su propio orden fijo (Mi día, hábitos y metas, tu mes, Bitácora, la semana y Seguir viendo). La lista de abajo es la del celular.')] : []),
-      h('h3', { class: 'ai-sub' }, 'Qué aparece y en qué orden'),
-      h('div', { class: 'ai-lista' }, filas),
-      h('p', { class: 'nota ai-pie' }, '“½” pone el cuadro a media pantalla en la PC (dos lado a lado); “Entero” ocupa todo el ancho. En el celular todo va uno abajo del otro.'),
-      h('button', {
-        type: 'button', class: 'boton chico', onclick: async () => {
-          if (!await confirmar('¿Volver el Inicio a como venía de fábrica? Tu fecha de nacimiento, los años y tu frase no se tocan.', { si: 'Volver a fábrica' })) return;
-          const { nacimiento, frase, fraseTexto, fraseAutor, unaLinea, vida } = { ...MEMENTO_INICIAL, ...estado.cfg };
-          ocupado = true;
-          await guardarConfigInicio({ ...MEMENTO_INICIAL, nacimiento, frase, fraseTexto, fraseAutor, unaLinea, vida, items: null, botones: null });
-          ocupado = false;
-          cargar();
-        },
-      }, 'Volver al Inicio de fábrica'));
+    // El aviso del día y el tiempo (Resumen) van en sus propios paneles, al lado (configuracionInicio).
+    seccion.replaceChildren(...memento.slice(1));
   }
 
   // Si cambia desde otro dispositivo, se vuelve a leer (salvo que estés escribiendo acá).

@@ -140,11 +140,10 @@ function abrirMenuUsuario() {
 //   botones?: [{ texto, signo?, icono?, corto?, alTocar }] (el primero grande, los demás en una fila chica;
 //     signo va delante del texto, icono y corto se usan en la columna achicada),
 //   mes?: { texto, otro, puedeAntes, puedeDespues, mover(n) } (n = -1, 1, o 0 para volver al actual),
-//   sinFiltros?: true (no muestra el botón Filtros) }.
+//   sinFiltros?: true (no muestra el botón Filtros),
+//   pie?: [{ nombre, icono, href, n, activa }] (botones chicos abajo, al lado de Filtros: Papelera, Archivados…) }.
 // Un módulo pide redibujar la columna (por ejemplo al cambiar de mes) con window.dispatchEvent(new Event('pc-columna')).
 // Mientras no la tenga, la columna muestra el nombre y el botón principal.
-// Dónde se configura cada módulo, hasta que cada uno lo mande en columna() → configurar.
-const CONFIGURAR_DE = { finanzas: '#/finanzas/config', bitacora: '#/bitacora/ajustes', habitos: '#/habitos/config', compras: '#/compras/ajustes', resumen: '#/resumen/config', home: '#/ajustes/inicio' };
 let turno = 0;
 let ultima = null, esperaCol = null;
 // Si cambian los datos del módulo abierto, la columna se vuelve a dibujar (números al día).
@@ -185,7 +184,7 @@ export async function dibujarColumna(def, ctx, { sinAnimar = false } = {}) {
   if (mio !== turno) return;
 
   const cab = h('button', { type: 'button', class: 'pc-cab', title: 'Plegar la columna', onclick: () => alternarColumna(true) },
-    cuad(), h('span', { class: 'pc-cab-tx' }, h('b', {}, def.nombre), extra?.contexto ? h('small', {}, extra.contexto) : null));
+    cuad(), h('span', { class: 'pc-cab-tx' }, h('b', { class: def.nombre.length > 11 ? 'largo' : null }, def.nombre), extra?.contexto ? h('small', {}, extra.contexto) : null));
   const botones = extra?.botones || null;
   const prin = botones ? h('div', { class: 'pc-acc' },
     h('button', { type: 'button', class: 'pc-prin', onclick: () => botones[0].alTocar?.() }, h('b', {}, botones[0].signo || '+'), h('span', {}, botones[0].texto)),
@@ -213,18 +212,17 @@ export async function dibujarColumna(def, ctx, { sinAnimar = false } = {}) {
   const grupos = (extra?.grupos || []).map(g => [tituloGrupo(g), ...(g.plegado ? [] : g.pestañas.map(pestana))]).flat();
 
   // Pie de la columna: Filtros (si el módulo los ofrece) y Configurar este módulo.
-  const conf = gris ? null : (extra?.configurar || CONFIGURAR_DE[def.id] || '#/ajustes');
-  // Configurar puede ser una ruta o algo que el módulo abre (por ejemplo una ventana).
-  const confAttrs = typeof conf === 'function' ? { onclick: (e) => { e.preventDefault(); conf(); }, href: '#' } : { href: conf };
   const filtrar = extra?.filtros ? (e) => extra.filtros(e.currentTarget) : null;
   const tipFiltros = filtrar ? 'Filtros' : 'Filtros: llegan con el diseño nuevo de este módulo';
   const pieCol = gris ? null : h('div', { class: 'pc-cpie' },
     // Un módulo que no usa filtros (Finanzas) lo dice con sinFiltros y el botón no aparece.
-    extra?.sinFiltros ? null : h('button', { type: 'button', class: 'pc-tb', 'data-tip': tipFiltros, title: tipFiltros, 'aria-label': 'Filtros', disabled: !filtrar, onclick: filtrar }, icono('filtro')),
-    h('a', { ...confAttrs, class: 'pc-tb', 'data-tip': `Configurar ${def.nombre}`, title: `Configurar ${def.nombre}`, 'aria-label': `Configurar ${def.nombre}` }, icono('engranaje')));
+    // Configurar cada módulo está solo en Configuración (0.49): acá no se repite el engranaje.
+    filtrar ? h('button', { type: 'button', class: 'pc-tb', 'data-tip': tipFiltros, title: tipFiltros, 'aria-label': 'Filtros', onclick: filtrar }, icono('filtro')) : null,
+    // Lo que el módulo guarda aparte (Papelera, Archivados…): columna().pie = [{ nombre, icono, href, n, activa }].
+    ...(extra?.pie || []).map(p => h('a', { href: p.href, class: `pc-tb${p.activa ? ' on' : ''}`, 'data-tip': p.nombre, title: p.nombre, 'aria-label': p.nombre, 'data-n': p.n ? String(p.n) : '' }, iconoDe(p.icono))));
 
   // Celular: las mismas pestañas van debajo de la barra de arriba (si el módulo lo pide con pestañasCel).
-  opciones.alPestanas?.(def, def.pestañasCel ? extra : null, { conf: gris ? null : conf, filtrar });
+  opciones.alPestanas?.(def, def.pestañasCel ? extra : null, { conf: null, filtrar });
   col.replaceChildren(...[cab, prin, selMes, ...grupos, pieCol].filter(Boolean));
   if (!sinAnimar) { col.classList.remove('cambia'); void col.offsetWidth; col.classList.add('cambia'); }
 
@@ -244,7 +242,7 @@ export async function dibujarColumna(def, ctx, { sinAnimar = false } = {}) {
       ...g.pestañas.map(p => h('a', { href: p.href, class: 'pc-ti', 'data-tip': p.nombre, 'aria-current': p.activa ? 'page' : null }, iconoDe(p.icono), h('small', {}, p.nombre))),
     ]),
     gris ? null : h('div', { class: 'pc-tpie' },
-      extra?.sinFiltros ? null : h('button', { type: 'button', class: 'pc-ti', 'data-tip': tipFiltros, 'data-filtros': '1', disabled: !filtrar, onclick: filtrar }, icono('filtro'), h('small', {}, 'Filtros')),
-      h('a', { ...confAttrs, class: 'pc-ti', 'data-tip': `Configurar ${def.nombre}` }, icono('engranaje'), h('small', {}, 'Ajustes'))),
+      filtrar ? h('button', { type: 'button', class: 'pc-ti', 'data-tip': tipFiltros, 'data-filtros': '1', onclick: filtrar }, icono('filtro'), h('small', {}, 'Filtros')) : null,
+      ...(extra?.pie || []).map(p => h('a', { href: p.href, class: `pc-ti${p.activa ? ' on' : ''}`, 'data-tip': p.nombre, 'aria-current': p.activa ? 'page' : null }, iconoDe(p.icono), h('small', {}, p.nombre)))),
   ].filter(Boolean));
 }

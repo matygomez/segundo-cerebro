@@ -43,6 +43,24 @@
   --verde: #6FB4A0;
   --rojo: #E2786C;
   --rojo-fondo: #3A201D;
+  /* Paneles (0.49): lo comparten el molde común y las tarjetas propias de cada módulo,
+     así todos se ven iguales (fondo, borde, curva, aire y título). */
+  --panel-fondo: var(--superficie);
+  --panel-borde: var(--linea);
+  --panel-borde-hover: #3a3d41;
+  --panel-radio: 14px;
+  --panel-aire: 13px 15px;
+  --panel-separacion: 12px;
+  --panel-titulo: 600 14px/1.3 var(--fuente);
+  /* Barras de la izquierda (0.49): la de módulos y la columna del módulo usan la misma medida. */
+  --nav-alto: 36px;          /* cada renglón, abiertas */
+  --nav-letra: 0.875rem;     /* 14 px */
+  --nav-icono: 18px;
+  --nav-radio: 10px;
+  --nav-alto-chico: 48px;    /* achicadas: ícono arriba, nombre chico abajo */
+  --nav-letra-chica: 0.62rem;
+  --nav-icono-chico: 20px;
+  --nav-fondo: #111214;
   color-scheme: dark;
 }
 
@@ -636,7 +654,7 @@ dialog.bq::backdrop { background: rgb(0 0 0 / 0.6); }
   .pc-rail, .pc-colw { position: sticky; top: 0; height: 100vh; height: 100dvh; }
   .pc-rail {
     grid-column: 1; width: 66px; z-index: 6; display: flex; flex-direction: column; gap: 2px;
-    padding: 12px 5px; background: #111214; border-right: 1px solid var(--linea);
+    padding: 12px 5px; background: var(--nav-fondo); border-right: 1px solid var(--linea);
     transition: width 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   #app.rail-ab .pc-rail { width: 184px; }
@@ -649,22 +667,23 @@ dialog.bq::backdrop { background: rgb(0 0 0 / 0.6); }
   #app.rail-ab .pc-logo { justify-content: flex-start; padding: 0 6px; }
   .pc-logo:hover { background: var(--superficie); }
   .pc-logo-cuad { width: 36px; height: 36px; border-radius: 10px; background: var(--superficie-2); display: grid; place-items: center; flex: none; }
-  .pc-logo-tx { font-family: var(--fuente-titulo); font-weight: 600; font-size: 1.05rem; }
+  .pc-logo-tx { font-family: var(--fuente-titulo); font-weight: 600; font-size: 1.05rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pc-it {
-    height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-    border: 0; background: none; color: var(--tinta-2); border-radius: 10px; text-decoration: none; cursor: pointer;
+    height: var(--nav-alto-chico); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    border: 0; background: none; color: var(--tinta-2); border-radius: var(--nav-radio); text-decoration: none; cursor: pointer;
     position: relative; font: inherit; font-size: 0.62rem; line-height: 1; transition: background 0.15s, color 0.15s;
   }
-  .pc-it .pc-tx { display: block; font-size: 0.62rem; max-width: 58px; overflow: hidden; text-overflow: ellipsis; }
-  .pc-pie .pc-it .pc-tx { font-size: 0.56rem; letter-spacing: -0.2px; max-width: 62px; }
-  .pc-it .icono { width: 20px; height: 20px; transition: transform 0.15s; }
+  .pc-it .pc-tx { display: block; font-size: var(--nav-letra-chica); max-width: 58px; overflow: hidden; text-overflow: ellipsis; }
+  .pc-pie .pc-it .pc-tx { letter-spacing: -0.2px; max-width: 62px; }
+  .pc-it .icono { width: var(--nav-icono-chico); height: var(--nav-icono-chico); transition: transform 0.15s; }
   .pc-it:hover { background: var(--superficie); color: var(--tinta); }
   .pc-it:hover .icono { transform: scale(1.08); }
   .pc-it[aria-current] { background: var(--superficie-2); color: var(--tinta); }
   .pc-it[aria-current] .icono { color: var(--laton); }
   .pc-it[aria-current]::before { content: ""; position: absolute; left: -5px; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--laton); }
-  #app.rail-ab .pc-it { flex-direction: row; justify-content: flex-start; gap: 11px; padding: 0 12px; height: 40px; font-size: 0.92rem; }
-  #app.rail-ab .pc-it .pc-tx { font-size: 0.92rem; max-width: none; letter-spacing: 0; }
+  #app.rail-ab .pc-it { flex-direction: row; justify-content: flex-start; gap: 10px; padding: 0 9px; height: var(--nav-alto); font-size: var(--nav-letra); }
+  #app.rail-ab .pc-it .pc-tx { font-size: var(--nav-letra); max-width: none; letter-spacing: 0; }
+  #app.rail-ab .pc-it .icono { width: var(--nav-icono); height: var(--nav-icono); }
   .pc-bus { border: 1px solid var(--linea); background: var(--superficie); margin-bottom: 8px; }
   /* El atajo, apenas insinuado */
   .pc-bus kbd { margin-left: auto; font-family: var(--fuente); font-size: 0.56rem; letter-spacing: 0.02em; border: 0; padding: 0; color: var(--tinta-2); opacity: 0.45; }
@@ -711,7 +730,7 @@ dialog.bq::backdrop { background: rgb(0 0 0 / 0.6); }
   /* Columna del módulo */
   .pc-colw {
     grid-column: 2; width: 184px; overflow: hidden; z-index: 5; position: sticky;
-    border-right: 1px solid var(--linea); background: color-mix(in srgb, var(--superficie) 38%, var(--papel));
+    border-right: 1px solid var(--linea); background: var(--nav-fondo);
     transition: width 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   #app.col-plegada .pc-colw { width: 66px; }
@@ -727,6 +746,7 @@ dialog.bq::backdrop { background: rgb(0 0 0 / 0.6); }
   .pc-cab:hover { background: var(--superficie); }
   .pc-cab-tx b { display: block; font-family: var(--fuente-titulo); font-weight: 600; font-size: 1.2rem; line-height: 1.05; }
   .pc-cab-tx small { display: block; font-size: 0.68rem; color: var(--tinta-2); white-space: nowrap; }
+  .pc-cab-tx b.largo { font-size: 1.02rem; }
   .pc-cuad {
     width: 36px; height: 36px; border-radius: 10px; flex: none; display: grid; place-items: center; color: #151515; border: 0; padding: 0;
     background: linear-gradient(145deg, #F0D08A 0%, var(--laton) 45%, #94742f 100%);
@@ -763,14 +783,15 @@ dialog.bq::backdrop { background: rgb(0 0 0 / 0.6); }
   .pc-mest > button:not(.pc-mest-c) .icono { transform: rotate(90deg); }
   .pc-mest-c { font-size: 0.68rem !important; font-weight: 600; color: var(--tinta) !important; text-transform: capitalize; padding: 2px 6px !important; }
   .pc-g { font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase; color: #6f6d6a; font-weight: 600; padding: 12px 8px 4px; }
-  .pc-pest { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 9px; border-radius: 9px; color: var(--tinta-2); font-size: 0.85rem; text-decoration: none; transition: background 0.15s, color 0.15s; }
-  .pc-pest .icono { width: 16px; height: 16px; }
+  .pc-pest { display: flex; align-items: center; gap: 10px; height: var(--nav-alto); padding: 0 9px; border-radius: var(--nav-radio); color: var(--tinta-2); font-size: var(--nav-letra); text-decoration: none; transition: background 0.15s, color 0.15s; }
+  .pc-pest .icono { width: var(--nav-icono); height: var(--nav-icono); }
   .pc-pest:hover { background: var(--superficie); color: var(--tinta); }
   .pc-pest[aria-current] { background: var(--superficie-2); color: var(--tinta); }
   .pc-pest[aria-current] .icono { color: var(--laton); }
   .pc-pest { position: relative; }
   /* Rayita amarilla de la pestaña elegida */
   .pc-pest[aria-current]::before { content: ""; position: absolute; left: -8px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--laton); animation: pc-raya 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  #app.rail-ab .pc-it[aria-current]::before { top: 9px; bottom: 9px; }
   @keyframes pc-raya { from { transform: scaleY(0); } }
   .pc-pest > span:not(.icono):not(.pc-n) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pc-n { font-size: 0.72rem; color: var(--tinta-2); font-variant-numeric: tabular-nums; }
@@ -784,7 +805,7 @@ dialog.bq::backdrop { background: rgb(0 0 0 / 0.6); }
   .pc-g-mas .icono, .pc-g-fl .icono { width: 12px; height: 12px; }
   .pc-g-fl { display: grid; place-items: center; transition: transform 0.2s; }
   .pc-g-fl.abierta { transform: rotate(90deg); }
-  .pc-pest.pc-arbol { height: 30px; gap: 6px; padding: 0 6px 0 calc(2px + var(--nivel, 0) * 10px); font-size: 0.82rem; }
+  .pc-pest.pc-arbol { height: 32px; gap: 6px; padding: 0 6px 0 calc(2px + var(--nivel, 0) * 10px); font-size: var(--nav-letra); }
   .pc-fl { flex: none; width: 16px; height: 16px; display: grid; place-items: center; border: 0; background: none; padding: 0; color: #6f6d6a; cursor: pointer; border-radius: 4px; transition: transform 0.2s; }
   .pc-fl:hover { color: var(--tinta); background: var(--superficie-2); }
   .pc-fl .icono { width: 12px; height: 12px; }
@@ -798,9 +819,9 @@ dialog.bq::backdrop { background: rgb(0 0 0 / 0.6); }
   .pc-tira { position: absolute; inset: 0; width: 66px; padding: 12px 5px; display: flex; flex-direction: column; gap: 2px; opacity: 0; pointer-events: none; transition: opacity 0.2s 0.08s; }
   #app.col-plegada .pc-tira { opacity: 1; pointer-events: auto; }
   .pc-tira-cuad { margin: 0 auto 8px; cursor: pointer; }
-  .pc-ti { height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 0; background: none; border-radius: 10px; color: var(--tinta-2); text-decoration: none; cursor: pointer; font: inherit; }
-  .pc-ti small { font-size: 0.6rem; max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pc-ti .icono { width: 18px; height: 18px; }
+  .pc-ti { height: var(--nav-alto-chico); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 0; background: none; border-radius: var(--nav-radio); color: var(--tinta-2); text-decoration: none; cursor: pointer; font: inherit; }
+  .pc-ti small { font-size: var(--nav-letra-chica); max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pc-ti .icono { width: var(--nav-icono-chico); height: var(--nav-icono-chico); }
   .pc-ti:hover { background: var(--superficie); color: var(--tinta); }
   .pc-ti[aria-current] { background: var(--superficie-2); color: var(--tinta); }
   .pc-ti[aria-current] .icono { color: var(--laton); }
@@ -943,3 +964,84 @@ dialog.bq::backdrop { background: rgb(0 0 0 / 0.6); }
 .entrar-nota { margin: 0; font-size: 14px; color: var(--tinta-2, #A9A9A9); }
 .entrar-error { margin: 0; color: var(--rojo); font-size: 14px; }
 .entrar-olvido { background: none; border: 0; color: var(--tinta-2); font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; padding: 4px; }
+
+/* ── Molde común de los módulos (js/core/molde.js, desde 0.49) ──
+   PC: cuadrícula que entra en la pantalla; celular: paneles uno abajo del otro. */
+.mo-panel { background: var(--panel-fondo); border: 1px solid var(--panel-borde); border-radius: var(--panel-radio); padding: var(--panel-aire);
+  display: flex; flex-direction: column; gap: 9px; min-width: 0; min-height: 0;
+  animation: mo-entra 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.mo-panel:nth-child(2) { animation-delay: 40ms; } .mo-panel:nth-child(3) { animation-delay: 80ms; } .mo-panel:nth-child(n+4) { animation-delay: 120ms; }
+@keyframes mo-entra { from { opacity: 0; transform: translateY(8px); } }
+.mo-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex: none; }
+.mo-tit { min-width: 0; }
+.mo-cab h2 { margin: 0; font: var(--panel-titulo); }
+.mo-tit small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--tinta-2); }
+.mo-quieto .mo-panel { animation: none; }
+.mo-panel { transition: border-color 0.18s; }
+.mo-panel:hover { border-color: var(--panel-borde-hover); }
+.mo-cab-der { display: flex; align-items: baseline; gap: 12px; }
+.mo-enlace { color: var(--laton); font-size: 12px; white-space: nowrap; text-decoration: none; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-size: 12px; }
+.mo-enlace:hover { text-decoration: underline; }
+.mo-cuerpo { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.mo-cuerpo > * { flex: none; }
+.mo-vacio { margin: 0; color: var(--tinta-2); font-size: 13px; }
+@media (min-width: 900px) {
+  #pantalla:has(> .mo) { padding: 12px 14px 14px; max-width: none; }
+  .mo { height: calc(100vh - 26px); height: calc(100dvh - 26px); display: flex; flex-direction: column; }
+  .mo-grilla { flex: 1; min-height: 0; display: grid; gap: var(--panel-separacion); grid-auto-flow: row dense;
+    grid-template-columns: repeat(auto-fit, minmax(max(300px, calc((100% - 24px) / var(--mo-cols, 3))), 1fr));
+    grid-auto-rows: minmax(0, 1fr); }
+  .mo-panel { grid-column: var(--mo-col, span 1); grid-row: var(--mo-fil, span 1); }
+  .mo-cuerpo { flex: 1; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
+  .mo-fija .mo-grilla { grid-template-columns: var(--mo-plantilla); grid-template-rows: var(--mo-filas); grid-auto-rows: minmax(0, 1fr); }
+  /* Sin llenar: cada panel mide lo que su contenido; si la pantalla no alcanza, molde.encajar achica todo. */
+  .mo-auto { height: auto; }
+  .mo-auto .mo-cuerpo { flex: none; overflow: visible; }
+  .mo-auto .mo-panel { min-height: auto; }
+  .mo-auto .mo-grilla { flex: none; grid-auto-rows: auto; align-content: start; }
+}
+@media (max-width: 899px) {
+  .mo-grilla { display: flex; flex-direction: column; gap: 12px; }
+  .mo-panel { border-radius: 16px; padding: 13px 14px; }
+  .mo-cab h2 { font-size: 15px; }
+  .mo-enlace { font-size: 12.5px; padding: 4px 0; }
+}
+@media (prefers-reduced-motion: reduce) { .mo-panel { animation: none; } }
+/* Configuración dentro del molde: las secciones ya tienen su panel (sin marco ni título propio). */
+.mo.aj .tarjeta { background: none; border: 0; padding: 0; box-shadow: none; }
+.mo.aj .mo-cuerpo section > h2:first-child { display: none; }
+.mo.aj .aj-panel > .botonera, .mo.aj .aj-panel > .aj-forzar { margin-top: 0.4rem; }
+.aj-copias .aj-nombre { font-size: 0.9rem; }
+@media (min-width: 900px) { .mo.aj.mo-auto .mo-grilla { max-width: 82rem; } }
+/* Panel para agregar (al final de una cuadrícula de fichas): borde punteado, sin fondo. */
+.mo-agregar { background: none; border-style: dashed; justify-content: center; }
+.mo-agregar-b { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 3.2rem; background: none; border: 0; color: var(--tinta-2); font: inherit; cursor: pointer; }
+.mo-agregar-b:hover { color: var(--laton); }
+.mo-agregar-b .icono { width: 16px; height: 16px; display: inline-flex; }
+
+/* ── Detalle al costado (molde.detalle) ── */
+.mo-det[hidden] { display: none; }
+.mo-det { position: fixed; top: 0; right: 0; bottom: 0; width: var(--mo-det-ancho, 420px); z-index: 20; display: flex;
+  background: var(--superficie); border-left: 1px solid color-mix(in srgb, var(--linea) 70%, var(--tinta-2));
+  box-shadow: -20px 0 40px rgb(0 0 0 / 0.45); animation: mo-det 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes mo-det { from { transform: translateX(100%); } }
+.mo-det.ajustando { user-select: none; }
+.mo-det-caja { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mo-det-cab { display: flex; align-items: center; justify-content: space-between; padding: 22px 20px 8px; flex: none; }
+.mo-det-cab h2 { margin: 0; font-family: var(--fuente-titulo); font-size: 22px; font-weight: 600; }
+.mo-det-x { border: 0; background: none; color: var(--tinta-2); cursor: pointer; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; }
+.mo-det-x:hover { color: var(--tinta); background: var(--superficie-2); }
+.mo-det-cuerpo { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1rem 1.25rem 1.5rem; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
+.mo-det-cab + .mo-det-cuerpo { padding-top: 4px; }
+.mo-det-pie { display: flex; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--linea); flex: none; }
+.mo-det-pie[hidden] { display: none; }
+.mo-det-asa { flex: none; width: 10px; margin-left: -6px; margin-right: -4px; position: relative; z-index: 1; cursor: col-resize; touch-action: none; }
+.mo-det-asa::after { content: ''; position: absolute; left: 3px; top: 50%; width: 3px; height: 42px; margin-top: -21px; border-radius: 999px; background: color-mix(in srgb, var(--linea) 70%, var(--tinta-2)); transition: background 0.15s; }
+.mo-det-asa:hover::after, .mo-det.ajustando .mo-det-asa::after { background: var(--laton); }
+/* La pantalla de atrás se corre para dejarle lugar (12 px de separación). */
+@media (min-width: 900px) {
+  .mo-con-det { padding-right: calc(var(--mo-det-ancho, 420px) - 2px); transition: padding-right 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+}
+@media (prefers-reduced-motion: reduce) { .mo-det, .mo-con-det { animation: none; transition: none; } }
+/* Claves de servicios: la caja de cada módulo no ocupa lugar en la cuadrícula (sus paneles sí). */
+.aj-claves { display: contents; }

@@ -14,6 +14,7 @@
 import { FIREBASE } from './firebase-config.js';
 import * as db from './db.js';
 import { emitir } from './eventos.js';
+import { aviso } from './ui.js';
 import { aplicarServidor, quitarPendientesServidor, marcarFaltantesServidor, pendientesServidor } from './datos.js';
 
 const BASE = '../vendor/firebase/';
@@ -178,7 +179,11 @@ async function subir(fb, uid) {
       if (doc.datos.length > MAX_REGISTRO) {
         // Demasiado grande para el servidor: queda en este equipo y en la copia de Drive.
         // No se da por subido: sigue contando como "sin subir" hasta que se achique.
-        if (!avisados.has(r.clave)) { avisados.add(r.clave); console.warn('Registro muy grande, no se sube:', r.clave); }
+        if (!avisados.has(r.clave)) {
+          avisados.add(r.clave);
+          const nombre = r.datos?.titulo || r.datos?.nombre || 'Un registro';
+          aviso(`"${nombre}" es demasiado grande para guardarse en el servidor. Quedó en este equipo y en la copia de Drive: achicalo (por ejemplo, partiendo la nota en dos) para que llegue a tus otros equipos.`, { duracion: 0, accion: 'Entendido' });
+        }
         continue;
       }
       subidos.push({ clave: r.clave, modificado: r.modificado });

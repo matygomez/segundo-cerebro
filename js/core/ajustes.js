@@ -1,7 +1,8 @@
 // ─────────────────────────────────────────────────────────────
-// Ajustes: conexión con Drive, estado de la sincronización,
-// datos de este dispositivo e instalación de la app.
-// Es parte del núcleo, no un módulo.
+// Configuración: tu usuario, Drive y las copias, módulos y barra,
+// Inicio, este dispositivo y la app de Android.
+// Es parte del núcleo, no un módulo. Desde 0.49 usa el molde común:
+// cada sección es una pestaña de la columna (#/ajustes/<sección>).
 // ─────────────────────────────────────────────────────────────
 
 import * as drive from './drive.js';
@@ -17,19 +18,61 @@ import { VERSION } from '../modulos.js';
 import * as servidor from './servidor.js';
 import { mostrarEntrar, salirDeLaCuenta } from './entrar.js';
 import { abrirFormulario } from './formularios.js';
-import { listaModulos } from './registro.js';
+import { listaModulos, cargarTodos, cargar, contexto } from './registro.js';
 import { navegacion, guardarNavegacion, ordenBarra, MAX_BARRA } from './preferencias.js';
 import { seccionInicio } from './ajustes-inicio.js';
+import { listarCopias, leerCopia, restaurarCopia } from './copia.js';
+import * as molde from './molde.js';
+
+// Secciones de Configuración: [ruta, nombre, ícono].
+const SECCIONES = [['perfil', 'Tu perfil y Drive', 'persona'], ['modulos', 'Módulos y menú', 'panel'], ['inicio', 'Inicio', 'inicio'], ['claves', 'Claves', 'llave'], ['equipo', 'Este dispositivo', 'descargar']];
+// La sección de la ruta: una de las generales o el id de un módulo (su configuración).
+const seccionActual = () => location.hash.replace(/^#\/ajustes\/?/, '').split('/')[0] || 'perfil';
+// Los módulos que traen su configuración (contrato configuracion(contenedor, ctx) en registro.js).
+const conConfiguracion = async () => (await cargarTodos()).filter(d => typeof d.configuracion === 'function');
+conConfiguracion.claves = async () => (await cargarTodos()).filter(d => typeof d.claves === 'function');
+
+// Lo que barra-pc.js dibuja en la columna (PC) y en la barra de arriba (celular).
+export const defAjustes = {
+  id: 'ajustes', nombre: 'Configuración', icono: 'engranaje', pestañasCel: true,
+  async columna() {
+    const actual = seccionActual();
+    const meta = Object.fromEntries(listaModulos().map(m => [m.id, m]));
+    const defs = await conConfiguracion();
+    const mods = defs.filter(d => meta[d.id]).map(d => meta[d.id]);
+    return {
+      contexto: `Versión ${VERSION}`,
+      sinFiltros: true,
+      grupos: [
+        { titulo: 'General', pestañas: SECCIONES.map(([id, nombre, icono]) => ({ id, nombre, icono, href: `#/ajustes/${id}`, activa: actual === id, modo: 'ambos' })) },
+        // El módulo abierto muestra sus secciones debajo (Finanzas: Cuentas, Crédito, Gastos…).
+        { titulo: 'Cada módulo', pestañas: mods.flatMap(m => {
+          const def = defs.find(d => d.id === m.id);
+          const subs = actual === m.id ? (def.seccionesConfiguracion || []) : [];
+          const sub = location.hash.split('/')[3] || subs[0]?.[0];
+          return [{ id: m.id, nombre: m.nombre, icono: m.icono, href: `#/ajustes/${m.id}`, activa: actual === m.id && !subs.length, modo: 'ambos' },
+            ...subs.map(([id, nombre]) => ({ id: `${m.id}-${id}`, nombre, nivel: 1, href: `#/ajustes/${m.id}/${id}`, activa: sub === id }))];
+        }) },
+      ],
+    };
+  },
+};
 
 let pedidoInstalacion = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); pedidoInstalacion = e; });
 
 export function pantallaAjustes(contenedor) {
-  const seccionDrive = h('section', { class: 'tarjeta' });
-  const seccionDispositivo = h('section', { class: 'tarjeta' });
-  const seccionModulos = h('section', { class: 'tarjeta' });
-  const seccionBarra = h('section', { class: 'tarjeta' });
-  const seccionIni = h('section', { class: 'tarjeta aj-inicio', id: 'ajustes-inicio' });
+  const seccion = seccionActual();
+  // La configuración de un módulo: el módulo la dibuja acá (con el molde), y sigue siendo suya.
+  if (!SECCIONES.some(x => x[0] === seccion)) return configuracionDeModulo(contenedor, seccion);
+  // Cada parte se dibuja dentro de un panel del molde (su contenido se rehace solo).
+  const seccionUsuario = h('div', { class: 'aj-panel' });
+  const seccionDrive = h('div', { class: 'aj-panel' });
+  const seccionCopias = h('div', { class: 'aj-panel' });
+  const seccionDispositivo = h('div', { class: 'aj-panel' });
+  const seccionModulos = h('div', { class: 'aj-panel' });
+  const seccionBarra = h('div', { class: 'aj-panel' });
+  const seccionIni = h('div', { class: 'aj-panel aj-inicio', id: 'ajustes-inicio' });
 
   // ── Módulos: visible u oculto, por separado en PC y celular ──
   const NOMBRES = { ajustes: 'Configuración' };
@@ -52,7 +95,6 @@ export function pantallaAjustes(contenedor) {
         h('button', { type: 'button', class: oculto ? 'activo oculto' : '', 'aria-pressed': String(oculto), onclick: () => elegir(true) }, 'Oculto'));
     };
     seccionModulos.replaceChildren(
-      h('h2', {}, 'Módulos'),
       h('p', { class: 'nota' }, 'Ocultar no borra nada: el módulo sigue guardando sus datos y vuelve tal cual al mostrarlo. Se elige por separado en PC y en celular.'),
       h('div', { class: 'aj-tabla' },
         h('div', { class: 'aj-fila aj-enc' }, h('span', {}), h('span', { class: 'aj-col' }, 'PC'), h('span', { class: 'aj-col' }, 'Celular')),
@@ -72,7 +114,6 @@ export function pantallaAjustes(contenedor) {
     const prendidos = () => lista.filter(x => x.on && !ocultoCel(x.id)).length;
     const guardar = async () => { nav.barra = lista.map(x => ({ id: x.id, on: x.on })); await guardarNavegacion(nav); };
     seccionBarra.replaceChildren(
-      h('h2', {}, 'Barra de abajo ', h('span', { class: 'nota' }, '(celular)')),
       h('p', { class: 'nota' }, `Elegí qué aparece y en qué orden. Hasta ${MAX_BARRA}. Si sacás Configuración, la tenés tocando el logo de arriba.`),
       h('div', { class: 'aj-tabla' }, lista.map((x, i) => {
         const oculto = ocultoCel(x.id);
@@ -96,7 +137,7 @@ export function pantallaAjustes(contenedor) {
   function filasServidor(s) {
     const mail = servidor.mailActual();
     const nombre = servidor.nombreActual();
-    const filas = [h('h2', {}, 'Tu perfil'), h('dl', { class: 'datos' },
+    const filas = [h('dl', { class: 'datos' },
       h('dt', {}, 'Nombre'), h('dd', {}, nombre || (mail ? 'Sin nombre' : '—')),
       h('dt', {}, 'Mail'), h('dd', {}, mail || 'Sin entrar'),
       h('dt', {}, 'Última sincronización'), h('dd', {}, fechaRelativa(s.ultima)),
@@ -112,7 +153,7 @@ export function pantallaAjustes(contenedor) {
         try { await servidor.recuperarClave(mail); aviso('Listo, revisá tu mail (fijate en spam si no llega).'); } catch (e) { aviso(servidor.mensajeError(e)); }
       } }, 'Cambiar contraseña')));
     if (s.fase === 'error') filas.push(h('p', { class: 'nota error' }, icono('alerta'), ' ', s.error));
-    filas.push(h('p', { class: 'nota' }, 'El texto se guarda en tu servidor; fotos y archivos, en Drive. Todos los días queda una copia en Drive › Copias de seguridad (las últimas 30).'));
+    filas.push(h('p', { class: 'nota' }, 'El texto se guarda en tu servidor; fotos y archivos, en Drive.'));
     filas.push(h('div', { class: 'botonera' }, mail
       ? [h('button', { class: 'boton principal', disabled: s.fase === 'sincronizando', onclick: () => sincronizar() }, icono('girar'), s.fase === 'sincronizando' ? 'Sincronizando…' : 'Sincronizar ahora'),
         h('button', { class: 'boton', onclick: () => salirDeLaCuenta() }, 'Salir')]
@@ -144,9 +185,8 @@ export function pantallaAjustes(contenedor) {
 
       const botones = h('div', { class: 'botonera' });
       if (e === 'conectado') {
+        // "Sincronizar ahora" está una sola vez, en Tu usuario.
         botones.append(
-          h('button', { class: 'boton principal', disabled: s.fase === 'sincronizando', onclick: () => sincronizar() },
-            icono('girar'), s.fase === 'sincronizando' ? 'Sincronizando…' : 'Sincronizar ahora'),
           h('button', {
             class: 'boton', onclick: async () => {
               if (await confirmar('¿Desconectar la cuenta de Google? Tus datos siguen en Drive y en este dispositivo.', { si: 'Desconectar' })) drive.desconectar();
@@ -161,7 +201,46 @@ export function pantallaAjustes(contenedor) {
       }
       filas.push(botones);
     }
-    seccionDrive.replaceChildren(...filasServidor(s), h('h2', {}, 'Google Drive'), ...filas);
+    seccionUsuario.replaceChildren(...filasServidor(s));
+    seccionDrive.replaceChildren(...filas);
+    dibujarCopias(s, e);
+  }
+
+  // ── Copias de seguridad: cuándo fue la última y volver a una ──
+  let copias = null;   // lista de Drive, se pide al tocar "Ver copias"
+  function dibujarCopias(s = estadoSync(), e = drive.estado()) {
+    const dias = s.copia ? Math.floor((Date.now() - new Date(`${s.copia}T00:00`).getTime()) / 864e5) : null;
+    const cuando = s.copia ? (dias === 0 ? 'hoy' : dias === 1 ? 'ayer' : `hace ${dias} días`) : 'todavía ninguna en este equipo';
+    const filas = [
+      h('p', { class: 'nota' }, 'Todos los días queda una copia de todo el texto en Drive › Segundo Cerebro › Copias de seguridad (se guardan las últimas 30).'),
+      h('dl', { class: 'datos' }, h('dt', {}, 'Última copia'), h('dd', { class: dias > 2 ? 'aj-estado-mal' : '' }, cuando)),
+      dias > 2 ? h('p', { class: 'nota error' }, icono('alerta'), ' Hace más de 2 días que no se hace la copia. Revisá que Drive esté conectado.') : null,
+    ];
+    if (e !== 'conectado') filas.push(h('p', { class: 'nota' }, 'Conectá Drive para ver tus copias o volver a una.'));
+    else if (!copias) filas.push(h('div', { class: 'botonera' }, h('button', { type: 'button', class: 'boton', onclick: verCopias }, 'Ver copias y restaurar')));
+    else filas.push(copias.length ? h('div', { class: 'aj-tabla aj-copias' }, copias.slice(0, 30).map(c => h('div', { class: 'aj-fila' },
+      h('span', { class: 'aj-nombre' }, fechaLarga(c.fecha)),
+      h('button', { type: 'button', class: 'boton chico', onclick: () => restaurar(c) }, 'Restaurar…'))))
+      : h('p', { class: 'nota' }, 'Todavía no hay copias en Drive.'));
+    seccionCopias.replaceChildren(...filas.filter(Boolean));
+  }
+  const fechaLarga = (f) => new Date(`${f}T12:00`).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase());
+  async function verCopias() {
+    try { copias = await listarCopias(); } catch (err) { aviso(`No se pudieron leer las copias: ${err.message}`); copias = null; }
+    dibujarCopias();
+  }
+  async function restaurar(c) {
+    let leida;
+    try { aviso('Bajando la copia…'); leida = await leerCopia(c.id); } catch (err) { aviso(err.message); return; }
+    const NOMBRE = Object.fromEntries(listaModulos().map(m => [m.id, m.nombre]));
+    const detalle = Object.entries(leida.porModulo).map(([m, n]) => `${NOMBRE[m] || m}: ${n}`).join(' · ');
+    const ok = await confirmar(`¿Volver todo a como estaba el ${fechaLarga(c.fecha).toLowerCase()}? La copia tiene ${leida.total} registros (${detalle}). Lo que cambiaste desde ese día vuelve a como estaba y lo que borraste reaparece; lo que creaste después queda. Antes se guarda una copia de cómo está todo ahora, por las dudas.`, { si: 'Restaurar' });
+    if (!ok) return;
+    try {
+      const n = await restaurarCopia(leida.copia);
+      aviso(n ? `Listo: ${n} ${n === 1 ? 'cosa volvió' : 'cosas volvieron'} a como estaban. Se están subiendo al servidor.` : 'Todo ya estaba como en esa copia: no hubo nada que cambiar.', { duracion: 8000 });
+      sincronizar();
+    } catch (err) { aviso(`No se pudo restaurar: ${err.message}`); }
   }
 
   // ── Actualizar la app ──
@@ -206,8 +285,7 @@ export function pantallaAjustes(contenedor) {
   async function dibujarDispositivo() {
     const total = await db.contarRegistros();
     const instalada = matchMedia('(display-mode: standalone)').matches;
-    seccionDispositivo.replaceChildren(
-      h('h2', {}, 'Este dispositivo'),
+    seccionDispositivo.replaceChildren(...[
       h('dl', { class: 'datos' },
         h('dt', {}, 'Registros guardados'), h('dd', {}, String(total)),
         h('dt', {}, 'Módulos instalados'), h('dd', {}, listaModulos().map(m => m.nombre).join(', ')),
@@ -228,31 +306,47 @@ export function pantallaAjustes(contenedor) {
           class: 'boton peligro', onclick: async () => {
             const s = estadoSync();
             const aviso1 = s.pendientes
-              ? `Hay ${s.pendientes} cambios que todavía no se subieron a Drive y se van a perder.`
-              : 'Lo que ya está en Drive no se toca y vuelve a bajar al conectar.';
+              ? `Hay ${s.pendientes} cambios que todavía no se subieron al servidor y se van a perder.`
+              : 'Lo que ya está en el servidor no se toca y vuelve a bajar al entrar.';
             if (!await confirmar(`¿Borrar todos los datos de este dispositivo? ${aviso1}`, { si: 'Borrar datos', peligro: true })) return;
             await db.borrarTodo();
             drive.desconectar();
             location.reload();
           },
         }, 'Borrar datos de este dispositivo')),
-    );
+    ].filter(Boolean));
   }
 
   const [seccionApp, quitarApp] = seccionAndroid();
-  contenedor.replaceChildren(
-    h('header', { class: 'cabecera-pantalla' }, h('h1', {}, 'Configuración')),
-    seccionDrive,
-    seccionApp,
-    seccionModulos,
-    seccionBarra,
-    seccionIni,
-    seccionDispositivo,
-  );
+  const { panel, pantalla } = molde;
+  const PANELES = {
+    perfil: [panel({ titulo: 'Tu usuario', cuerpo: seccionUsuario }), panel({ titulo: 'Google Drive', cuerpo: seccionDrive }), panel({ titulo: 'Copias de seguridad', cuerpo: seccionCopias })],
+    modulos: [panel({ titulo: 'Módulos', cuerpo: seccionModulos }), panel({ titulo: 'Barra de abajo del celular', cuerpo: seccionBarra })],
+    inicio: [panel({ titulo: 'Memento mori', cuerpo: seccionIni, alto: 2 })],
+    equipo: [panel({ titulo: 'Este dispositivo', cuerpo: seccionDispositivo }), android.esAndroid() ? panel({ titulo: 'App de Android', cuerpo: seccionApp }) : null],
+    claves: [],
+  };
+  contenedor.replaceChildren(pantalla(PANELES[seccion], { clase: 'aj', columnas: seccion === 'inicio' ? 2 : 3, llenar: false }));
+  // Claves de servicios: cada módulo que usa una (Gemini, TMDB…) dibuja la suya acá (contrato claves() en registro.js).
+  const limpiezas = [];
+  // Inicio: los módulos que viven dentro del Inicio (el Resumen) suman sus paneles acá (configuracionInicio).
+  if (seccion === 'inicio') {
+    const grilla = contenedor.querySelector('.mo-grilla');
+    cargarTodos().then(async (defs) => {
+      for (const def of defs.filter(d => typeof d.configuracionInicio === 'function')) {
+        const caja = h('div', { class: 'aj-claves' }); grilla.append(caja);
+        limpiezas.push(await def.configuracionInicio(caja, contexto(def.id)));
+      }
+    });
+  }
+  if (seccion === 'claves') {
+    const grilla = contenedor.querySelector('.mo-grilla');
+    conConfiguracion.claves().then(async (defs) => {
+      if (!defs.length) grilla.append(panel({ titulo: 'Claves', cuerpo: molde.vacio('Ningún módulo usa claves de servicios.') }));
+      for (const def of defs) { const caja = h('div', { class: 'aj-claves' }); grilla.append(caja); limpiezas.push(await def.claves(caja, contexto(def.id))); }
+    });
+  }
   const quitarInicio = seccionInicio(seccionIni);
-  // #/ajustes/inicio (o un link desde el Inicio) lleva directo a esta sección.
-  if (/inicio$/.test(location.hash)) setTimeout(() => seccionIni.scrollIntoView({ block: 'start' }), 300);
-  if (/perfil$/.test(location.hash)) setTimeout(() => seccionDrive.scrollIntoView({ block: 'start' }), 300);
   dibujarDrive();
   if (drive.configurado()) servidor.usuario().then(() => dibujarDrive()).catch(() => {});
   dibujarModulos();
@@ -266,5 +360,21 @@ export function pantallaAjustes(contenedor) {
     escuchar('datos', dibujarDispositivo),
     escuchar('preferencias', () => { dibujarModulos(); dibujarBarra(); }),
   ];
-  return () => { quitar.forEach(q => q()); quitarInicio(); quitarApp(); };
+  return () => { quitar.forEach(q => q()); quitarInicio(); quitarApp(); limpiezas.forEach(f => f?.()); };
 }
+
+// Configuración › <módulo>: Configuración le presta el lugar y el módulo dibuja sus paneles.
+// Si el módulo no existe o no tiene configuración, vuelve a Tu perfil.
+function configuracionDeModulo(contenedor, id) {
+  let limpiar = null, vivo = true;
+  contenedor.replaceChildren(h('p', { class: 'cargando' }, 'Abriendo…'));
+  (async () => {
+    const def = await cargar(id).catch(() => null);
+    if (!vivo) return;
+    if (typeof def?.configuracion !== 'function') { location.replace('#/ajustes/perfil'); return; }
+    try { limpiar = await def.configuracion(contenedor, contexto(id), location.hash.split('/')[3] || def.seccionesConfiguracion?.[0]?.[0]); } catch (e) { console.error(e); contenedor.replaceChildren(h('p', { class: 'nota error' }, `No se pudo abrir: ${e.message}`)); }
+    if (!vivo) limpiar?.();
+  })();
+  return () => { vivo = false; limpiar?.(); };
+}
+

@@ -311,7 +311,7 @@ export function pantallaFilmoteca(ctx, m, d, main) {
   poner(main,
     cabecera(ctx, { titulo: 'Filmoteca', marca: ic('film'), volver: { href: '#/bitacora', texto: 'Bitácora' },
       botones: [h('a', { href: '#/bitacora/f/stats', class: 'boton' }, ic('grafico'), h('span', { class: 'fm-oc-cel' }, 'Estadísticas')), h('a', { href: '#/bitacora/f/agregar', class: 'boton principal' }, ic('mas'), 'Agregar')] }),
-    !cfg.clave ? h('div', { class: 'fm-aviso' }, 'Para buscar películas y series (con pósters, episodios y plataformas) falta cargar la clave de TMDB. ', h('a', { href: '#/bitacora/ajustes' }, 'Cargarla ›')) : null,
+    !cfg.clave ? h('div', { class: 'fm-aviso' }, 'Para buscar películas y series (con pósters, episodios y plataformas) falta cargar la clave de TMDB. ', h('a', { href: '#/ajustes/claves' }, 'Cargarla ›')) : null,
     h('a', { href: '#/bitacora/f/agregar', class: 'bt-busca' }, ic('buscar'), h('span', {}, 'Buscar película o serie para agregar…')),
     selectorTipo(ctx, () => pantallaFilmoteca(ctx, m, d, main)),
     ...fila('Seguir viendo', viendo, (n) => ({ sub: subtituloViendo(d, n.cine), prog: progreso(n.cine, vivo(d, n.cine)).pct }), '#/bitacora/f/l/viendo'),
@@ -398,7 +398,7 @@ export function pantallaAgregar(ctx, m, d, main) {
   input.addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(buscarYa, 400); });
   poner(main,
     cabecera(ctx, { titulo: 'Agregar', volver: { href: '#/bitacora/f', texto: 'Filmoteca' } }),
-    !cfg.clave ? h('div', { class: 'fm-aviso' }, 'Falta la clave de TMDB para buscar. ', h('a', { href: '#/bitacora/ajustes' }, 'Cargarla ›')) : null,
+    !cfg.clave ? h('div', { class: 'fm-aviso' }, 'Falta la clave de TMDB para buscar. ', h('a', { href: '#/ajustes/claves' }, 'Cargarla ›')) : null,
     h('div', { class: 'bt-busca-fila' }, ic('buscar'), input),
     res,
     h('div', { class: 'botonera' }, h('button', { type: 'button', class: 'boton', onclick: () => cargarAMano(ctx, m, d) }, 'Cargar a mano')),
