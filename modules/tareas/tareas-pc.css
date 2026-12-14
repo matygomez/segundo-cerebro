@@ -171,7 +171,7 @@
   .tp-card.tp-nums .mo-cuerpo { flex-direction: row; overflow: hidden; }
   .tp-nm { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px; padding: 8px 4px; border-left: 1px solid var(--tp-linea); min-width: 0; text-align: center; }
   .tp-nm:first-child { border-left: 0; }
-  .tp-nm .lab { color: var(--tp-suave); font-size: 11px; line-height: 1.1; max-width: 100%; }
+  .tp-nm .lab { color: var(--tp-suave); font-size: 11px; line-height: 1.1; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   @media (max-width: 1500px) { .tp-nm .lab { font-size: 10px; letter-spacing: -0.01em; } }
   .tp-nm .big { font-family: var(--fuente-titulo); font-size: 30px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
   .tp-del { font-size: 11px; font-weight: 600; border-radius: 999px; padding: 1px 7px; display: inline-block; }
