@@ -23,9 +23,12 @@ import { crearPC } from './pc.js';
 
 // La pantalla abierta en la PC atiende los botones de abajo de la columna
 // (Filtros y Configurar), que dibuja la app afuera del módulo.
-let pcAbierta = null, configAbierta = null;
+let pcAbierta = null, configAbierta = null, papeleraAbierta = null, archivadosAbiertos = null;
 export const abrirFiltrosPC = (boton) => pcAbierta?.abrirFiltros(boton);
 export const abrirConfigPC = () => configAbierta?.();
+// Desde Configuración › Tareas › Más: devuelven true si la pantalla de Tareas ya estaba lista para abrirla.
+export const abrirPapeleraPC = () => { if (!papeleraAbierta) return false; papeleraAbierta(); return true; };
+export const abrirArchivadosPC = () => { if (!archivadosAbiertos) return false; archivadosAbiertos(); return true; };
 
 // Íconos propios del módulo (mismo estilo de línea que el resto de la app).
 const TRAZOS = {
@@ -405,48 +408,19 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
 
   const cuerpo = h('div', { class: 'tr-cuerpo-vista' });
   const barraHojas = h('nav', { class: 'tr-hojas', 'aria-label': 'Hojas de Tareas' });
-  // Detalle en la PC: al abrirlo, la lista se achica desde la derecha (el borde
-  // izquierdo no se mueve) y el detalle queda al lado, con su propio scroll y
-  // una manija para cambiar el ancho.
-  const panelContenido = h('div', { class: 'tr-panel-contenido' });
-  const asaPanel = h('div', { class: 'tr-panel-asa', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Cambiar el ancho del detalle', title: 'Arrastrá para cambiar el ancho' });
-  const panel = h('aside', { class: 'tr-panel', hidden: true, 'aria-label': 'Detalle de la tarea' }, asaPanel, panelContenido);
+  // Detalle en la PC: el panel al costado del molde común (la lista se corre para dejarle
+  // lugar, con su propio scroll y una manija para cambiar el ancho).
+  let anchoViejo = 0;
+  try { anchoViejo = Number(localStorage.getItem('tr-ancho-panel')) || 0; } catch { /* sin almacenamiento */ }
+  const det = ctx.molde.detalle({ clave: 'tareas', etiqueta: 'Detalle de la tarea', inicial: anchoViejo || 420 });
+  const panelContenido = det.cuerpo;
+  panelContenido.classList.add('tr-panel-contenido');
+  const panel = det.nodo;
+  panel.classList.add('tr-panel');
   const columnaLista = h('div', { class: 'tr-columna' });
   const zona = h('div', { class: 'tr-zona' }, columnaLista, panel);
-  // En las pantallas nuevas de la PC el detalle va de 320 a 680 px (como la maqueta).
-  const anchoMin = () => (zona.classList.contains('tr-pc') ? 320 : 360);
-  const anchoMax = () => (zona.classList.contains('tr-pc') ? 680 : Math.max(360, (zona.getBoundingClientRect().width || window.innerWidth) - 420));
-  const ponerAncho = (px) => { const w = Math.round(Math.min(anchoMax(), Math.max(anchoMin(), px))); zona.style.setProperty('--tr-ancho-panel', `${w}px`); return w; };
-  try { ponerAncho(Number(localStorage.getItem('tr-ancho-panel')) || 420); } catch { ponerAncho(420); }
-  asaPanel.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    panel.classList.add('ajustando');
-    const borde = panel.getBoundingClientRect().right;
-    const mover = (ev) => ponerAncho(borde - ev.clientX);
-    const soltar = (ev) => {
-      window.removeEventListener('pointermove', mover);
-      window.removeEventListener('pointerup', soltar);
-      panel.classList.remove('ajustando');
-      try { localStorage.setItem('tr-ancho-panel', String(ponerAncho(borde - ev.clientX))); } catch { /* sin almacenamiento */ }
-    };
-    window.addEventListener('pointermove', mover);
-    window.addEventListener('pointerup', soltar);
-  });
-  // Queda fijo justo debajo de la barra de arriba de la app mientras bajás la lista.
-  const ubicarPanel = () => { const b = document.querySelector('.barra'); panel.style.setProperty('--tr-arriba', `${b ? Math.max(0, b.getBoundingClientRect().bottom) : 0}px`); };
-  let cierrePanel = null;
-  function mostrarPanel() {
-    clearTimeout(cierrePanel);
-    ubicarPanel();
-    panel.hidden = false;
-    zona.classList.add('con-detalle');
-    ponerAncho(parseFloat(zona.style.getPropertyValue('--tr-ancho-panel')) || 420);
-  }
-  function ocultarPanel() {
-    zona.classList.remove('con-detalle');
-    panel.hidden = true;
-    panelContenido.replaceChildren();
-  }
+  function mostrarPanel() { det.abrir(zona); zona.classList.add('con-detalle'); }
+  function ocultarPanel() { zona.classList.remove('con-detalle'); det.cerrar(); }
   const nueva = h('button', { type: 'button', class: 'tr-fab', 'aria-label': 'Nueva tarea', onclick: () => abrir(null, valoresPorDefecto()) }, icono('mas'), h('span', {}, 'Nueva tarea'));
 
   // ── Detalle: al costado en la PC, como ventana en el celular ──
@@ -551,10 +525,6 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
   // ── Hojas de arriba ──
 
   const configHojas = () => hojasDe(d, claveHojas());
-  const guardarConfig = (cfg, cambios = {}) => m.guardarHojas(claveHojas(), {
-    lista: cfg.lista.map(x => ({ id: x.id, vis: x.vis, vacia: !!x.vacia, modo: x.modo })), compacto: cfg.compacto, limite: cfg.limite,
-    contador: cfg.contador, inicioCont: cfg.inicioCont, leyenda: cfg.leyenda, ...cambios,
-  });
 
   function hojaActual(cfg) {
     const visibles = new Set(cfg.lista.filter(x => x.vis).map(x => x.id));
@@ -630,98 +600,8 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
 
   // ── Configuración (engranaje) ──
 
-  function abrirConfig() {
-    let cfg = configHojas();
-    const contenido = h('div', { class: 'tr-config' });
-    const guardar = async (cambios = {}) => { await guardarConfig(cfg, cambios); };
-    const seg = (opciones, actual, alElegir) => h('span', { class: 'tr-seg' }, opciones.map(([v, etiqueta, titulo]) =>
-      h('button', { type: 'button', class: v === actual ? 'activo' : '', title: titulo || '', 'aria-label': titulo || (typeof etiqueta === 'string' ? etiqueta : ''), 'aria-pressed': String(v === actual), onclick: () => alElegir(v) }, etiqueta)));
-    function pintar() {
-      const filas = cfg.lista.map((x, i) => h('div', { class: `tr-cfg-hoja${x.proyecto ? ' proyecto' : ''}${x.vis ? '' : ' oculta'}` },
-        h('span', { class: 'tr-cfg-nombre' }, ic(x.icono), h('span', {}, x.nombre)),
-        x.fija ? h('small', { class: 'nota' }, 'siempre') : h('button', {
-          type: 'button', role: 'switch', 'aria-checked': String(x.vis), 'aria-label': `Mostrar ${x.nombre}`, class: `tr-switch${x.vis ? ' on' : ''}`,
-          onclick: async () => { x.vis = !x.vis; pintar(); await guardar(); },
-        }),
-        seg([['icono', ic(x.icono), 'Solo ícono'], ['ambos', 'Ambos', 'Ícono y nombre'], ['nombre', 'Aa', 'Solo nombre']], x.modo, async (v) => { x.modo = v; pintar(); await guardar(); }),
-        h('button', { type: 'button', class: 'tr-mini', 'aria-label': `Subir ${x.nombre}`, disabled: i <= 1, onclick: async () => { [cfg.lista[i - 1], cfg.lista[i]] = [cfg.lista[i], cfg.lista[i - 1]]; pintar(); await guardar(); } }, '↑'),
-        h('button', { type: 'button', class: 'tr-mini', 'aria-label': `Bajar ${x.nombre}`, disabled: x.fija || i === cfg.lista.length - 1, onclick: async () => { [cfg.lista[i + 1], cfg.lista[i]] = [cfg.lista[i], cfg.lista[i + 1]]; pintar(); await guardar(); } }, '↓'),
-        x.vis && x.filtro && x.id !== 'hoy' ? h('div', { class: 'tr-cfg-vacia' }, h('span', {}, 'Ocultar si está vacía'),
-          h('button', { type: 'button', role: 'switch', 'aria-checked': String(!!x.vacia), 'aria-label': `Ocultar ${x.nombre} si está vacía`, class: `tr-switch chico${x.vacia ? ' on' : ''}`,
-            onclick: async () => { x.vacia = !x.vacia; pintar(); await guardar(); } })) : null));
-      const limite = h('select', { 'aria-label': 'Hojas visibles a la vez', onchange: async (e) => { cfg.limite = Number(e.target.value); await guardar(); } },
-        [0, 3, 4, 5, 6, 8].map(n => h('option', { value: String(n), selected: cfg.limite === n }, n ? `${n} (el resto en "Más")` : 'Sin límite')));
-      const enPapelera = gruposPapelera().length;
-      const archivados = d.areas.filter(a => a.archivada).length + d.proyectos.filter(p => p.archivado).length + d.secciones.filter(s => s.archivada).length;
-      poner(contenido,
-        h('h3', {}, 'Vista'),
-        h('div', { class: 'tr-cfg-fila' }, h('span', {}, 'Modo de las listas'),
-          seg([[false, 'Normal'], [true, 'Compacto']], cfg.compacto, async (v) => { cfg.compacto = v; pintar(); await guardar(); })),
-        h('div', { class: 'tr-cfg-fila' }, h('span', {}, 'Hojas visibles a la vez'), limite),
-        h('div', { class: 'tr-cfg-fila' }, h('span', {}, 'Contador en las pestañas'),
-          h('button', { type: 'button', role: 'switch', 'aria-checked': String(cfg.contador), 'aria-label': 'Contador en las pestañas', class: `tr-switch${cfg.contador ? ' on' : ''}`,
-            onclick: async () => { cfg.contador = !cfg.contador; pintar(); await guardar(); } })),
-        h('div', { class: 'tr-cfg-fila' }, h('span', {}, 'Contadores en Inicio'),
-          seg([['simbolo', 'Símbolo', 'Número con símbolo'], ['color', 'Color', 'Solo número con color'], ['nada', 'Nada', 'Solo el total de pendientes']], cfg.inicioCont, async (v) => { cfg.inicioCont = v; pintar(); await guardar(); })),
-        cfg.inicioCont !== 'nada' ? h('div', { class: 'tr-cfg-fila' }, h('span', {}, 'Leyenda en Inicio'),
-          h('button', { type: 'button', role: 'switch', 'aria-checked': String(cfg.leyenda), 'aria-label': 'Leyenda en Inicio', class: `tr-switch${cfg.leyenda ? ' on' : ''}`,
-            onclick: async () => { cfg.leyenda = !cfg.leyenda; pintar(); await guardar(); } })) : null,
-        h('p', { class: 'nota' }, `Esto se guarda por separado en el celular y en la PC (ahora estás en ${esPC() ? 'la PC' : 'el celular'}).`),
-        seccionCalendario(),
-        h('h3', {}, 'Hojas'),
-        h('p', { class: 'nota' }, 'Prendé las que quieras ver arriba y elegí cómo se muestra cada una: solo ícono, ícono y nombre, o solo nombre.'),
-        filas,
-        h('h3', {}, 'Más'),
-        h('button', { type: 'button', class: 'tr-cfg-item', onclick: () => { dlg.close(); abrirPapelera(); } }, ic('papelera'), h('span', {}, 'Papelera'), h('small', {}, String(enPapelera))),
-        h('button', { type: 'button', class: 'tr-cfg-item', onclick: () => { dlg.close(); abrirArchivados(); } }, ic('archivo'), h('span', {}, 'Archivados'), h('small', {}, String(archivados))));
-    }
-    // ── Google Calendar (solo lectura) ──
-    function seccionCalendario() {
-      const cal = ctx.calendario;
-      const titulo = h('h3', {}, 'Google Calendar');
-      if (!cal?.configurado?.()) return [titulo, h('p', { class: 'nota' }, 'Primero hay que vincular la app con Google (Configuración).')];
-      const refrescar = async () => { await new Promise(r => setTimeout(r, 200)); d = await m.cargar(); pintar(); };
-      if (!cal.disponible()) {
-        return [titulo,
-          h('p', { class: 'nota' }, 'Conectá Google con permiso para leer el calendario: feriados y reuniones llegan solos a Tareas. La app solo lee, nunca escribe en tu calendario.'),
-          h('button', { type: 'button', class: 'boton', onclick: async () => {
-            try { await cal.conectar(); await sincronizarCalendario(ctx, { forzar: true }); await refrescar(); } catch (e) { ctx.aviso(e.message); }
-          } }, ic('calendario'), 'Conectar Google Calendar')];
-      }
-      const conf = configCalendarios(d);
-      const ids = Object.keys(conf.cals);
-      const estado = h('p', { class: 'nota' }, conf.error ? `⚠ ${conf.error}` : conf.ultima ? `Conectado · solo lectura · actualizado ${new Date(conf.ultima).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })}` : 'Conectado · buscando tus calendarios…');
-      if (!ids.length && !conf.error) sincronizarCalendario(ctx, { forzar: true }).then(refrescar);
-      const destinos = [['no', 'No mostrar'], ...areasActivas().filter(a => !a.sistema).map(a => [`area:${a.id}`, `Tareas › ${a.nombre}`]), ['sistema:eventos', 'Sistemas › Eventos'], ['sistema:feriados', 'Sistemas › Feriados']];
-      const guardarCal = async (id, cambios) => {
-        const cals = { ...configCalendarios(d).cals };
-        cals[id] = { ...cals[id], ...cambios };
-        await m.guardarHojas(CLAVE_CALENDARIOS, { cals });
-        await sincronizarCalendario(ctx, { forzar: true });
-        await refrescar();
-      };
-      const sel = (opciones, actual, alCambiar, etiqueta) => h('select', { 'aria-label': etiqueta, onchange: (e) => alCambiar(e.target.value) },
-        opciones.map(([v, t]) => h('option', { value: String(v), selected: String(v) === String(actual) }, t)));
-      const filas = ids.map(id => {
-        const c = conf.cals[id];
-        const fer = c.destino === 'sistema:feriados';
-        return h('div', { class: 'tr-cal' },
-          h('span', { class: 'tr-cal-punto', style: `background:${c.color || '#7D888C'}` }),
-          h('span', { class: 'tr-cal-nombre' }, c.nombre || id),
-          h('div', { class: 'tr-cal-ctl' },
-            sel(destinos, c.destino, (v) => guardarCal(id, { destino: v }), `Destino de ${c.nombre}`),
-            c.destino !== 'no' && !fer ? sel([['tarea', 'como tarea'], ['aviso', 'como aviso']], c.modo || 'tarea', (v) => guardarCal(id, { modo: v }), 'Cómo llega') : null,
-            fer ? h('span', { class: 'nota' }, 'aparecen ', sel([['todo', 'todo el año'], [0, 'el mismo día'], [1, '1 día antes'], [3, '3 días antes'], [7, '1 semana antes']], c.anticipacion ?? 'todo', (v) => guardarCal(id, { anticipacion: v === 'todo' ? 'todo' : Number(v) }), 'Cuándo aparecen los feriados')) : null));
-      });
-      return [titulo, estado,
-        h('p', { class: 'nota' }, '"Como tarea": tiene casilla y, si no la tildás, queda vencida. "Como aviso": sin casilla, desaparece al día siguiente. Las reuniones que rechazaste no llegan.'),
-        h('div', { class: 'tr-cals' }, filas),
-        h('button', { type: 'button', class: 'tr-link', onclick: async () => { await sincronizarCalendario(ctx, { forzar: true }); await refrescar(); ctx.aviso('Calendario actualizado'); } }, 'Actualizar ahora')];
-    }
-
-    pintar();
-    const dlg = ventana('Configurar Tareas', contenido);
-  }
+  // La configuración de Tareas está en Configuración › Tareas desde 0.49 (configuracionTareas, abajo).
+  function abrirConfig() { ctx.navegar('ajustes/tareas'); }
 
   // ── Papelera y archivados ──
 
@@ -1168,13 +1048,16 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
   });
   pcAbierta = pc;
   configAbierta = abrirConfig;
+  papeleraAbierta = abrirPapelera;
+  archivadosAbiertos = abrirArchivados;
 
   let primeraVez = true;
   function dibujar() {
     // Desde 0.42 el celular usa las mismas pantallas que la PC (acomodadas en una columna, tareas-pc.css).
     // Lo que no es Proyecto, Sección ni Buscar va a las pantallas de pc.js (si la ruta no existe, al Resumen).
     const nuevaPC = pc.vista(vista, idRuta) || (VISTAS[vista] ? null : pc.vista('inicio'));
-    zona.classList.toggle('tr-pc', !!nuevaPC);
+    // Todas las pantallas de Tareas usan el molde común (0.49): las de pc.js y, acá abajo, Proyecto, Sección y Buscar.
+    zona.classList.add('tr-pc');
     if (nuevaPC) {
       // Al redibujar la misma pantalla (ordenar, tildar, filtrar) cada tarjeta queda donde estaba, sin saltar arriba.
       const misma = cuerpo.firstElementChild?.dataset.vista === `${vista}:${idRuta}`;
@@ -1192,7 +1075,17 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
     if (vista === 'buscar' && !primeraVez) { dibujarResultados(); return; }
     const scroll = window.scrollY;
     ordenVista = { por: 'manual', sentido: 'asc', agrupar: '' };
-    poner(cuerpo, VISTAS[vista]());
+    // El título de la vista (y sus botones) va a la cabecera del panel; la miga "← Área", debajo del título.
+    const piezas = VISTAS[vista]().filter(Boolean);
+    const tit = piezas.find(x => x.classList?.contains('tr-titulo-vista'));
+    const miga = piezas.find(x => x.classList?.contains('tr-miga'));
+    const resto = piezas.filter(x => x !== tit && x !== miga);
+    const panelVista = ctx.molde.panel({
+      titulo: tit ? [...tit.querySelector('h2').childNodes] : vista === 'buscar' ? 'Buscar tareas' : '',
+      sub: miga || '', extra: tit?.querySelector('.tr-titulo-acc') || null,
+      cuerpo: resto, ancho: 'todo', clase: 'tp-card tr-vista', claseCab: 'tp-kcab', claseCuerpo: 'tp-cuerpo',
+    });
+    poner(cuerpo, ctx.molde.pantalla([panelVista], { columnas: 1, animar: primeraVez, clase: 'tr-vista-mo' }));
     const areaVista = vista === 'proyecto' ? d.area(d.proyecto(idRuta)?.areaId) : vista === 'seccion' ? d.area(d.proyecto(d.seccion(idRuta)?.proyectoId)?.areaId) : null;
     cuerpo.classList.toggle('tr-vista-sistema', !!areaVista?.sistema);
     if (cfg.compacto) ponerEncabezadoColumnas();
@@ -1213,7 +1106,7 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
     eraPC = esPC();
     // El detalle al costado solo existe en la PC.
     if (!eraPC && editor) editor.cerrar();
-    if (eraPC) ponerAncho(parseFloat(zona.style.getPropertyValue('--tr-ancho-panel')) || 420);
+    if (eraPC) det.reajustar();
     dibujar();
   };
   window.addEventListener('resize', alCambiarAncho);
@@ -1228,9 +1121,127 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
   return () => {
     quitar(); clearTimeout(espera); window.removeEventListener('resize', alCambiarAncho);
     clearInterval(reloj); pc.cerrarFiltros();
-    if (pcAbierta === pc) { pcAbierta = null; configAbierta = null; }
+    if (pcAbierta === pc) { pcAbierta = null; configAbierta = null; papeleraAbierta = null; archivadosAbiertos = null; }
     document.removeEventListener('pointerdown', alTocarAfuera, true);
     if (abridor) abridor = null;
-    clearTimeout(cierrePanel);
+    det.cerrar();
   };
+}
+
+// ── Configuración de Tareas ──
+// Desde 0.49 vive en Configuración › Tareas (core/ajustes.js le presta el lugar): Vista, Hojas,
+// Google Calendar y Más (papelera y archivados), cada uno en un panel del molde común.
+const esperar = (ms) => new Promise(r => setTimeout(r, ms));
+// Papelera y Archivados son ventanas de la pantalla de Tareas: se abre Tareas y, cuando está lista, la ventana.
+async function abrirEnTareas(abrir) {
+  location.hash = '#/tareas';
+  for (let i = 0; i < 20 && !abrir(); i++) await esperar(150);
+}
+export async function configuracionTareas(contenedor, ctx) {
+  cargarEstilos();
+  const { h } = ctx;
+  const m = crearModelo(ctx);
+  let d = await m.cargar();
+  const esPC = () => window.matchMedia('(min-width: 900px)').matches;
+  const claveHojas = () => (esPC() ? 'hojas-pc' : 'hojas-cel');
+  const configHojas = () => hojasDe(d, claveHojas());
+  const guardarConfig = (cfg, cambios = {}) => m.guardarHojas(claveHojas(), {
+    lista: cfg.lista.map(x => ({ id: x.id, vis: x.vis, vacia: !!x.vacia, modo: x.modo })), compacto: cfg.compacto, limite: cfg.limite,
+    contador: cfg.contador, inicioCont: cfg.inicioCont, leyenda: cfg.leyenda, ...cambios,
+  });
+  const areasActivas = () => d.areas.filter(a => !a.archivada).sort((a, b) => Number(!!a.sistema) - Number(!!b.sistema));
+  const pVista = h('div', { class: 'tr-config' }), pCal = h('div', { class: 'tr-config' }), pHojas = h('div', { class: 'tr-config' }), pMas = h('div', { class: 'tr-config' });
+  const { panel, pantalla } = ctx.molde;
+  contenedor.replaceChildren(pantalla([
+    panel({ titulo: 'Vista', cuerpo: pVista }),
+    panel({ titulo: esPC() ? 'Vistas de la PC' : 'Pestañas del celular', cuerpo: pHojas, alto: 2 }),
+    panel({ titulo: 'Google Calendar', cuerpo: pCal }),
+    panel({ titulo: 'Más', cuerpo: pMas }),
+  ], { clase: 'tr-cfg-mo', columnas: 2, llenar: false }));
+  let cfg = configHojas();
+  const guardar = async (cambios = {}) => { await guardarConfig(cfg, cambios); };
+  const seg = (opciones, actual, alElegir) => h('span', { class: 'tr-seg' }, opciones.map(([v, etiqueta, titulo]) =>
+    h('button', { type: 'button', class: v === actual ? 'activo' : '', title: titulo || '', 'aria-label': titulo || (typeof etiqueta === 'string' ? etiqueta : ''), 'aria-pressed': String(v === actual), onclick: () => alElegir(v) }, etiqueta)));
+  function pintar() {
+    const filas = cfg.lista.map((x, i) => h('div', { class: `tr-cfg-hoja${x.proyecto ? ' proyecto' : ''}${x.vis ? '' : ' oculta'}` },
+      h('span', { class: 'tr-cfg-nombre' }, ic(x.icono), h('span', {}, x.nombre)),
+      x.fija ? h('small', { class: 'nota' }, 'siempre') : h('button', {
+        type: 'button', role: 'switch', 'aria-checked': String(x.vis), 'aria-label': `Mostrar ${x.nombre}`, class: `tr-switch${x.vis ? ' on' : ''}`,
+        onclick: async () => { x.vis = !x.vis; pintar(); await guardar(); },
+      }),
+      seg([['icono', ic(x.icono), 'Solo ícono'], ['ambos', 'Ambos', 'Ícono y nombre'], ['nombre', 'Aa', 'Solo nombre']], x.modo, async (v) => { x.modo = v; pintar(); await guardar(); }),
+      h('button', { type: 'button', class: 'tr-mini', 'aria-label': `Subir ${x.nombre}`, disabled: i <= 1, onclick: async () => { [cfg.lista[i - 1], cfg.lista[i]] = [cfg.lista[i], cfg.lista[i - 1]]; pintar(); await guardar(); } }, '↑'),
+      h('button', { type: 'button', class: 'tr-mini', 'aria-label': `Bajar ${x.nombre}`, disabled: x.fija || i === cfg.lista.length - 1, onclick: async () => { [cfg.lista[i + 1], cfg.lista[i]] = [cfg.lista[i], cfg.lista[i + 1]]; pintar(); await guardar(); } }, '↓'),
+      x.vis && x.filtro && x.id !== 'hoy' ? h('div', { class: 'tr-cfg-vacia' }, h('span', {}, 'Ocultar si está vacía'),
+        h('button', { type: 'button', role: 'switch', 'aria-checked': String(!!x.vacia), 'aria-label': `Ocultar ${x.nombre} si está vacía`, class: `tr-switch chico${x.vacia ? ' on' : ''}`,
+          onclick: async () => { x.vacia = !x.vacia; pintar(); await guardar(); } })) : null));
+    const limite = h('select', { 'aria-label': 'Hojas visibles a la vez', onchange: async (e) => { cfg.limite = Number(e.target.value); await guardar(); } },
+      [0, 3, 4, 5, 6, 8].map(n => h('option', { value: String(n), selected: cfg.limite === n }, n ? `${n} (el resto en "Más")` : 'Sin límite')));
+    const enPapelera = new Set(d.papelera.map(x => x.item.papeleraGrupo || x.item.id)).size;
+    const archivados = d.areas.filter(a => a.archivada).length + d.proyectos.filter(p => p.archivado).length + d.secciones.filter(s => s.archivada).length;
+    poner(pVista,
+      h('div', { class: 'tr-cfg-fila' }, h('span', {}, 'Modo de las listas (Proyecto y Sección)'),
+        seg([[false, 'Normal'], [true, 'Compacto']], cfg.compacto, async (v) => { cfg.compacto = v; pintar(); await guardar(); })),
+      h('div', { class: 'tr-cfg-fila' }, h('span', {}, 'Contador en las pestañas'),
+        h('button', { type: 'button', role: 'switch', 'aria-checked': String(cfg.contador), 'aria-label': 'Contador en las pestañas', class: `tr-switch${cfg.contador ? ' on' : ''}`,
+          onclick: async () => { cfg.contador = !cfg.contador; pintar(); await guardar(); } })),
+      h('div', { class: 'tr-cfg-fila' }, h('span', {}, 'Hojas visibles a la vez'), limite),
+      h('p', { class: 'nota' }, `Esto se guarda por separado en el celular y en la PC (ahora estás en ${esPC() ? 'la PC' : 'el celular'}).`));
+    poner(pCal, seccionCalendario());
+    poner(pHojas,
+      h('p', { class: 'nota' }, esPC() ? 'Las vistas de la columna de Tareas en la PC: cuáles se ven y cómo.' : 'Las pestañas de arriba en el celular: cuáles se ven, en qué orden y cómo (ícono, nombre o los dos).'),
+      filas);
+    poner(pMas,
+      h('button', { type: 'button', class: 'tr-cfg-item', onclick: () => abrirEnTareas(abrirPapeleraPC) }, ic('papelera'), h('span', {}, 'Papelera'), h('small', {}, String(enPapelera))),
+      h('button', { type: 'button', class: 'tr-cfg-item', onclick: () => abrirEnTareas(abrirArchivadosPC) }, ic('archivo'), h('span', {}, 'Archivados'), h('small', {}, String(archivados))));
+  }
+  // ── Google Calendar (solo lectura) ──
+  function seccionCalendario() {
+    const cal = ctx.calendario;
+    const titulo = h('h3', {}, 'Google Calendar');
+    if (!cal?.configurado?.()) return [titulo, h('p', { class: 'nota' }, 'Primero hay que vincular la app con Google (Configuración).')];
+    const refrescar = async () => { await new Promise(r => setTimeout(r, 200)); d = await m.cargar(); pintar(); };
+    if (!cal.disponible()) {
+      return [titulo,
+        h('p', { class: 'nota' }, 'Conectá Google con permiso para leer el calendario: feriados y reuniones llegan solos a Tareas. La app solo lee, nunca escribe en tu calendario.'),
+        h('button', { type: 'button', class: 'boton', onclick: async () => {
+          try { await cal.conectar(); await sincronizarCalendario(ctx, { forzar: true }); await refrescar(); } catch (e) { ctx.aviso(e.message); }
+        } }, ic('calendario'), 'Conectar Google Calendar')];
+    }
+    const conf = configCalendarios(d);
+    const ids = Object.keys(conf.cals);
+    const estado = h('p', { class: 'nota' }, conf.error ? `⚠ ${conf.error}` : conf.ultima ? `Conectado · solo lectura · actualizado ${new Date(conf.ultima).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })}` : 'Conectado · buscando tus calendarios…');
+    if (!ids.length && !conf.error) sincronizarCalendario(ctx, { forzar: true }).then(refrescar);
+    const destinos = [['no', 'No mostrar'], ...areasActivas().filter(a => !a.sistema).map(a => [`area:${a.id}`, `Tareas › ${a.nombre}`]), ['sistema:eventos', 'Sistemas › Eventos'], ['sistema:feriados', 'Sistemas › Feriados']];
+    const guardarCal = async (id, cambios) => {
+      const cals = { ...configCalendarios(d).cals };
+      cals[id] = { ...cals[id], ...cambios };
+      await m.guardarHojas(CLAVE_CALENDARIOS, { cals });
+      await sincronizarCalendario(ctx, { forzar: true });
+      await refrescar();
+    };
+    const sel = (opciones, actual, alCambiar, etiqueta) => h('select', { 'aria-label': etiqueta, onchange: (e) => alCambiar(e.target.value) },
+      opciones.map(([v, t]) => h('option', { value: String(v), selected: String(v) === String(actual) }, t)));
+    const filas = ids.map(id => {
+      const c = conf.cals[id];
+      const fer = c.destino === 'sistema:feriados';
+      return h('div', { class: 'tr-cal' },
+        h('span', { class: 'tr-cal-punto', style: `background:${c.color || '#7D888C'}` }),
+        h('span', { class: 'tr-cal-nombre' }, c.nombre || id),
+        h('div', { class: 'tr-cal-ctl' },
+          sel(destinos, c.destino, (v) => guardarCal(id, { destino: v }), `Destino de ${c.nombre}`),
+          c.destino !== 'no' && !fer ? sel([['tarea', 'como tarea'], ['aviso', 'como aviso']], c.modo || 'tarea', (v) => guardarCal(id, { modo: v }), 'Cómo llega') : null,
+          fer ? h('span', { class: 'nota' }, 'aparecen ', sel([['todo', 'todo el año'], [0, 'el mismo día'], [1, '1 día antes'], [3, '3 días antes'], [7, '1 semana antes']], c.anticipacion ?? 'todo', (v) => guardarCal(id, { anticipacion: v === 'todo' ? 'todo' : Number(v) }), 'Cuándo aparecen los feriados')) : null));
+    });
+    return [titulo, estado,
+      h('p', { class: 'nota' }, '"Como tarea": tiene casilla y, si no la tildás, queda vencida. "Como aviso": sin casilla, desaparece al día siguiente. Las reuniones que rechazaste no llegan.'),
+      h('div', { class: 'tr-cals' }, filas),
+      h('button', { type: 'button', class: 'tr-link', onclick: async () => { await sincronizarCalendario(ctx, { forzar: true }); await refrescar(); ctx.aviso('Calendario actualizado'); } }, 'Actualizar ahora')];
+  }
+
+  pintar();
+  // Si cambian las tareas (o la config desde otro equipo), se vuelve a leer.
+  let espera = null;
+  const quitar = ctx.alCambiarDatos(() => { clearTimeout(espera); espera = setTimeout(async () => { d = await m.cargar(); cfg = configHojas(); pintar(); }, 200); });
+  return () => { quitar(); clearTimeout(espera); };
 }

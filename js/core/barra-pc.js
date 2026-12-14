@@ -213,7 +213,7 @@ export async function dibujarColumna(def, ctx, { sinAnimar = false } = {}) {
   const grupos = (extra?.grupos || []).map(g => [tituloGrupo(g), ...(g.plegado ? [] : g.pestañas.map(pestana))]).flat();
 
   // Pie de la columna: Filtros (si el módulo los ofrece) y Configurar este módulo.
-  const conf = gris ? null : (extra?.configurar || CONFIGURAR_DE[def.id] || '#/ajustes');
+  const conf = gris ? null : (extra?.configurar || (def.configuracion ? `#/ajustes/${def.id}` : CONFIGURAR_DE[def.id]) || '#/ajustes');
   // Configurar puede ser una ruta o algo que el módulo abre (por ejemplo una ventana).
   const confAttrs = typeof conf === 'function' ? { onclick: (e) => { e.preventDefault(); conf(); }, href: '#' } : { href: conf };
   const filtrar = extra?.filtros ? (e) => extra.filtros(e.currentTarget) : null;

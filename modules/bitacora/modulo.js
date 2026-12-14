@@ -20,7 +20,7 @@
 import { crearModelo, espejoDe, sincronizarRecordatorios, BANDEJA, hoyISO, textoArchivo } from './modelo.js';
 import {
   cargarEstilos, esPC, pantallaInicio, pantallaCarpeta, pantallaEtiqueta, pantallaBuscar,
-  pantallaPapelera, pantallaAjustes, recibirCompartido, ic, crearYAbrir, plegados, alternarPlegado, marcaCarpeta, nuevaCarpeta,
+  pantallaPapelera, configuracionBitacora, clavesBitacora, recibirCompartido, ic, crearYAbrir, plegados, alternarPlegado, marcaCarpeta, nuevaCarpeta,
 } from './vistas.js';
 import { vistaNota } from './nota.js';
 import { renderBase, pantallaCampos } from './base.js';
@@ -119,6 +119,8 @@ export default {
 
   // Columna de la PC: botones, vistas, árbol de carpetas (sin números, el nombre completo
   // al pasar el mouse) y etiquetas. Lo plegado se recuerda igual que antes (por dispositivo).
+  pestañasCel: true,   // en el celular las vistas van en la barra de arriba (0.49)
+
   async columna(ctx) {
     cargarEstilos();
     const m = crearModelo(ctx);
@@ -131,7 +133,7 @@ export default {
     const camino = new Set(actual ? d.ruta(actual).map(c => c.id) : []);
     const pleg = plegados(d);
     const alternar = (id) => async () => { await alternarPlegado(m, d, id); dispatchEvent(new Event('pc-columna')); };
-    const pest = (id, nombre, icono, href, activa, n = 0) => ({ id, nombre, icono: ic(icono), href, activa, n });
+    const pest = (id, nombre, icono, href, activa, n = 0) => ({ id, nombre, icono: ic(icono), href, activa, n, modo: 'ambos' });
     const nB = d.notasDe(BANDEJA).length;
     const carpetas = [];
     const ir = (padreId, nivel) => {
@@ -165,11 +167,11 @@ export default {
           pest('f', 'Filmoteca', 'film', '#/bitacora/f', que === 'f' || !!notaAbierta?.cine),
           pest('papelera', 'Papelera', 'papelera', '#/bitacora/papelera', que === 'papelera', d.papelera.length),
         ] },
-        { titulo: 'Carpetas', enTira: false, plegado: pleg.has('sec:carpetas'), alPlegar: alternar('sec:carpetas'),
+        // En el celular las carpetas están en el panel "Carpetas" del Inicio (no entran como pestañas).
+        { titulo: 'Carpetas', enTira: false, enCel: false, plegado: pleg.has('sec:carpetas'), alPlegar: alternar('sec:carpetas'),
           boton: { titulo: 'Nueva carpeta', icono: 'mas', alTocar: () => nuevaCarpeta(ctx, m, '') }, pestañas: carpetas },
-        ...(etqs.length ? [{ titulo: 'Etiquetas', enTira: false, plegado: pleg.has('sec:etiquetas'), alPlegar: alternar('sec:etiquetas'), pestañas: etqs }] : []),
+        ...(etqs.length ? [{ titulo: 'Etiquetas', enTira: false, enCel: false, plegado: pleg.has('sec:etiquetas'), alPlegar: alternar('sec:etiquetas'), pestañas: etqs }] : []),
       ],
-      configurar: '#/bitacora/ajustes',
     };
   },
 
@@ -179,6 +181,11 @@ export default {
       { id: 'pelicula', texto: 'Película o serie', icono: 'mas', alTocar: () => ctx.navegar('bitacora/f/agregar'), defecto: false },
     ];
   },
+
+  // Configuración › Bitácora (plantillas, cargas mensuales, Filmoteca, tipos de campo, copia en Drive).
+  configuracion: configuracionBitacora,
+  // Configuración › Claves: Gemini y TMDB (también los usan otros módulos).
+  claves: clavesBitacora,
 
   async pantalla(contenedor, ctx, sub = []) {
     cargarEstilos();
@@ -202,30 +209,26 @@ export default {
     function marcarAbierta() {
       for (const a of main.querySelectorAll('a[href^="#/bitacora/n/"]')) a.classList.toggle('sel', !!detalle && a.getAttribute('href') === `#/bitacora/n/${detalle.id}`);
     }
-    function cerrarDetalle() {
+    // El panel al costado es el del molde común (mismo que el detalle de Tareas).
+    const det = ctx.molde.detalle({ clave: 'bitacora', titulo: 'Nota', etiqueta: 'Nota', alCerrar: () => alCerrarDetalle() });
+    function alCerrarDetalle() {
       if (!detalle) return;
       detalle.vista?.limpiar?.();
-      detalle.nodo.remove();
       detalle = null;
-      raiz.classList.remove('con-det');
       marcarAbierta();
       if (que === 'n') { const n = d.nota(resto[0]); history.replaceState(null, '', n?.carpetaId ? `#/bitacora/c/${n.carpetaId}` : '#/bitacora/bandeja'); que = n?.carpetaId ? 'c' : 'bandeja'; resto = n?.carpetaId ? [n.carpetaId] : []; }
     }
+    const cerrarDetalle = () => det.cerrar();
     function abrirDetalle(id) {
       detalle?.vista?.limpiar?.();
-      detalle?.nodo.remove();
-      const cuerpo = h('div', { class: 'bt-det-c' });
-      const nodo = h('aside', { class: 'bt-det', 'aria-label': 'Nota' },
-        h('div', { class: 'bt-det-cab' }, h('h2', {}, 'Nota'), h('button', { type: 'button', class: 'bt-det-x', title: 'Cerrar (Esc)', 'aria-label': 'Cerrar', onclick: cerrarDetalle }, ctx.icono('cerrar'))),
-        cuerpo,
-        h('div', { class: 'bt-det-pie' },
-          h('button', { type: 'button', class: 'bt-det-b borrar', onclick: async () => { const n = d.nota(id); if (!n) return; await m.aPapelera(id); cerrarDetalle(); ctx.aviso(`"${n.titulo || 'Sin título'}" fue a la papelera`, { accion: 'Deshacer', alTocar: () => m.restaurar(id) }); } }, 'Borrar'),
-          h('span', { class: 'bt-espacio' }),
-          h('button', { type: 'button', class: 'bt-det-b listo', onclick: cerrarDetalle }, 'Listo')));
-      detalle = { id, nodo, vista: null };
-      raiz.append(nodo);
-      raiz.classList.add('con-det');
-      detalle.vista = vistaNota(ctx, m, d, id, cuerpo);
+      det.cuerpo.replaceChildren();
+      det.ponerPie(
+        h('button', { type: 'button', class: 'bt-det-b borrar', onclick: async () => { const n = d.nota(id); if (!n) return; await m.aPapelera(id); cerrarDetalle(); ctx.aviso(`"${n.titulo || 'Sin título'}" fue a la papelera`, { accion: 'Deshacer', alTocar: () => m.restaurar(id) }); } }, 'Borrar'),
+        h('span', { class: 'bt-espacio' }),
+        h('button', { type: 'button', class: 'bt-det-b listo', onclick: cerrarDetalle }, 'Listo'));
+      detalle = { id, vista: null };
+      det.abrir(raiz);
+      detalle.vista = vistaNota(ctx, m, d, id, det.cuerpo);
       marcarAbierta();
     }
     // Tocar una nota en la PC: se abre al costado sin salir de la lista.
@@ -265,7 +268,7 @@ export default {
       else if (que === 'e' && resto.length) { const tag = decodeURIComponent(resto.join('/')); actual = `e:${tag}`; pantallaEtiqueta(ctx, m, d, tag, main); }
       else if (que === 'buscar') { actual = 'buscar'; vista = pantallaBuscar(ctx, m, d, main); }
       else if (que === 'papelera') { actual = 'papelera'; pantallaPapelera(ctx, m, d, main); }
-      else if (que === 'ajustes') { actual = 'ajustes'; pantallaAjustes(ctx, m, d, main); }
+      else if (que === 'ajustes') { ctx.navegar('ajustes/bitacora'); return; }   // desde 0.49, en Configuración
       else if (que === 'pendientes') { actual = 'pendientes'; pantallaPendientes(ctx, m, d, main); }
       else { actual = 'inicio'; pantallaInicio(ctx, m, d, main); }
       if (actual.startsWith('n:')) { const n = d.nota(actual.slice(2)); actual = n?.cine ? 'f' : n ? `c:${n.carpetaId || ''}` : actual; }
@@ -309,7 +312,7 @@ export default {
     const alCambiarTamano = () => pintarLado();
     const mq = matchMedia('(min-width: 900px)');
     mq.addEventListener('change', alCambiarTamano);
-    return () => { quitar(); clearTimeout(espera); mq.removeEventListener('change', alCambiarTamano); vista?.limpiar?.(); detalle?.vista?.limpiar?.(); document.removeEventListener('keydown', alTeclear); };
+    return () => { quitar(); clearTimeout(espera); mq.removeEventListener('change', alCambiarTamano); vista?.limpiar?.(); detalle?.vista?.limpiar?.(); detalle = null; det.cerrar(); document.removeEventListener('keydown', alTeclear); };
   },
 
   alIniciar(ctx) {

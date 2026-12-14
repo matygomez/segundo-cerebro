@@ -170,17 +170,16 @@ export function crearPC(E) {
   let d = E.d;
   let ultimaVista = '';          // para animar la entrada solo al cambiar de pantalla
 
-  // ── Piezas (mismas clases que la maqueta, con prefijo tp-) ──
+  // ── Piezas: los paneles y la cuadrícula del molde común (js/core/molde.js) ──
+  // c/r: columnas y filas que ocupa en el tablero de 12 columnas. Las clases tp- quedan para los retoques de Tareas.
   const card = ({ c, r, titulo, sub = '', link = null, cuerpo, extra = null, clase = '' }) =>
-    h('section', { class: `tp-card ${clase}`.trim(), style: `grid-column: span ${c}; grid-row: span ${r}` },
-      h('div', { class: 'tp-kcab' }, h('div', {}, h('b', {}, titulo), sub ? h('small', {}, sub) : null), link),
-      extra,
-      h('div', { class: 'tp-cuerpo' }, cuerpo));
+    ctx.molde.panel({ titulo, sub, extra: link, arriba: extra, cuerpo, ancho: c, alto: r, clase: `tp-card ${clase}`.trim(), claseCab: 'tp-kcab', claseCuerpo: 'tp-cuerpo' });
+  // La primera fila (Cómo vas, Números) nunca baja de 86 px para que no se corte; el resto se reparte.
+  const FILAS = 'minmax(86px, 1fr) repeat(7, minmax(0, 1fr))';
   const grid = (cards) => {
     const clave = `${E.vista()}:${E.id()}`;
-    const g = h('div', { class: `tp-bento${clave !== ultimaVista ? ' entra' : ' quieto'}` }, cards);
-    // Al redibujar la misma pantalla, la tarjeta que está bajo el mouse no hace la animación de "levantarse" (se veía como un salto).
-    if (clave === ultimaVista) requestAnimationFrame(() => requestAnimationFrame(() => g.classList.remove('quieto')));
+    // Solo se anima al cambiar de pantalla: al redibujar la misma (tildar, filtrar) no salta.
+    const g = ctx.molde.pantalla(cards, { cuadricula: { columnas: 12, filas: FILAS }, animar: clave !== ultimaVista, clase: `tp-bento${clave !== ultimaVista ? ' entra' : ''}` });
     ultimaVista = clave;
     return g;
   };
@@ -757,11 +756,11 @@ export function crearPC(E) {
     const nm = (lab, val, del = '', col = '') => h('div', { class: 'tp-nm' }, h('span', { class: 'lab' }, lab), h('span', { class: 'big' }, val), h('span', { class: `tp-del ${col}`, style: del ? null : 'visibility:hidden' }, del || '0'));
     const signo = (n, dec = false) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${dec ? Math.abs(n).toFixed(1).replace('.', ',') : Math.abs(n)}`;
     const dV = venc.length - vencAyer, dH = semana - semanaAntes, dC = c30 != null && c60 != null ? c30 - c60 : 0;
-    const nums = h('section', { class: 'tp-card tp-nums', style: 'grid-column: span 2; grid-row: span 1' },
+    const nums = ctx.molde.panel({ clase: 'tp-card tp-nums', claseCuerpo: 'tp-cuerpo', ancho: 2, cuerpo: [
       nm('Vencidas', String(venc.length), dV ? signo(dV) : '', dV > 0 ? 'r' : 'v'),
       nm('Hoy', String(deHoyL.length)),
       nm('Hechas', String(semana), dH ? signo(dH) : '', dH >= 0 ? 'v' : 'r'),
-      nm('Días cierre', c30 == null ? '—' : String(Math.round(c30)), Math.abs(dC) >= 0.1 ? signo(dC, true) : '', dC <= 0 ? 'v' : 'r'));
+      nm('Días cierre', c30 == null ? '—' : String(Math.round(c30)), Math.abs(dC) >= 0.1 ? signo(dC, true) : '', dC <= 0 ? 'v' : 'r')] });
 
     // Estado del mes
     const mes = hoy().slice(0, 7);

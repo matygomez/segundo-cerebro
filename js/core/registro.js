@@ -12,6 +12,12 @@
 //   // Pantalla del módulo. Puede devolver una función de limpieza.
 //   pantalla(contenedor, ctx, subruta) { ... },
 //
+//   // Su configuración, dentro de Configuración › <módulo> (#/ajustes/<id>): dibuja sus paneles con
+//   // ctx.molde en el contenedor. Puede devolver una función de limpieza.
+//   configuracion(contenedor, ctx) { ... },
+//   // Sus claves de servicios (Gemini, TMDB…), en Configuración › Claves: dibuja paneles en el contenedor.
+//   claves(contenedor, ctx) { ... },
+//
 //   // Columna de la PC y, con pestañasCel: true, pestañas en la barra de arriba del celular
 //   // (contrato completo en barra-pc.js). El contenido se arma con ctx.molde (molde.js).
 //   columna(ctx) { return { contexto, botones, grupos: [{ titulo, pestañas }] }; },
@@ -151,7 +157,7 @@ export function contexto(moduloId) {
       FERIADOS_AR: calendario.FERIADOS_AR,
     },
     // Molde común de las pantallas (paneles en cuadrícula en la PC, en columna en el celular).
-    molde: { pantalla: molde.pantalla, panel: molde.panel, vacio: molde.vacio },
+    molde: { pantalla: molde.pantalla, panel: molde.panel, vacio: molde.vacio, detalle: molde.detalle },
     // Búsqueda en toda la app.
     busqueda: { abrir: (texto) => abrirBusqueda(texto), barra: () => barraBusqueda() },
     inicio: {

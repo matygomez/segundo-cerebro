@@ -13,6 +13,7 @@ const sumarMes = (mes) => { const [a, m] = mes.split('-').map(Number); const f =
 import { pantallaFinanzas, mesFinanzas, moverMesFinanzas, limitesDe } from './vistas.js';
 import { abrirMovimiento } from './formularios.js';
 import { cargarEstilos, ic } from './comun.js';
+import { vistaConfig } from './config.js';
 import { sincronizarRecordatorios, estadoRecordatorio, pagarRecordatorio } from './recordatorios.js';
 
 // Formulario de movimiento nuevo con pestañas arriba para cambiar el tipo
@@ -35,6 +36,21 @@ export default {
   nombre: 'Finanzas',
 
   pantalla: pantallaFinanzas,
+
+  // Configuración › Finanzas: cuentas, crédito, categorías, inversiones y orden del panel.
+  async configuracion(contenedor, ctx) {
+    cargarEstilos();
+    const m = crearModelo(ctx);
+    const pintar = async () => {
+      // Si estás escribiendo en un campo, se espera (no se pierde lo que tipeás).
+      if (contenedor.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+      vistaConfig(contenedor, ctx, m, await m.cargar());
+    };
+    await pintar();
+    let espera = null;
+    const quitar = ctx.alCambiarDatos(() => { clearTimeout(espera); espera = setTimeout(pintar, 80); });
+    return () => { quitar(); clearTimeout(espera); };
+  },
   pestañasCel: true,   // en el celular: pestañas, mes y botones van en la barra de arriba y el botón +
 
   // Columna de la PC: Gasto / Ingreso / Transferencia, el mes, las vistas y cada panel.

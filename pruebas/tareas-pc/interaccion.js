@@ -60,12 +60,12 @@ const esperar = (ms) => new Promise(r => setTimeout(r, ms));
   await p.mouse.click(700, 15); await esperar(500);
   // Por área: filtra y "Ver todas ×"
   await p.locator('.tp-area-f', { hasText: 'Familia' }).first().click(); await esperar(500);
-  const tit = await p.textContent('.tp-lista .tp-kcab b');
+  const tit = await p.textContent('.tp-lista .tp-kcab h2');
   chk(tit === 'Hoy en Familia', `Por área: filtra (${tit})`);
   const otras = await p.$$eval('.tp-lista .tp-f small', els => els.map(e => e.textContent.split(' · ')[0]).filter(x => x !== 'Familia'));
   chk(otras.length === 0, 'Por área: solo Familia');
   await p.locator('.tp-a', { hasText: 'Ver todas ×' }).click(); await esperar(500);
-  chk((await p.textContent('.tp-lista .tp-kcab b')).startsWith('Hoy, '), 'Por área: Ver todas × saca el filtro');
+  chk((await p.textContent('.tp-lista .tp-kcab h2')).startsWith('Hoy, '), 'Por área: Ver todas × saca el filtro');
   // Agregar con #área y hora
   await p.fill('.tp-qadd input', 'Comprar pan #familia 18:30'); await p.press('.tp-qadd input', 'Enter'); await esperar(1200);
   const nueva = await p.evaluate(async () => { const D = await import('/js/core/datos.js'); const t = (await D.coleccion('tareas', 'tareas').listar()).find(x => x.titulo === 'Comprar pan'); return t && { area: t.areaId, hora: t.hora, fecha: t.fecha }; });
@@ -76,9 +76,9 @@ const esperar = (ms) => new Promise(r => setTimeout(r, ms));
   const plegar = async (texto) => { const cab = p.locator('.tp-gsec, .tp-pcab', { hasText: texto }).first(); await cab.click(); await esperar(400); const a = await cab.evaluate(e => e.nextElementSibling.classList.contains('plegado')); await cab.click(); await esperar(400); const b2 = await cab.evaluate(e => e.nextElementSibling.classList.contains('plegado')); return a && !b2; };
   for (const g of ['GENERAL', 'Vacaciones de enero', 'Casa', 'PROGRAMADAS', 'COMPLETADAS']) chk(await plegar(g), `Plegar y desplegar ${g}`);
   await p.locator('.tp-area-f', { hasText: 'Vacaciones de enero' }).click(); await esperar(500);
-  chk((await p.textContent('.tp-lista .tp-kcab b')) === 'Familia › Vacaciones de enero', 'Proyectos: filtra por proyecto');
+  chk((await p.textContent('.tp-lista .tp-kcab h2')) === 'Familia › Vacaciones de enero', 'Proyectos: filtra por proyecto');
   await p.locator('.tp-a', { hasText: 'Ver todos ×' }).click(); await esperar(500);
-  chk((await p.textContent('.tp-lista .tp-kcab b')) === 'Familia', 'Proyectos: Ver todos × saca el filtro');
+  chk((await p.textContent('.tp-lista .tp-kcab h2')) === 'Familia', 'Proyectos: Ver todos × saca el filtro');
   for (const [k, sel] of [['Lista', '.tp-card .tp-f.hecha'], ['Calendario', '.tp-hcal i'], ['Por proyecto', '.tp-col .tp-barra'], ['Semana', '.tp-cols .tp-co']]) {
     await p.locator('.tp-hchips .tp-chip', { hasText: k }).click(); await esperar(400);
     chk(await p.locator(sel).count() > 0, `Hechas: ${k}`);

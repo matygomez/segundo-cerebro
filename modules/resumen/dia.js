@@ -210,8 +210,10 @@ export async function pantallaConfig(cuerpo, ctx) {
     const gps = aj.lugar?.tipo !== 'ciudad';
 
     const nombre = h('input', { type: 'text', value: aj.nombre || '', placeholder: 'Tu nombre', onchange: () => guardar({ nombre: nombre.value.trim() }) });
-    poner(cuerpo,
-      h('section', { class: 'tarjeta rs-card' }, h('h3', {}, 'Resumen del día'),
+    // Desde 0.49 se ve en Configuración › Inicio: cada sección es un panel del molde común (su h3 es el título).
+    const aPanel = (sec) => { const t = sec.querySelector('h3'); t.remove(); return ctx.molde.panel({ titulo: [...t.childNodes], cuerpo: [...sec.childNodes], clase: 'rs-conf' }); };
+    poner(cuerpo, ...[
+      h('section', { class: 'tarjeta rs-card' }, h('h3', {}, 'Aviso del día'),
         h('label', { class: 'rs-campo' }, h('span', {}, 'Te saluda como'), nombre),
         h('label', { class: 'rs-campo' }, h('span', {}, 'Aparece en el Inicio desde las'), hora),
         h('span', { class: 'nota' }, 'Se muestra la primera vez que abrís la app desde esa hora, hasta que tocás "Ver mi día" o "Ahora no". Siempre lo podés volver a ver en Resumen › Hoy.'),
@@ -224,7 +226,8 @@ export async function pantallaConfig(cuerpo, ctx) {
         resultados),
       h('section', { class: 'tarjeta rs-card' }, h('h3', {}, 'Cumpleaños'),
         h('p', { class: 'nota' }, 'Los cumpleaños se configuran en Tareas. ',
-          h('a', { href: '#/tareas', class: 'rs-link izq', onclick: (e) => { e.preventDefault(); abrirCumpleanos(ctx); } }, 'Configurarlos en Tareas ›'))));
+          h('a', { href: '#/tareas', class: 'rs-link izq', onclick: (e) => { e.preventDefault(); abrirCumpleanos(ctx); } }, 'Configurarlos en Tareas ›'))),
+    ].map(aPanel));
   }
   pintar();
 }

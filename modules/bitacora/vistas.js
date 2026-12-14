@@ -7,6 +7,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { filaSeguirViendo, items as itemsCine, config as configCine } from './filmoteca.js';
+import { crearModelo } from './modelo.js';
 import {
   BANDEJA, DIAS_PAPELERA, TIPOS, COLORES_CARPETA, resumen, etiquetasDe, plantillaTitulo, comparar, hoyISO,
 } from './modelo.js';
@@ -260,14 +261,14 @@ const botonNueva = (ctx, m, d, carpetaId) => ctx.h('button', { type: 'button', c
 
 // ── Inicio del módulo ──
 export function pantallaInicio(ctx, m, d, main) {
-  if (esPC()) { inicioPC(ctx, m, d, main); return; }
+  inicioPC(ctx, m, d, main); return;   // 0.49: el mismo tablero en la PC y en el celular (molde común)
   const { h, icono } = ctx;
   const cfg = configInicio(d);
   const cont = [];
   cont.push(cabecera(ctx, {
     titulo: 'Bitácora', marca: icono('bitacora'),
     botones: [
-      h('a', { href: '#/bitacora/ajustes', class: 'boton-icono', title: 'Configurar Bitácora', 'aria-label': 'Configurar Bitácora' }, ic('ajustes')),
+      h('a', { href: '#/ajustes/bitacora', class: 'boton-icono', title: 'Configurar Bitácora', 'aria-label': 'Configurar Bitácora' }, ic('ajustes')),
       h('a', { href: '#/bitacora/pendientes', class: 'boton', title: 'Subir y ordenar archivos' }, ic('clip'), 'Archivos', d.totalRevisar ? h('span', { class: 'bt-or-num' }, String(d.totalRevisar)) : null),
       botonNueva(ctx, m, d, BANDEJA),
     ],
@@ -390,7 +391,7 @@ function carpetaPC(ctx, m, d, c, main, { renderBase }) {
   else cuerpo = notas.map(n => filaNotaPC(ctx, d, n, { ruta: false,
     der: h('span', { class: 'bp-der' }, n.archivo?.monto ? h('span', { class: 'bp-monto' }, `$ ${Number(n.archivo.monto).toLocaleString('es-AR', { maximumFractionDigits: 2 })}`) : null, haceCuanto(n.modificado)),
     extra: c ? null : mover(n) }));
-  poner(main, h('section', { class: 'bp-card bp-carpeta' }, cab, h('div', { class: 'bp-cuerpo' }, cuerpo)));
+  poner(main, ctx.molde.panel({ arriba: cab, cuerpo, clase: 'bp-card bp-carpeta', claseCuerpo: 'bp-cuerpo' }));
   if (c?.base) renderBase(main.querySelector('.bt-base-zona'), c);
 }
 
@@ -538,32 +539,30 @@ export function pantallaPapelera(ctx, m, d, main) {
 }
 
 // ── Configurar Bitácora ──
+// ── Configuración › Bitácora (desde 0.49, con el molde común) ──
+// Las claves (Gemini y TMDB) no están acá sino en Configuración › Claves (clavesBitacora, abajo),
+// porque también las usan otros módulos.
+
+// Pasa una sección vieja (<section class="tarjeta"><h2>…</h2>…) a un panel del molde:
+// el h2 va de título y, si el título traía un botón al lado (bt-bloque-tit), va a la derecha.
+function aPanel(ctx, sec) {
+  if (!sec) return null;
+  const hijos = [...sec.childNodes];
+  const tit = hijos.find(x => x.matches?.('h2, .bt-bloque-tit'));
+  const h2 = tit?.matches('h2') ? tit : tit?.querySelector('h2');
+  const extra = tit?.matches('.bt-bloque-tit') ? [...tit.childNodes].filter(x => x !== h2) : null;
+  return ctx.molde.panel({ titulo: h2 ? [...h2.childNodes] : '', extra, cuerpo: hijos.filter(x => x !== tit), clase: 'bt-conf' });
+}
+
 export function pantallaAjustes(ctx, m, d, main) {
   const { h } = ctx;
-  const cfg = configInicio(d);
-  const guardarInicio = (cambios) => m.guardarAjuste(`inicio-${disp()}`, { bloques: cfg.bloques, ...cambios });
-  const filasBloques = cfg.bloques.map((b, i) => {
-    const def = BLOQUES.find(x => x.id === b.id);
-    return h('div', { class: 'aj-fila' },
-      h('span', { class: 'aj-nombre' }, def.nombre, def.nota ? h('small', { class: 'bt-nota-chica' }, def.nota) : null),
-      h('span', { class: 'aj-acciones' },
-        h('button', { type: 'button', class: 'aj-flecha', disabled: i === 0, 'aria-label': 'Subir', onclick: () => { const l = [...cfg.bloques]; [l[i - 1], l[i]] = [l[i], l[i - 1]]; guardarInicio({ bloques: l }); } }, '↑'),
-        h('button', { type: 'button', class: 'aj-flecha', disabled: i === cfg.bloques.length - 1, 'aria-label': 'Bajar', onclick: () => { const l = [...cfg.bloques]; [l[i + 1], l[i]] = [l[i], l[i + 1]]; guardarInicio({ bloques: l }); } }, '↓'),
-        h('button', { type: 'button', class: `aj-switch${b.on ? ' on' : ''}`, role: 'switch', 'aria-checked': String(b.on), 'aria-label': def.nombre, onclick: () => guardarInicio({ bloques: cfg.bloques.map(x => (x.id === b.id ? { ...x, on: !x.on } : x)) }) })));
-  });
-
   const ocultos = tiposOcultos(d);
   const tipos = h('div', { class: 'bt-tipos' }, TIPOS.map(t => h('button', {
     type: 'button', class: `bt-tipo${ocultos.has(t.id) ? ' off' : ''}`, 'aria-pressed': String(!ocultos.has(t.id)),
     onclick: () => { const s = new Set(ocultos); if (s.has(t.id)) s.delete(t.id); else s.add(t.id); m.guardarAjuste('general', { tiposOcultos: [...s] }); },
   }, simboloTipo(t), t.nombre)));
-
   const est = ctx.espejo?.estado?.() || {};
-  poner(main, 
-    cabecera(ctx, { titulo: 'Configurar Bitácora', marca: ic('ajustes'), volver: { href: '#/bitacora', texto: 'Bitácora' } }),
-    h('section', { class: 'tarjeta' }, h('h2', {}, `Inicio de la Bitácora · ${esPC() ? 'en la PC' : 'en el celular'}`),
-      h('p', { class: 'nota' }, 'Qué bloques se ven y en qué orden. Se guarda por separado en la PC y en el celular.'),
-      h('div', { class: 'aj-tabla' }, filasBloques)),
+  const secciones = [
     h('section', { class: 'tarjeta' },
       h('div', { class: 'bt-bloque-tit' }, h('h2', {}, 'Plantillas y notas rápidas'), h('button', { type: 'button', class: 'boton', onclick: () => editarPlantilla(ctx, m, d, null) }, ic('mas'), 'Nueva')),
       h('p', { class: 'nota' }, 'Una plantilla arma la nota con un texto inicial. Si la marcás como "nota rápida", aparece arriba en "+ Nueva" como un formulario corto (y si va a una base de datos, con sus campos).'),
@@ -574,7 +573,6 @@ export function pantallaAjustes(ctx, m, d, main) {
             h('button', { type: 'button', class: 'boton-icono', 'aria-label': 'Editar plantilla', onclick: () => editarPlantilla(ctx, m, d, p) }, ic('editar')),
             h('button', { type: 'button', class: 'boton-icono', 'aria-label': 'Borrar plantilla', onclick: async () => { if (await ctx.confirmar(`¿Borrar la plantilla "${p.nombre}"? Las notas ya creadas no cambian.`, { si: 'Borrar', peligro: true })) await m.borrarPlantilla(p.id); } }, ic('papelera'))))))
         : h('p', { class: 'nota' }, 'Todavía no hay plantillas.')),
-    seccionArchivos(ctx, m, d),
     seccionMensuales(ctx, m, d),
     seccionFilmoteca(ctx, m, d),
     h('section', { class: 'tarjeta' }, h('h2', {}, 'Tipos de campo para las bases de datos'),
@@ -583,7 +581,36 @@ export function pantallaAjustes(ctx, m, d, main) {
       h('p', { class: 'nota' }, 'Cada nota se guarda también como un archivo .md en Google Drive › Segundo Cerebro › Bitácora, con tus mismas carpetas. Se puede abrir con Obsidian o cualquier editor. Se actualiza sola en cada sincronización.'),
       h('p', { class: 'nota' }, est.error ? `Último error: ${est.error}` : est.ultima ? `Al día · ${haceCuanto(est.ultima)}${est.pendientes ? ' (todavía subiendo)' : ''}` : 'Se actualiza al sincronizar con Drive.')),
     h('section', { class: 'tarjeta' }, h('div', { class: 'bt-bloque-tit' }, h('h2', {}, 'Papelera'), h('a', { href: '#/bitacora/papelera', class: 'boton' }, `Abrir (${d.papelera.length})`))),
-  );
+  ];
+  poner(main, ctx.molde.pantalla(secciones.map(x => aPanel(ctx, x)), { columnas: 3, llenar: false, clase: 'bt-conf-mo' }));
+}
+
+// Configuración › Bitácora: lo dibuja la Bitácora dentro de Configuración (y se rehace si cambian sus datos).
+export async function configuracionBitacora(contenedor, ctx) {
+  cargarEstilos();
+  const m = crearModelo(ctx);
+  const pintar = async () => {
+    if (contenedor.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+    pantallaAjustes(ctx, m, await m.cargar(), contenedor);
+  };
+  await pintar();
+  let espera = null;
+  const quitar = ctx.alCambiarDatos((e) => { if (e.coleccion === 'espejo') return; clearTimeout(espera); espera = setTimeout(pintar, 120); });
+  return () => { quitar(); clearTimeout(espera); };
+}
+
+// Configuración › Claves: Gemini (leer archivos, recetas) y TMDB (películas y series).
+export async function clavesBitacora(contenedor, ctx) {
+  const m = crearModelo(ctx);
+  const pintar = async () => {
+    if (contenedor.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+    const d = await m.cargar();
+    contenedor.replaceChildren(...[seccionArchivos(ctx, m, d), seccionClaveTmdb(ctx, m, d)].map(x => aPanel(ctx, x)));
+  };
+  await pintar();
+  let espera = null;
+  const quitar = ctx.alCambiarDatos((e) => { if (e.coleccion !== 'ajustes') return; clearTimeout(espera); espera = setTimeout(pintar, 120); });
+  return () => { quitar(); clearTimeout(espera); };
 }
 
 export function editarPlantilla(ctx, m, d, p) {
@@ -635,7 +662,7 @@ export function menuNueva(ctx, m, d, carpetaId = BANDEJA) {
     otras.length ? { separador: 'Plantillas' } : null,
     ...otras.map(p => ({ icono: p.icono || 'nota', texto: p.nombre, nota: d.nombreRuta(destinoDe(p)), accion: () => crearYAbrir(ctx, m, d, { carpetaId: destinoDe(p), titulo: plantillaTitulo(p.titulo) || p.nombre, texto: p.texto || '' }) })),
     { separador: '' },
-    { icono: 'ajustes', texto: 'Administrar plantillas', accion: () => ctx.navegar('bitacora/ajustes') },
+    { icono: 'ajustes', texto: 'Administrar plantillas', accion: () => ctx.navegar('ajustes/bitacora') },
   ]);
 }
 
@@ -725,7 +752,7 @@ export async function recibirCompartido(ctx, m) {
 
 export { hoyISO };
 
-function seccionFilmoteca(ctx, m, d) {
+export function seccionClaveTmdb(ctx, m, d) {
   const { h } = ctx;
   const cfg = configCine(d);
   const clave = h('input', { type: 'password', value: cfg.clave, placeholder: 'Pegá acá la clave de TMDB', autocomplete: 'off', 'aria-label': 'Clave de TMDB' });
@@ -740,8 +767,9 @@ function seccionFilmoteca(ctx, m, d) {
       estado.textContent = '✓ Funciona. Clave guardada.';
     } catch (e) { estado.textContent = e.message; }
   };
-  return h('section', { class: 'tarjeta' }, h('h2', { class: 'bt-con-ic' }, ic('film'), 'Filmoteca'),
-    h('label', { class: 'fila-campo' }, h('span', { class: 'etiqueta-campo' }, 'Clave de TMDB (se carga una sola vez y queda en tu Drive para la PC y el celular)'),
+  return h('section', { class: 'tarjeta' }, h('h2', { class: 'bt-con-ic' }, ic('film'), 'Películas y series (TMDB)'),
+    h('p', { class: 'nota' }, 'La Filmoteca de la Bitácora busca películas y series, pósters y episodios nuevos en TMDB.'),
+    h('label', { class: 'fila-campo' }, h('span', { class: 'etiqueta-campo' }, 'Clave de TMDB (se carga una sola vez y vale para todos tus equipos)'),
       h('div', { class: 'bt-ctrl-con-acc' }, clave, ver)),
     h('div', { class: 'botonera' }, h('button', { type: 'button', class: 'boton principal', onclick: probar }, 'Probar y guardar'), estado),
     h('details', { class: 'fm-ayuda' }, h('summary', {}, 'Cómo conseguir la clave (gratis, 5 minutos)'),
@@ -750,6 +778,13 @@ function seccionFilmoteca(ctx, m, d) {
         h('li', {}, 'Andá a tu perfil › Configuración › API (themoviedb.org/settings/api).'),
         h('li', {}, 'Pedí una clave de tipo "Developer" / uso personal y completá el formulario (sitio: podés poner la dirección de tu app de GitHub).'),
         h('li', {}, 'Copiá la "Clave de la API" (o el "Token de acceso de lectura", sirve cualquiera de los dos), pegala acá arriba y tocá "Probar y guardar".'))),
+  );
+}
+// El resto de la Filmoteca (lo que no es la clave): en Configuración › Bitácora.
+function seccionFilmoteca(ctx, m, d) {
+  const { h } = ctx;
+  const cfg = configCine(d);
+  return h('section', { class: 'tarjeta' }, h('h2', { class: 'bt-con-ic' }, ic('film'), 'Filmoteca'),
     h('div', { class: 'aj-tabla' },
       h('div', { class: 'aj-fila' }, h('span', { class: 'aj-nombre' }, 'Avisar episodios nuevos y estrenos', h('small', { class: 'bt-nota-chica' }, 'Valor inicial para lo que agregues. Después se cambia en cada ficha.')),
         h('button', { type: 'button', class: `aj-switch${cfg.avisarPorDefecto ? ' on' : ''}`, role: 'switch', 'aria-checked': String(cfg.avisarPorDefecto), 'aria-label': 'Avisar por defecto', onclick: () => m.guardarAjuste('general', { avisarCine: !cfg.avisarPorDefecto }) })),

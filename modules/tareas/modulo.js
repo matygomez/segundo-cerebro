@@ -9,7 +9,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { crearModelo, hecha, vencida, deHoy, siguienteFecha, textoRepeticion, hoy, sumarDias, textoFecha } from './modelo.js';
-import { pantallaTareas, cargarEstilos, alternarHecha, abrirFiltrosPC, abrirConfigPC, ic, hojasDe } from './vistas.js';
+import { pantallaTareas, cargarEstilos, alternarHecha, abrirFiltrosPC, ic, hojasDe, configuracionTareas } from './vistas.js';
 import { filtroDe, cuantasCumplen } from './pc.js';
 import { abrirEditor } from './editor.js';
 import { sincronizarCalendario } from './calendario.js';
@@ -31,6 +31,8 @@ export default {
   nombre: 'Tareas',
 
   pantalla: pantallaTareas,
+  // Configuración › Tareas (core/ajustes.js le presta el lugar).
+  configuracion: configuracionTareas,
   pestañasCel: true,   // en el celular, las pestañas de la columna van debajo de la barra de arriba
 
   // Columna de la PC: vistas, áreas y filtros guardados, con su número.
@@ -77,7 +79,7 @@ export default {
           .map(f => pest(f.id, f.nombre, f.icono || 'filtro', `#/tareas/filtro/${f.id}`, f.numero ? contar(f) : 0, vista === 'filtro' && id === f.id)) }] : []),
       ],
       filtros: (boton) => abrirFiltrosPC(boton),
-      configurar: () => abrirConfigPC(),
+      configurar: '#/ajustes/tareas',
     };
   },
 

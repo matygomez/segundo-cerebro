@@ -18,30 +18,33 @@ import { VERSION } from '../modulos.js';
 import * as servidor from './servidor.js';
 import { mostrarEntrar, salirDeLaCuenta } from './entrar.js';
 import { abrirFormulario } from './formularios.js';
-import { listaModulos } from './registro.js';
+import { listaModulos, cargarTodos, cargar, contexto } from './registro.js';
 import { navegacion, guardarNavegacion, ordenBarra, MAX_BARRA } from './preferencias.js';
 import { seccionInicio } from './ajustes-inicio.js';
 import { listarCopias, leerCopia, restaurarCopia } from './copia.js';
 import * as molde from './molde.js';
 
 // Secciones de Configuración: [ruta, nombre, ícono].
-const SECCIONES = [['perfil', 'Tu perfil y Drive', 'persona'], ['modulos', 'Módulos y menú', 'panel'], ['inicio', 'Inicio', 'inicio'], ['equipo', 'Este dispositivo', 'descargar']];
-const seccionActual = () => { const s = location.hash.replace(/^#\/ajustes\/?/, '').split('/')[0]; return SECCIONES.some(x => x[0] === s) ? s : 'perfil'; };
-// Dónde se configura cada módulo (los que tienen su pantalla de configuración).
-const CONFIG_MODULOS = { tareas: '#/tareas/config', finanzas: '#/finanzas/config', bitacora: '#/bitacora/ajustes', habitos: '#/habitos/config' };
+const SECCIONES = [['perfil', 'Tu perfil y Drive', 'persona'], ['modulos', 'Módulos y menú', 'panel'], ['inicio', 'Inicio', 'inicio'], ['claves', 'Claves', 'llave'], ['equipo', 'Este dispositivo', 'descargar']];
+// La sección de la ruta: una de las generales o el id de un módulo (su configuración).
+const seccionActual = () => location.hash.replace(/^#\/ajustes\/?/, '').split('/')[0] || 'perfil';
+// Los módulos que traen su configuración (contrato configuracion(contenedor, ctx) en registro.js).
+const conConfiguracion = async () => (await cargarTodos()).filter(d => typeof d.configuracion === 'function');
+conConfiguracion.claves = async () => (await cargarTodos()).filter(d => typeof d.claves === 'function');
 
 // Lo que barra-pc.js dibuja en la columna (PC) y en la barra de arriba (celular).
 export const defAjustes = {
   id: 'ajustes', nombre: 'Configuración', icono: 'engranaje', pestañasCel: true,
-  columna() {
+  async columna() {
     const actual = seccionActual();
-    const mods = listaModulos().filter(m => CONFIG_MODULOS[m.id] && !m.oculto);
+    const meta = Object.fromEntries(listaModulos().map(m => [m.id, m]));
+    const mods = (await conConfiguracion()).filter(d => meta[d.id]).map(d => meta[d.id]);
     return {
       contexto: `Versión ${VERSION}`,
       sinFiltros: true,
       grupos: [
         { titulo: 'General', pestañas: SECCIONES.map(([id, nombre, icono]) => ({ id, nombre, icono, href: `#/ajustes/${id}`, activa: actual === id, modo: 'ambos' })) },
-        { titulo: 'Cada módulo', enCel: false, pestañas: mods.map(m => ({ id: m.id, nombre: m.nombre, icono: m.icono, href: CONFIG_MODULOS[m.id] })) },
+        { titulo: 'Cada módulo', pestañas: mods.map(m => ({ id: m.id, nombre: m.nombre, icono: m.icono, href: `#/ajustes/${m.id}`, activa: actual === m.id, modo: 'ambos' })) },
       ],
     };
   },
@@ -52,6 +55,8 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); pedi
 
 export function pantallaAjustes(contenedor) {
   const seccion = seccionActual();
+  // La configuración de un módulo: el módulo la dibuja acá (con el molde), y sigue siendo suya.
+  if (!SECCIONES.some(x => x[0] === seccion)) return configuracionDeModulo(contenedor, seccion);
   // Cada parte se dibuja dentro de un panel del molde (su contenido se rehace solo).
   const seccionUsuario = h('div', { class: 'aj-panel' });
   const seccionDrive = h('div', { class: 'aj-panel' });
@@ -309,10 +314,30 @@ export function pantallaAjustes(contenedor) {
   const PANELES = {
     perfil: [panel({ titulo: 'Tu usuario', cuerpo: seccionUsuario }), panel({ titulo: 'Google Drive', cuerpo: seccionDrive }), panel({ titulo: 'Copias de seguridad', cuerpo: seccionCopias })],
     modulos: [panel({ titulo: 'Módulos', cuerpo: seccionModulos }), panel({ titulo: 'Barra de abajo del celular', cuerpo: seccionBarra })],
-    inicio: [panel({ titulo: 'Inicio', cuerpo: seccionIni, ancho: 'todo' })],
+    inicio: [panel({ titulo: 'Memento mori', cuerpo: seccionIni, alto: 2 })],
     equipo: [panel({ titulo: 'Este dispositivo', cuerpo: seccionDispositivo }), android.esAndroid() ? panel({ titulo: 'App de Android', cuerpo: seccionApp }) : null],
+    claves: [],
   };
-  contenedor.replaceChildren(pantalla(PANELES[seccion], { clase: 'aj', columnas: seccion === 'inicio' ? 1 : 3, llenar: false }));
+  contenedor.replaceChildren(pantalla(PANELES[seccion], { clase: 'aj', columnas: seccion === 'inicio' ? 2 : 3, llenar: false }));
+  // Claves de servicios: cada módulo que usa una (Gemini, TMDB…) dibuja la suya acá (contrato claves() en registro.js).
+  const limpiezas = [];
+  // Inicio: los módulos que viven dentro del Inicio (el Resumen) suman sus paneles acá (configuracionInicio).
+  if (seccion === 'inicio') {
+    const grilla = contenedor.querySelector('.mo-grilla');
+    cargarTodos().then(async (defs) => {
+      for (const def of defs.filter(d => typeof d.configuracionInicio === 'function')) {
+        const caja = h('div', { class: 'aj-claves' }); grilla.append(caja);
+        limpiezas.push(await def.configuracionInicio(caja, contexto(def.id)));
+      }
+    });
+  }
+  if (seccion === 'claves') {
+    const grilla = contenedor.querySelector('.mo-grilla');
+    conConfiguracion.claves().then(async (defs) => {
+      if (!defs.length) grilla.append(panel({ titulo: 'Claves', cuerpo: molde.vacio('Ningún módulo usa claves de servicios.') }));
+      for (const def of defs) { const caja = h('div', { class: 'aj-claves' }); grilla.append(caja); limpiezas.push(await def.claves(caja, contexto(def.id))); }
+    });
+  }
   const quitarInicio = seccionInicio(seccionIni);
   dibujarDrive();
   if (drive.configurado()) servidor.usuario().then(() => dibujarDrive()).catch(() => {});
@@ -327,5 +352,21 @@ export function pantallaAjustes(contenedor) {
     escuchar('datos', dibujarDispositivo),
     escuchar('preferencias', () => { dibujarModulos(); dibujarBarra(); }),
   ];
-  return () => { quitar.forEach(q => q()); quitarInicio(); quitarApp(); };
+  return () => { quitar.forEach(q => q()); quitarInicio(); quitarApp(); limpiezas.forEach(f => f?.()); };
 }
+
+// Configuración › <módulo>: Configuración le presta el lugar y el módulo dibuja sus paneles.
+// Si el módulo no existe o no tiene configuración, vuelve a Tu perfil.
+function configuracionDeModulo(contenedor, id) {
+  let limpiar = null, vivo = true;
+  contenedor.replaceChildren(h('p', { class: 'cargando' }, 'Abriendo…'));
+  (async () => {
+    const def = await cargar(id).catch(() => null);
+    if (!vivo) return;
+    if (typeof def?.configuracion !== 'function') { location.replace('#/ajustes/perfil'); return; }
+    try { limpiar = await def.configuracion(contenedor, contexto(id)); } catch (e) { console.error(e); contenedor.replaceChildren(h('p', { class: 'nota error' }, `No se pudo abrir: ${e.message}`)); }
+    if (!vivo) limpiar?.();
+  })();
+  return () => { vivo = false; limpiar?.(); };
+}
+

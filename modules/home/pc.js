@@ -80,21 +80,22 @@ export async function pantallaPC(contenedor, ctx, ay, { cel = false } = {}) {
     if (aviso) correr(aviso, zonaAviso, { mostrar });
 
     // ── Cuadrícula ──
+    // Los paneles son los del molde común (js/core/molde.js), en un tablero de 12 columnas × 5 filas.
     const tarjetas = [];
-    grilla.replaceChildren();
+    const cuadros = [];
     for (const [lugar, c, r] of (cel ? LUGARES_CEL : LUGARES)) {
       const p = de(lugar);
       if (!p) continue;
-      const titulo = h('h2', {}, p.titulo || p.nombreModulo);
-      const enlace = h('a', { class: 'ip-enlace', href: p.enlace?.href || '#', hidden: !p.enlace }, p.enlace ? `${p.enlace.texto} ›` : '');
-      const cuerpo = h('div', { class: 'ip-cuerpo' });
+      const enlace = h('a', { class: 'mo-enlace ip-enlace', href: p.enlace?.href || '#', hidden: !p.enlace }, p.enlace ? `${p.enlace.texto} ›` : '');
       // Celular: la tira de la semana va arriba de Mi día (tocar un día lo muestra abajo).
       const semana = cel && lugar === 'dia' ? de('semana') : null;
       const tira = semana ? h('div', { class: 'ip-tira' }) : null;
-      const tarjeta = h('section', { class: `ip-card ip-${lugar}`, style: cel ? null : `grid-column:span ${c};grid-row:span ${r}` },
-        h('div', { class: 'ip-cab' }, titulo, enlace), tira, cuerpo);
+      const tarjeta = ctx.molde.panel({ titulo: p.titulo || p.nombreModulo, extra: enlace, arriba: tira, ancho: c || 1, alto: r || 1,
+        clase: `ip-card ip-${lugar}`, claseCab: 'ip-cab', claseCuerpo: 'ip-cuerpo' });
+      const titulo = tarjeta.querySelector('.mo-tit h2');
+      const cuerpo = tarjeta.querySelector('.mo-cuerpo');
       if (semana) tarjetas.push([semana, tira, () => {}]);
-      grilla.append(tarjeta);
+      cuadros.push(tarjeta);
       // El panel puede cambiar su título o su enlace (Mi día muestra otro día, por ejemplo).
       const cambiar = ({ titulo: t, enlace: e } = {}) => {
         if (t !== undefined) titulo.textContent = t;
@@ -105,6 +106,7 @@ export async function pantallaPC(contenedor, ctx, ay, { cel = false } = {}) {
       };
       tarjetas.push([p, cuerpo, cambiar]);
     }
+    grilla.replaceChildren(ctx.molde.pantalla(cuadros, { cuadricula: { columnas: 12, filas: 'repeat(3, minmax(0, 1fr)) repeat(2, minmax(0, 0.8fr))' }, clase: 'ip-mo' }));
     await Promise.all(tarjetas.map(([p, cuerpo, cambiar]) => correr(p, cuerpo, { cambiar, cel }).catch(() => {})));
     if (mio !== turno) return;
     for (const [, cuerpo] of tarjetas) if (!cuerpo.childElementCount) cuerpo.append(h('p', { class: 'ip-nota' }, 'No se pudo mostrar.'));

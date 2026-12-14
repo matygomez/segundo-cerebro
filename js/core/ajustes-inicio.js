@@ -80,12 +80,8 @@ export function seccionInicio(seccion) {
         h('span', {}, vida, h('span', { class: 'nota' }, ' años'))),
     ];
 
-    seccion.replaceChildren(
-      ...memento,
-      // El Resumen vive dentro del Inicio (en la PC no tiene lugar en la barra): su configuración se abre desde acá.
-      h('h3', { class: 'ai-sub' }, 'Aviso del día y tiempo'),
-      h('p', { class: 'nota' }, 'Tu nombre para el saludo, desde qué hora aparece el aviso del día y de qué lugar es el tiempo. ',
-        h('a', { href: '#/resumen/config' }, 'Configurarlo ›')));
+    // El aviso del día y el tiempo (Resumen) van en sus propios paneles, al lado (configuracionInicio).
+    seccion.replaceChildren(...memento.slice(1));
   }
 
   // Si cambia desde otro dispositivo, se vuelve a leer (salvo que estés escribiendo acá).

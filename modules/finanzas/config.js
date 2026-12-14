@@ -53,8 +53,8 @@ export function vistaConfig(cuerpo, ctx, m, d) {
   }
 
   const listaOrd = (coleccion, items) => h('div', { class: 'fz-lista-ord', 'data-coleccion': coleccion }, items);
-  const seccion = (titulo, boton, ...contenido) => h('section', { class: 'fz-tarjeta-det' },
-    h('div', { class: 'fz-cab-flex' }, h('h2', {}, titulo), boton), contenido);
+  // Cada sección es un panel del molde común (Configuración › Finanzas).
+  const seccion = (titulo, boton, ...contenido) => ctx.molde.panel({ titulo, extra: boton, cuerpo: contenido, clase: 'fz-conf' });
 
   // ── Formularios ──
 
@@ -231,7 +231,7 @@ export function vistaConfig(cuerpo, ctx, m, d) {
       ...d.categorias.filter(c => c.archivada).map(c => [d.nombreCategoria(c.id), 'categorias', c, { archivada: false }]),
     ];
     if (!items.length) return null;
-    return h('details', { class: 'fz-archivados' }, h('summary', {}, `Archivados (${items.length})`),
+    return seccion(`Archivados · ${items.length}`, null,
       items.map(([n, col, item, cambios]) => h('div', { class: 'fz-conf-fila' }, h('span', {}, n),
         h('button', { type: 'button', class: 'boton chico', onclick: () => m.actualizar(col, item.id, cambios) }, 'Restaurar'))));
   }
@@ -277,12 +277,9 @@ export function vistaConfig(cuerpo, ctx, m, d) {
     return sec;
   }
 
-  const grilla = h('div', { class: 'fz-det-grilla' }, seccionCuentas(), seccionCredito(), seccionFijos(), seccionVariables(), seccionIngresos(), seccionInversiones(), seccionPanel());
+  // Desde 0.49 en Configuración › Finanzas, con el molde común: un panel por sección.
+  const grilla = ctx.molde.pantalla([seccionCuentas(), seccionCredito(), seccionFijos(), seccionVariables(), seccionIngresos(), seccionInversiones(), seccionPanel(), seccionArchivados()],
+    { llenar: false, columnas: 3, clase: 'fz-conf-mo' });
   hacerOrdenable(grilla, (lista, ids) => m.reordenar(lista.dataset.coleccion, ids));
-  poner(cuerpo,
-    h('a', { href: '#/finanzas', class: 'fz-volver' }, '← Panel'),
-    h('h2', { class: 'fz-det-titulo' }, 'Configurar Finanzas'),
-    h('p', { class: 'nota' }, 'Acá se crean, modifican y eliminan las cuentas, el crédito, las categorías y las inversiones. Con la manija ⋮⋮ cambiás el orden dentro de cada lista. Si algo ya tiene movimientos, en lugar de eliminarse se archiva, así no se pierde el historial.'),
-    grilla,
-    seccionArchivados());
+  poner(cuerpo, grilla);
 }

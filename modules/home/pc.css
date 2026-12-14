@@ -33,23 +33,12 @@
   .ip-aviso.lleno { flex: 1; margin-left: 0; }
 
   /* ── Cuadrícula: Mi día a la izquierda (todo el alto), arriba tres paneles, abajo la semana y Seguir viendo ── */
-  .ip-grilla {
-    flex: 1; min-height: 0; display: grid; gap: 12px; grid-auto-flow: row dense;
-    grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)) repeat(2, minmax(0, 0.8fr));
-  }
-  .ip-card {
-    background: var(--superficie); border: 1px solid var(--linea); border-radius: 14px; padding: 13px 15px;
-    display: flex; flex-direction: column; gap: 9px; min-height: 0; min-width: 0; overflow: hidden;
-    animation: ip-entra 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  }
-  .ip-card:nth-child(2) { animation-delay: 45ms; } .ip-card:nth-child(3) { animation-delay: 90ms; }
-  .ip-card:nth-child(4) { animation-delay: 135ms; } .ip-card:nth-child(n+5) { animation-delay: 180ms; }
-  @keyframes ip-entra { from { opacity: 0; transform: translateY(8px); } }
-  .ip-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex: none; }
-  .ip-cab h2 { margin: 0; font-family: var(--fuente); font-size: 14px; font-weight: 600; }
-  .ip-enlace { color: var(--laton); font-size: 12px; white-space: nowrap; text-decoration: none; }
-  .ip-enlace:hover { text-decoration: underline; }
-  .ip-cuerpo { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--ip-linea2) transparent; }
+  /* Cuadrícula y paneles: los del molde común (.mo, .mo-panel en css/app.css). Mi día a la izquierda
+     (todo el alto), arriba tres paneles, abajo la semana y Seguir viendo. */
+  .ip-grilla { flex: 1; min-height: 0; display: flex; }
+  .ip-grilla > .mo { height: auto; flex: 1; min-height: 0; }
+  .ip-cab { align-items: baseline; }
+  .ip-cuerpo { display: flex; flex-direction: column; }
   .ip-cuerpo > * { flex: none; }
 
   /* Pantallas bajas: un poco más compacto para que entre sin barras */
@@ -134,13 +123,10 @@
   .ip-cel .rsp-b .ip-bt { padding: 8px 14px; font-size: 13.5px; border-radius: 10px; }
   .ip-cel .rsp-pts { margin-left: auto; }
   /* Paneles */
-  .ip-cel .ip-grilla { display: flex; flex-direction: column; gap: 12px; }
-  .ip-cel .ip-card { background: var(--superficie); border: 1px solid var(--linea); border-radius: 16px; padding: 13px 14px; display: flex; flex-direction: column; gap: 9px; min-width: 0;
-    animation: ip-entra 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-  .ip-cel .ip-card:nth-child(2) { animation-delay: 40ms; } .ip-cel .ip-card:nth-child(3) { animation-delay: 80ms; } .ip-cel .ip-card:nth-child(n+4) { animation-delay: 120ms; }
+  /* Los paneles del celular también son los del molde (uno abajo del otro). */
+  .ip-cel .ip-grilla { display: block; }
+  .ip-cel .ip-grilla > .mo { height: auto; }
   @keyframes ip-entra { from { opacity: 0; transform: translateY(8px); } }
-  .ip-cel .ip-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-  .ip-cel .ip-cab h2 { margin: 0; font-family: var(--fuente); font-size: 15px; font-weight: 600; }
   .ip-cel .ip-enlace { color: var(--laton); font-size: 12.5px; padding: 4px 0; text-decoration: none; }
   .ip-cel .ip-cuerpo, .ip-cel .ip-dia .ip-cuerpo, .ip-cel .ip-habitos .ip-cuerpo, .ip-cel .ip-viendo .ip-cuerpo { display: flex; flex-direction: column; overflow: visible; }
   .ip-cel .ip-fila { font-size: 14px; padding: 9px 0; }

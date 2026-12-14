@@ -655,7 +655,7 @@ export async function pantallaHabitos(contenedor, ctx, sub = []) {
         hh('div', { class: 'hb-cf-txt' }, hh('b', {}, titulo), hh('small', {}, texto)),
         hh('div', { class: 'hb-cf-ctrl' }, control));
       mostrar([
-        panel({ titulo: 'Configurar Hábitos', cuerpo: [
+        panel({ titulo: 'Opciones', cuerpo: [
           opcion('Días para marcar un pendiente', 'Pasado ese tiempo sin marcar, el día cuenta como no hecho.', hh('span', { class: 'hb-cf-num' }, dias, 'días')),
           opcion('Descansos', 'No cuentan como hechos, pero no cortan la racha.', [
             hh('span', { class: 'hb-seg' }, [['limite', 'Con límite'], ['libre', 'Sin límite'], ['off', 'Apagados']].map(([v, t]) => hh('button', { type: 'button', class: c.descansos === v ? 'sel' : '', onclick: () => guardar({ descansos: v }) }, t))),

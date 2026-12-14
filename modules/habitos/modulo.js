@@ -29,7 +29,6 @@ export default {
     return {
       contexto: lista.length ? `${hechos} de ${lista.length} hoy` : 'Sin hábitos para hoy',
       sinFiltros: true,
-      configurar: '#/habitos/config',
       botones: [
         { texto: 'Hábito', icono: 'mas', alTocar: () => formHabito(ctx, m) },
         { texto: 'Meta', icono: 'meta', alTocar: async () => formMeta(ctx, m, await m.cargar()) },
@@ -135,6 +134,13 @@ export default {
   },
 
   pantalla(contenedor, ctx, sub = []) {
+    // Desde 0.49 la configuración está en Configuración › Hábitos.
+    if (sub[0] === 'config') { ctx.navegar('ajustes/habitos'); return undefined; }
     return pantallaHabitos(contenedor, ctx, sub);
+  },
+
+  // Configuración › Hábitos: los mismos paneles de siempre, en Configuración.
+  configuracion(contenedor, ctx) {
+    return pantallaHabitos(contenedor, ctx, ['config']);
   },
 };

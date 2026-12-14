@@ -17,10 +17,14 @@
 //   ])
 // ─────────────────────────────────────────────────────────────
 
-import { h } from './ui.js';
+import { h, icono } from './ui.js';
 
 // Un panel. ancho/alto: cuántas columnas/filas ocupa en la PC (ancho 'todo' = toda la fila).
-export function panel({ titulo = '', enlace = null, cuerpo = null, ancho = 1, alto = 1, clase = '', extra = null } = {}) {
+//   titulo (texto o nodo) y sub (texto chico debajo) van en la cabecera; enlace ({ texto, href | alTocar })
+//   o extra (un nodo cualquiera) a la derecha. arriba: algo fijo entre la cabecera y el cuerpo
+//   (chips, filtros) que no se desplaza. clase/claseCab/claseCuerpo: para retoques del módulo.
+export function panel({ titulo = '', sub = '', enlace = null, extra = null, arriba = null, cuerpo = null, ancho = 1, alto = 1,
+  clase = '', claseCab = '', claseCuerpo = '', id = null } = {}) {
   const link = enlace
     ? h(enlace.href ? 'a' : 'button', {
       class: 'mo-enlace', type: enlace.href ? null : 'button', href: enlace.href || null,
@@ -28,17 +32,89 @@ export function panel({ titulo = '', enlace = null, cuerpo = null, ancho = 1, al
     }, `${enlace.texto} ›`)
     : null;
   const col = ancho === 'todo' ? '1 / -1' : `span ${ancho}`;
-  return h('section', { class: `mo-panel ${clase}`.trim(), style: `--mo-col:${col};--mo-fil:span ${alto}` },
-    titulo || link || extra ? h('div', { class: 'mo-cab' }, titulo ? h('h2', {}, titulo) : h('span'), h('div', { class: 'mo-cab-der' }, extra, link)) : null,
-    h('div', { class: 'mo-cuerpo' }, cuerpo));
+  const cab = titulo || sub || link || extra
+    ? h('div', { class: `mo-cab ${claseCab}`.trim() },
+      h('div', { class: 'mo-tit' }, titulo ? h('h2', {}, titulo) : null, sub ? h('small', {}, sub) : null),
+      link || extra ? h('div', { class: 'mo-cab-der' }, extra, link) : null)
+    : null;
+  return h('section', { class: `mo-panel ${clase}`.trim(), id, style: `--mo-col:${col};--mo-fil:span ${alto}` },
+    cab, arriba, h('div', { class: `mo-cuerpo ${claseCuerpo}`.trim() }, cuerpo));
 }
 
-// La pantalla entera: la cuadrícula con los paneles. columnas: cuántas como máximo en la PC.
-// llenar: los paneles se estiran hasta ocupar toda la pantalla (como el Inicio). Con false,
-// cada panel mide lo que su contenido y la cuadrícula arranca arriba (listas cortas, fichas).
-export function pantalla(paneles, { clase = '', columnas = 3, llenar = true } = {}) {
-  return h('div', { class: `mo ${llenar ? '' : 'mo-auto'} ${clase}`.replace(/\s+/g, ' ').trim(), style: `--mo-cols:${columnas}` },
+// La pantalla entera: la cuadrícula con los paneles.
+//   columnas: cuántas como máximo en la PC (las columnas se acomodan solas al ancho).
+//   cuadricula: { columnas: 12, filas: 'repeat(6, minmax(0, 1fr))' } para un tablero de lugares fijos
+//     (Tareas, Bitácora, Inicio): cada panel dice cuántas columnas y filas ocupa.
+//   llenar: los paneles se estiran hasta ocupar toda la pantalla. Con false, cada panel mide lo
+//     que su contenido y la cuadrícula arranca arriba (listas cortas, fichas).
+//   animar: false para redibujar sin la animación de entrada (al tildar, filtrar…).
+export function pantalla(paneles, { clase = '', columnas = 3, llenar = true, cuadricula = null, animar = true } = {}) {
+  const estilo = cuadricula
+    ? `--mo-cols:${cuadricula.columnas};--mo-plantilla:repeat(${cuadricula.columnas}, minmax(0, 1fr));--mo-filas:${cuadricula.filas || 'none'}`
+    : `--mo-cols:${columnas}`;
+  const clases = ['mo', llenar ? '' : 'mo-auto', cuadricula ? 'mo-fija' : '', animar ? '' : 'mo-quieto', clase].filter(Boolean).join(' ');
+  return h('div', { class: clases, style: estilo },
     h('div', { class: 'mo-grilla' }, paneles.filter(Boolean)));
+}
+
+// ── Detalle al costado (PC) ─────────────────────────────────
+// Un panel de arriba a abajo pegado a la derecha (la tarea de Tareas, la nota de Bitácora…).
+// La pantalla de atrás se corre para dejarle lugar y se puede cambiar el ancho con la manija
+// (se recuerda por módulo). titulo: con texto, lleva cabecera con ✕; con null, el contenido
+// trae la suya. pie: botones fijos abajo.
+//   const det = ctx.molde.detalle({ clave: 'tareas', etiqueta: 'Detalle de la tarea' });
+//   det.cuerpo.append(...); det.abrir(zona); … det.cerrar();
+export function detalle({ clave, titulo = null, pie = null, etiqueta = 'Detalle', alCerrar = null, inicial = 420, min = 320, max = 680 } = {}) {
+  const guardado = `mo-det:${clave}`;
+  const cuerpo = h('div', { class: 'mo-det-cuerpo' });
+  const tit = h('h2', {}, titulo || '');
+  const cab = titulo !== null ? h('div', { class: 'mo-det-cab' }, tit,
+    h('button', { type: 'button', class: 'mo-det-x', title: 'Cerrar (Esc)', 'aria-label': 'Cerrar', onclick: () => cerrar() }, icono('cerrar'))) : null;
+  const zonaPie = h('div', { class: 'mo-det-pie', hidden: !pie }, pie);
+  const asa = h('div', { class: 'mo-det-asa', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Cambiar el ancho', title: 'Arrastrá para cambiar el ancho' });
+  const nodo = h('aside', { class: 'mo-det', hidden: true, 'aria-label': etiqueta }, asa, h('div', { class: 'mo-det-caja' }, cab, cuerpo, zonaPie));
+  let anfitrion = null;
+  let ancho = inicial;
+  try { ancho = Number(localStorage.getItem(guardado)) || inicial; } catch { /* sin almacenamiento */ }
+  const ponerAncho = (px) => {
+    ancho = Math.round(Math.min(max, Math.max(min, px)));
+    nodo.style.setProperty('--mo-det-ancho', `${ancho}px`);
+    anfitrion?.style.setProperty('--mo-det-ancho', `${ancho}px`);
+    return ancho;
+  };
+  asa.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    nodo.classList.add('ajustando');
+    const borde = nodo.getBoundingClientRect().right;
+    const mover = (ev) => ponerAncho(borde - ev.clientX);
+    const soltar = (ev) => {
+      removeEventListener('pointermove', mover); removeEventListener('pointerup', soltar);
+      nodo.classList.remove('ajustando');
+      try { localStorage.setItem(guardado, String(ponerAncho(borde - ev.clientX))); } catch { /* sin almacenamiento */ }
+    };
+    addEventListener('pointermove', mover); addEventListener('pointerup', soltar);
+  });
+  function abrir(donde) {
+    anfitrion = donde || anfitrion;
+    if (anfitrion && !nodo.isConnected) anfitrion.append(nodo);
+    nodo.hidden = false;
+    anfitrion?.classList.add('mo-con-det');
+    ponerAncho(ancho);
+  }
+  function cerrar() {
+    if (nodo.hidden) return;
+    nodo.hidden = true;
+    anfitrion?.classList.remove('mo-con-det');
+    cuerpo.replaceChildren();
+    alCerrar?.();
+  }
+  return {
+    nodo, cuerpo, abrir, cerrar,
+    abierto: () => !nodo.hidden,
+    ponerTitulo: (t) => { tit.textContent = t; },
+    ponerPie: (...nodos) => { zonaPie.replaceChildren(...nodos.flat().filter(Boolean)); zonaPie.hidden = !zonaPie.childElementCount; },
+    reajustar: () => ponerAncho(ancho),
+  };
 }
 
 // Un texto tenue para cuando un panel no tiene nada.

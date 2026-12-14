@@ -10,7 +10,7 @@
 import { pantallaResumen, cargarEstilos } from './vistas.js';
 import { crearModelo } from './datos.js';
 import { panelesResumen } from './pc.js';
-import { leerAjustes, clima } from './dia.js';
+import { leerAjustes, clima, pantallaConfig } from './dia.js';
 
 export default {
   id: 'resumen',
@@ -36,6 +36,14 @@ export default {
   },
 
   pantalla(contenedor, ctx, sub = []) {
+    // Desde 0.49 la configuración del aviso del día y el tiempo está en Configuración › Inicio.
+    if (sub[0] === 'config') { ctx.navegar('ajustes/inicio'); return undefined; }
     return pantallaResumen(contenedor, ctx, sub);
+  },
+
+  // Configuración › Inicio (no tiene pestaña propia: el Resumen vive dentro del Inicio).
+  configuracionInicio(contenedor, ctx) {
+    cargarEstilos();
+    return pantallaConfig(contenedor, ctx);
   },
 };

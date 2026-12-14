@@ -537,7 +537,7 @@ export async function pantallaPendientes(ctx, m, d, main) {
   const partes = [
     cabecera(ctx, { titulo: 'Para revisar', marca: ic('clip'), volver: { href: '#/bitacora', texto: 'Bitácora' } }),
     zona,
-    !d.ajuste('gemini')?.api ? h('p', { class: 'nota bt-or-aviso' }, 'Para que la app lea los archivos sola, poné tu clave de Gemini en ', h('a', { href: '#/bitacora/ajustes' }, 'Configurar Bitácora'), '. Sin clave igual podés ordenarlos a mano.') : null,
+    !d.ajuste('gemini')?.api ? h('p', { class: 'nota bt-or-aviso' }, 'Para que la app lea los archivos sola, poné tu clave de Gemini en ', h('a', { href: '#/ajustes/claves' }, 'Configuración › Claves'), '. Sin clave igual podés ordenarlos a mano.') : null,
     lista.length || sinLeer.length ? h('h2', { class: 'bt-or-sec' }, 'Falta elegir dónde va', h('span', { class: 'bt-or-num' }, String(lista.length))) : null,
     lista.length
       ? h('div', { class: 'bt-or-lista' }, lista.map(p => {
@@ -1055,7 +1055,7 @@ export function seccionArchivos(ctx, m, d) {
       ctx.aviso(`Clave guardada, pero falló la prueba: ${e.message}`, { duracion: 8000 });
     }
   };
-  return h('section', { class: 'tarjeta' }, h('h2', {}, 'Archivos para ordenar'),
+  return h('section', { class: 'tarjeta' }, h('h2', {}, 'Gemini (lee archivos y recetas)'),
     h('p', { class: 'nota' }, 'La app lee cada archivo con Gemini y te propone nombre, carpeta y datos. La clave se saca gratis en ', h('a', { href: 'https://aistudio.google.com/app/apikey', target: '_blank', rel: 'noopener' }, 'Google AI Studio'), ' (botón "Create API key") y se guarda en tu cuenta.'),
     h('label', { class: 'fila-campo' }, h('span', { class: 'etiqueta-campo' }, 'Clave de Gemini'), clave),
     h('div', { class: 'botonera' }, h('button', { type: 'button', class: 'boton principal', onclick: probar }, 'Guardar y probar')),

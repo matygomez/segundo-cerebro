@@ -245,7 +245,7 @@ function pintarNueva(cuerpo, ctx, m, d, repintar) {
     const armar = async (boton) => {
       let texto = ui.pegado.trim();
       if (!texto) { ctx.aviso('Pegá la receta primero'); return; }
-      if (!(await ctx.existeAccion('gemini-preguntar')) || !(await ctx.pedir('gemini-hay-clave').catch(() => false))) { ctx.aviso('Falta la clave de Gemini: se carga en Configurar Bitácora.'); return; }
+      if (!(await ctx.existeAccion('gemini-preguntar')) || !(await ctx.pedir('gemini-hay-clave').catch(() => false))) { ctx.aviso('Falta la clave de Gemini: se carga en Configuración › Claves.'); return; }
       boton.disabled = true; boton.textContent = 'Armando…';
       try {
         if (/^https?:\/\/\S+$/.test(texto)) {
