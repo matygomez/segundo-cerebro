@@ -5,7 +5,8 @@ U='http://localhost:8765/'; S='capturas/'; ok=[0]; mal=[]
 def chk(c, t):
   if c: ok[0]+=1
   else: mal.append(t); print('FALLA', t)
-hoy=datetime.date.today()
+# Fecha fija: con cierre del 1 al 15 el resumen toma el nombre del mes anterior (regla de Finanzas), así que se usa el 25.
+hoy=datetime.date(2026,10,25)
 def f(n): return (hoy+datetime.timedelta(days=n)).isoformat()
 SEED=f"""async()=>{{const D=await import('/js/core/datos.js');const c=n=>D.coleccion('finanzas',n);
  const cat0=await c('categorias').crear({{nombre:'Super',tipo:'variable',orden:1}}); const cat={{id:cat0.id||cat0}};
@@ -21,6 +22,7 @@ with sync_playwright() as p:
   for w in (390,1366):
     cx=b.new_context(viewport={'width':w,'height':850}, is_mobile=w<600, has_touch=w<600); page=cx.new_page(); err=[]
     page.on('pageerror',lambda e: err.append(str(e)))
+    page.clock.set_fixed_time(datetime.datetime(2026,10,25,12,0))
     page.goto(U); page.wait_for_timeout(1500); page.evaluate(SEED)
     page.goto(U+'#/finanzas/detalle/credito'); page.reload(); page.wait_for_timeout(2500)
     bt=page.locator('.fz-ctrl-abrir'); chk(bt.count()==1, 'botón Controlar resumen al lado de la tarjeta')

@@ -38,9 +38,11 @@ with sync_playwright() as p:
     t=page.locator('main').inner_text()
     chk('resumen de noviembre' in t and 'Compra' in t, 'Crédito de noviembre muestra la compra de hoy')
     page.screenshot(path=S+f'tca_credito_{w}.png')
-    # Botón Gasto del Inicio: pestañas, valor por cuota
-    page.goto(U); page.wait_for_timeout(1500)
-    page.get_by_role('button', name='Gasto', exact=True).first.click(); page.wait_for_timeout(800)
+    # Botón Egreso (columna en la PC, botón + en el celular): pestañas, valor por cuota
+    page.goto(U+'#/finanzas'); page.wait_for_timeout(1500)
+    if w >= 900: page.locator('.pc-prin').first.click()
+    else: page.locator('.fab-cel-b').click(); page.wait_for_timeout(300); page.locator('.fab-cel-op button').first.click()
+    page.wait_for_timeout(800)
     dlg=page.locator('dialog[open]')
     chk(dlg.locator('.fz-tipos').count()==1, 'pestañas Gasto/Ingreso/Transferencia')
     chk(not dlg.get_by_text('"Ya pagado" es para gastos').is_visible(), 'nota de Ya pagado oculta')

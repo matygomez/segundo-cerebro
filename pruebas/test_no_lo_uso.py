@@ -37,11 +37,11 @@ with sync_playwright() as p:
     dlg.get_by_role('button', name='Deshacer').click(); page.wait_for_timeout(1200)
     chk(num(page.locator('.fz-disponible-valor').first.inner_text())==d0, 'deshacer vuelve a reservar')
     # Flechas
-    nxt=page.locator('.fz-mes button[aria-label="Mes siguiente"]').first; prv=page.locator('.fz-mes button[aria-label="Mes anterior"]').first
+    nxt=page.locator('.pc-mes button[aria-label="Mes siguiente"]:visible, .mes-cel button[aria-label="Mes siguiente"]:visible').first; prv=page.locator('.pc-mes button[aria-label="Mes anterior"]:visible, .mes-cel button[aria-label="Mes anterior"]:visible').first
     chk(nxt.is_disabled(), 'no avanza más allá del último mes con datos')
-    prv.click(); page.wait_for_timeout(600); prv=page.locator('.fz-mes button[aria-label="Mes anterior"]').first
+    prv.click(); page.wait_for_timeout(600); prv=page.locator('.pc-mes button[aria-label="Mes anterior"]:visible, .mes-cel button[aria-label="Mes anterior"]:visible').first
     chk(not prv.is_disabled(), 'octubre: se puede ir atrás'); prv.click(); page.wait_for_timeout(600)
-    chk(page.locator('.fz-mes button[aria-label="Mes anterior"]').first.is_disabled() and 'Septiembre' in page.locator('.fz-mes-centro').first.inner_text(), 'septiembre es el primero')
+    chk(page.locator('.pc-mes button[aria-label="Mes anterior"]:visible, .mes-cel button[aria-label="Mes anterior"]:visible').first.is_disabled() and 'Sep' in page.locator('.pc-mes-c:visible, .mes-cel-c:visible').first.inner_text(), 'septiembre es el primero')
     page.screenshot(path=S+f'tnlu_{w}.png')
     chk(not err, f'errores: {err}')
     cx.close()

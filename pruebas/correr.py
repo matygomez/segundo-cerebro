@@ -15,6 +15,7 @@ PRUEBAS = [
     'test_bit.py', 'test_bit3.py', 'test_bit4.py', 'test_carpeta.py', 'test_espejo.py', 'test_ordenar.py',
     'test_revisar_lateral.py', 'test_sin_analizar.py', 'test_visor_zoom.py',
     'test_fondo_futuro.py', 'test_fondo_sobra.py', 'test_hist_pres.py',
+    'test_credito_mes.py', 'test_cuotas_ajuste.py', 'test_futuros.py', 'test_no_lo_uso.py', 'test_tarjeta_mes.py', 'test_022.py',
     'servidor/t_sync.py', 'servidor/t_cuenta.py', 'servidor/t_drive.py',
     # Node (Playwright)
     'tareas-pc/interaccion.js',

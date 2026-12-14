@@ -40,7 +40,7 @@ with sync_playwright() as p:
     chk(page.evaluate('document.documentElement.scrollWidth')<=w, 'sin scroll de costado')
     page.screenshot(path=S+f'tfut_oct_{w}.png')
     # Noviembre
-    page.locator('.fz-mes button, button[aria-label*="siguiente" i]').last.click(); page.wait_for_timeout(1200)
+    page.locator('.pc-mes button[aria-label="Mes siguiente"]:visible, .mes-cel button[aria-label="Mes siguiente"]:visible').first.click(); page.wait_for_timeout(1200)
     fila=page.locator('.fz-subcuenta[data-id]').filter(has_text='Galicia').first; t=fila.inner_text(); print(t.replace('\n',' | '))
     chk('2.700.000' in t and '5.600.000' in t, 'noviembre: arranca en lo de fin de octubre y suma el sueldo')
     disp=num(page.locator('.fz-disponible-valor').first.inner_text()); chk(disp==5600000, f'disponible de noviembre {disp}')

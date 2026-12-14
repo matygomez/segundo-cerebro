@@ -13,7 +13,7 @@ Si falta Playwright: `pip install playwright --break-system-packages` (la versi�
 | Inicio | test_inicio_pc |
 | Hábitos y metas + Planificador | test_020 |
 | Bitácora | test_bit, test_bit3, test_bit4, test_carpeta, test_espejo, test_ordenar, test_revisar_lateral, test_sin_analizar, test_visor_zoom |
-| Finanzas | test_fondo_futuro, test_fondo_sobra, test_hist_pres |
+| Finanzas | test_fondo_futuro, test_fondo_sobra, test_hist_pres, test_credito_mes, test_cuotas_ajuste, test_futuros, test_no_lo_uso, test_tarjeta_mes, test_022 (controlar resumen) |
 
 Ojo: `tareas-pc/interaccion.js` usa tareas con hora de hoy (tarde y noche); corrida después de las ~18 h falla "Hoy: momentos sin número" porque esas tareas ya pasaron a Vencidas. No es un error de la app (pasa igual en 0.48).
 
@@ -23,4 +23,4 @@ Datos de ejemplo compartidos: `semilla_tareas.py` (Tareas, `U`, `chk`) y `semill
 Dejaron de andar antes de 0.48 porque buscan pantallas que cambiaron (Finanzas PC 0.39, Inicio y celular 0.41–0.42,
 Calendario en Semana) o un archivo que nunca se subió (`test_080.py`). Quedan como referencia de qué revisaban:
 al pasar cada módulo al molde nuevo, se reescriben sus pruebas y salen de `viejas/`.
-Compras (test_compras) quedó acá porque el módulo está apagado.
+Compras (test_compras) quedó acá porque el módulo está apagado. Las de Finanzas ya se rehicieron (0.49). Las que quedan prueban pantallas que ya no existen (botones rápidos del Inicio, Inicio y hojas viejas de Tareas, avisos viejos del Resumen, Bitácora vieja del celular) o dependen de `test_080.py`, que se perdió: se reescriben cuando se toque cada parte.
