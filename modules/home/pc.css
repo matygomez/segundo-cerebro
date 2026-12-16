@@ -169,3 +169,8 @@
   .ip-cel .btp-p { flex: none; width: 118px; height: 168px; }
   @media (prefers-reduced-motion: reduce) { .ip-cel .ip-card { animation: none !important; } }
 }
+/* Configuración › Inicio › Tiempo (0.52) */
+.ic-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.ic-chip { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--linea); background: var(--superficie-2); color: var(--tinta); font: inherit; font-size: 0.84rem; cursor: pointer; }
+.ic-chip.on { border-color: var(--laton); color: var(--laton); }
+.ic-fila { display: flex; gap: 8px; margin-bottom: 8px; } .ic-fila input { flex: 1; min-width: 0; }

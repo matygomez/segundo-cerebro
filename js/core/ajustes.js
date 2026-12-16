@@ -329,7 +329,7 @@ export function pantallaAjustes(contenedor) {
   contenedor.replaceChildren(pantalla(PANELES[seccion], { clase: 'aj', columnas: seccion === 'inicio' ? 2 : 3, llenar: false }));
   // Claves de servicios: cada módulo que usa una (Gemini, TMDB…) dibuja la suya acá (contrato claves() en registro.js).
   const limpiezas = [];
-  // Inicio: los módulos que viven dentro del Inicio (el Resumen) suman sus paneles acá (configuracionInicio).
+  // Inicio: los módulos que suman opciones del Inicio (el tiempo) ponen sus paneles acá (configuracionInicio).
   if (seccion === 'inicio') {
     const grilla = contenedor.querySelector('.mo-grilla');
     cargarTodos().then(async (defs) => {

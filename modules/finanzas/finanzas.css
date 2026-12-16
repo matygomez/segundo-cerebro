@@ -808,3 +808,20 @@ dialog.fz-hoja.fz-ctrl { max-width: 30rem; width: calc(100vw - 1.5rem); }
   .fz-mov-cel .fz-filtro-todos { margin: 0; padding: 0; min-height: 0; white-space: nowrap; }
 }
 .fz-disp-pc .fz-cuadro-der { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* Inicio: "Tu mes y patrimonio" (inicio.js, 0.52) */
+.fzi-pat { display: flex; align-items: center; gap: 12px; height: 62px; flex: none; }
+.fzi-pat-n { font-family: var(--fuente-titulo); font-size: 26px; font-weight: 600; line-height: 1; white-space: nowrap; }
+.fzi-pat small { font-size: 11px; } .fzi-pat small span { color: var(--tinta-2); }
+.fzi-curva { flex: 1; height: 100%; min-width: 0; }
+.fzi-area { fill: var(--verde); opacity: 0.14; } .fzi-linea { fill: none; stroke: var(--verde); stroke-width: 1.8; }
+.fzi-hbar { display: grid; grid-template-columns: minmax(0, 1fr) 70px 50px; align-items: center; gap: 8px; font-size: 12px; padding: 2px 0; }
+.fzi-hn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .fzi-hn small { color: var(--tinta-2); margin-left: 4px; }
+.fzi-hbar .ip-barra { height: 5px; }
+.fzi-d { font-size: 10.5px; text-align: right; font-variant-numeric: tabular-nums; color: var(--tinta-2); }
+.fzi-d.ip-mal { color: var(--rojo); } .fzi-d.ip-ok { color: var(--verde); }
+@media (max-height: 780px) { .fzi-pat { height: 50px; } .fzi-pat-n { font-size: 22px; } }
+
+/* Nuevo gasto: "¿De quién es?" en tres partes iguales a todo el ancho (0.52) */
+.fz-de { display: flex; width: 100%; }
+.fz-de button { flex: 1; text-align: center; }

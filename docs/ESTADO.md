@@ -65,10 +65,8 @@ Fuera de `MODULOS` (pedido de Matías: empezar de cero). Desde 0.51 un hábito e
 ## Familia (`modules/familia`, 0.51)
 Semana (horarios de la pareja y de Matías con home office, jardín, quién deja/retira/cuida, almuerzo y cena con casa/afuera, mensaje de WhatsApp por día, casos especiales con personas de confianza), Comidas (listado, comodines, "antes" → tareas, repetir la semana pasada), Configuración › Familia. Datos: `config`, `semanas`, `sinclase`, `comidas`. Manda tareas `familia:` (área Familia). Pide base-horario, calendario-items (feriados), revision-ultima, habitos-de-area, gastos-por-persona. Da `familia-semana`, `familia-guardar-semana`.
 
-## Resumen (`modules/resumen`)
-Hoy (`dia.js`: tiempo Open-Meteo por GPS o ciudad, tareas/vencimientos/hábitos de hoy, cumpleaños), Semana (revisión guiada de 7 pasos con foco), Mes (KPIs, lo mejor, gastos, hábitos, áreas, cierre), Estadísticas, Configurar (nombre del saludo, hora, lugar, "Relanzar el panel"; noticias sacadas por pedido de Matías).
-PC y celular (0.41/0.42): fuera de la barra (`fueraDePC` en modulos.js), vive en el Inicio (`pc.js`: clima, aviso, Tu mes); sin pestaña Hoy y Estadísticas al final del Mes; acción `resumen-clima`. Configurar se abre desde Configuración › Inicio.
-Inicio: un cuadro fijo arriba de todo (`arriba` en `js/core/inicio.js`) que se desliza mes → semana → día; mes/semana hasta abrirlo o cerrarlo, día (desde la hora de Configurar) hasta "Ver mi día"/"Ahora no". Guarda `revisiones` (tipo `dia`) y `ajustes`. Acción: `resumen-foco`. Pide `cumpleanos`/`abrir-cumpleanos` a Tareas si existen.
+## Resumen — ELIMINADO en 0.52
+Se repartió: el tiempo es del Inicio (`home/clima.js`: panel `clima`, acción `clima-hoy`, Configuración › Inicio › Tiempo, ajustes del Inicio `clima`), "Tu mes y patrimonio" es de Finanzas (`finanzas/inicio.js`, lugar `mes`; el tiempo por área se lo pide a Tareas con `resumen-tareas`), la semana es la revisión del viernes (Tareas) y el globo de arriba es de Tareas. El aviso del día, la revisión vieja de 7 pasos, el cierre del mes viejo y las estadísticas se sacaron (pedido de Matías). `#/resumen…` lleva al Inicio (`js/app.js`). Revisión del mes: pendiente.
 
 ## Compras (`modules/compras`) — APAGADO en 0.48
 Fuera de `MODULOS` y de `sw.js` por pedido de Matías (nunca lo usó); el código queda intacto. Para volver: descomentar la línea en `js/modulos.js` y sumar sus archivos a `sw.js`.

@@ -7,6 +7,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { pantallaPC } from './pc.js';
+import { panelClima, configuracionClima, clima, leerLugar } from './clima.js';
 
 // Frases estoicas cortas (para que entren en una línea).
 const CITAS = [
@@ -61,6 +62,15 @@ export default {
   id: 'home',
   nombre: 'Inicio',
   sinColumna: true,   // en la PC no hay columna: todo entra en una pantalla
+
+  // El tiempo al lado de la fecha (desde 0.52; antes lo daba el Resumen).
+  panelesPC: (ctx) => [panelClima(ctx)],
+  // Configuración › Inicio › Tiempo.
+  configuracionInicio: (contenedor, ctx) => configuracionClima(contenedor, ctx),
+  acciones: {
+    // El tiempo de hoy sin pedir permiso de ubicación: { temp, codigo, max, min, lluvia, horas24 } o null (Mi día).
+    async 'clima-hoy'(_, ctx) { return clima(await leerLugar(ctx)).catch(() => null); },
+  },
 
   async pantalla(contenedor, ctx) {
     // Al pasar de celular a PC (o al revés) se vuelve a abrir el Inicio con la otra pantalla.

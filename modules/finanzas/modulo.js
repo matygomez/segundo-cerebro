@@ -13,6 +13,7 @@ const sumarMes = (mes) => { const [a, m] = mes.split('-').map(Number); const f =
 import { pantallaFinanzas, mesFinanzas, moverMesFinanzas, limitesDe } from './vistas.js';
 import { abrirMovimiento } from './formularios.js';
 import { cargarEstilos, ic } from './comun.js';
+import { panelMes } from './inicio.js';
 import { vistaConfig, SECCIONES_CONFIG } from './config.js';
 import { sincronizarRecordatorios, estadoRecordatorio, pagarRecordatorio } from './recordatorios.js';
 
@@ -119,6 +120,9 @@ export default {
       };
     });
   },
+
+  // Inicio: "Tu mes y patrimonio" (desde 0.52; el tiempo por área se lo pide a Tareas).
+  panelesPC: (ctx) => [panelMes(ctx)],
 
   acciones: {
     // Para Familia y la revisión del viernes (0.51): cuánto gastó cada uno entre dos fechas

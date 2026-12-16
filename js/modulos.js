@@ -7,7 +7,7 @@
 // línea acá. El orden de la lista es el orden del menú.
 // ─────────────────────────────────────────────────────────────
 
-export const VERSION = '0.51.0';
+export const VERSION = '0.52.0';
 
 export const MODULOS = [
   { id: 'home', nombre: 'Inicio', icono: 'inicio', archivo: './modules/home/modulo.js' },
@@ -19,7 +19,6 @@ export const MODULOS = [
   // { id: 'habitos', nombre: 'Hábitos', icono: 'habitos', archivo: './modules/habitos/modulo.js' },
   // Compras está apagada (pedido de Matías, 0.48.0): el código sigue en modules/compras por si vuelve.
   // { id: 'compras', nombre: 'Compras', icono: 'compras', archivo: './modules/compras/modulo.js' },
-  // En la PC vive dentro del Inicio (aviso arriba, Semana y Mes): no sale en la barra.
-  { id: 'resumen', nombre: 'Resumen', icono: 'resumen', archivo: './modules/resumen/modulo.js', fueraDePC: true },
-  // El Calendario pasó a Tareas › Mes en 0.50 (se abre también tocando la fecha en el Inicio).
+  // El Calendario pasó a Tareas › Mes en 0.50 y el Resumen se repartió en 0.52 (clima → Inicio,
+  // "Tu mes y patrimonio" → Finanzas, la semana → la revisión de Tareas, el globo → Tareas).
 ];

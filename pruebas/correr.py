@@ -11,7 +11,7 @@ REPO = os.path.dirname(AQUI)
 
 PRUEBAS = [
     # Python (Playwright)
-    'test_020.py', 'test_inicio_pc.py', 'test_widget_ventana.py',
+    'test_inicio_pc.py', 'test_widget_ventana.py',
     'test_bit.py', 'test_bit3.py', 'test_bit4.py', 'test_carpeta.py', 'test_espejo.py', 'test_ordenar.py',
     'test_revisar_lateral.py', 'test_sin_analizar.py', 'test_visor_zoom.py',
     'test_fondo_futuro.py', 'test_fondo_sobra.py', 'test_hist_pres.py',

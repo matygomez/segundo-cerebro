@@ -11,7 +11,6 @@ Si falta Playwright: `pip install playwright --break-system-packages` (la versi�
 | Servidor (Firebase falso en `servidor/fake/`) | servidor/t_sync (entrar, subir, traer, en vivo, registro muy grande), servidor/t_cuenta (perfil, salir), servidor/t_drive (orden de Drive, copia del día, salir borrando) |
 | Tareas | tareas-pc/interaccion.js (tildar, detalle, plegar, filtros, agregar, arrastrar), test_widget_ventana |
 | Inicio | test_inicio_pc |
-| Hábitos y metas + Planificador | test_020 |
 | Bitácora | test_bit, test_bit3, test_bit4, test_carpeta, test_espejo, test_ordenar, test_revisar_lateral, test_sin_analizar, test_visor_zoom |
 | Finanzas | test_fondo_futuro, test_fondo_sobra, test_hist_pres, test_credito_mes, test_cuotas_ajuste, test_futuros, test_no_lo_uso, test_tarjeta_mes, test_022 (controlar resumen) |
 

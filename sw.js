@@ -6,7 +6,7 @@
 // ARCHIVOS los módulos nuevos).
 // ─────────────────────────────────────────────────────────────
 
-const VERSION = 'sc-0.51.0';
+const VERSION = 'sc-0.52.0';
 
 const ARCHIVOS = [
   './',
@@ -69,18 +69,14 @@ const ARCHIVOS = [
   './modules/tareas/sistema.css',
   './modules/familia/modulo.js',
   './modules/familia/familia.css',
+  './modules/home/clima.js',
+  './modules/finanzas/inicio.js',
   './modules/tareas/mes.css',
   './modules/tareas/mes-paneles.js',
   './modules/habitos/modulo.js',
   './modules/habitos/modelo.js',
   './modules/habitos/vistas.js',
   './modules/habitos/habitos.css',
-  './modules/resumen/modulo.js',
-  './modules/resumen/datos.js',
-  './modules/resumen/vistas.js',
-  './modules/resumen/dia.js',
-  './modules/resumen/pc.js',
-  './modules/resumen/resumen.css',
   './modules/finanzas/modulo.js',
   './modules/finanzas/modelo.js',
   './modules/finanzas/comun.js',

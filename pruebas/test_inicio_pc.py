@@ -1,9 +1,9 @@
-# Inicio en la PC (0.41.0): franja con fecha/tiempo/memento y aviso del Resumen, paneles fijos, sin columna,
-# Resumen fuera de la barra y Estadísticas al final del Mes. El celular sigue con el Inicio de siempre.
+# Inicio en la PC (0.52): franja con fecha/tiempo/memento (el globo de la revisión solo si hay una pendiente),
+# paneles fijos de cada módulo, sin columna; el viejo Resumen lleva al Inicio. El celular, en una columna.
 from playwright.sync_api import sync_playwright
 import os
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
-exec(open('test_020.py').read().split("\nwith sync_playwright")[0])
+exec(open('viejas/test_020.py').read().split("\nwith sync_playwright")[0])
 exec(open('semilla_resumen.py').read())
 with sync_playwright() as p:
   b=p.chromium.launch()
@@ -20,12 +20,11 @@ with sync_playwright() as p:
     chk(page.evaluate("document.documentElement.scrollHeight<=innerHeight+2 && document.documentElement.scrollWidth<=innerWidth"), 'entra en una pantalla')
     chk(page.locator('.clp-ahora').count()==1, 'Mi día con la línea de ahora')
     chk(page.locator('.clp-sem .clp-dia').count()==7, 'semana de 7 días')
-    # Aviso: ocupa el lugar del memento; con "Ahora no" pasa al siguiente y al final quedan Semana y Mes.
-    chk(page.locator('.rsp-aviso').count()==1 and page.locator('.ip-mm').is_hidden(), 'aviso en lugar del memento')
-    for _ in range(3):
-      if page.locator('.rsp-b button:has-text("Ahora no")').count(): page.locator('.rsp-b button:has-text("Ahora no")').click(); page.wait_for_timeout(1200)
-    chk(page.locator('.rsp-aviso').count()==0 and page.locator('.ip-mm').is_visible(), 'sin avisos vuelve el memento')
-    chk(page.locator('.ip-aviso a:has-text("Semana")').count()==1 and page.locator('.ip-aviso a:has-text("Mes")').count()==1, 'botones Semana y Mes')
+    # 0.52: sin revisión pendiente no hay globo arriba y se ve el memento; el tiempo es del Inicio,
+    # "Quién quiero ser" de Tareas y "Tu mes y patrimonio" de Finanzas.
+    chk(page.locator('.id-globo').count()==0 and page.locator('.ip-mm').is_visible(), 'sin revisión pendiente: memento (sin globo)')
+    chk(page.locator('.ip-habitos h2').inner_text()=='Quién quiero ser', 'Quién quiero ser en el lugar de hábitos')
+    chk(page.locator('.ip-mes .ip-sec').count()>=1, 'Tu mes y patrimonio desde Finanzas')
     # Tocar un día de la semana lo muestra en Mi día; "Hoy" vuelve.
     page.locator('.clp-dia:not(.hoy)').first.click(); page.wait_for_timeout(800)
     chk(page.locator('.ip-dia h2').inner_text()!='Mi día', 'otro día en Mi día')
@@ -33,7 +32,7 @@ with sync_playwright() as p:
     chk(page.locator('.ip-dia h2').inner_text()=='Mi día', 'vuelve a hoy')
     page.screenshot(path=S+f'inicio_pc_{w}.png')
     page.goto(U+'#/resumen/mes'); page.wait_for_timeout(2500)
-    chk(page.locator('.rs-est-tit').count()==1, 'Estadísticas al final del Mes')
+    chk(page.evaluate('location.hash')=='#/home', 'el viejo Resumen lleva al Inicio')
     print(w, err[:3]); chk(not err, 'sin errores')
     cx.close()
   cx=b.new_context(viewport={'width':390,'height':844}, is_mobile=True, has_touch=True); page=cx.new_page()

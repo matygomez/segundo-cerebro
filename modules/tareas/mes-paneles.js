@@ -2,7 +2,7 @@
 // Paneles del Inicio en la PC: "Mi día" (hora por hora, de 0 a 24, con la
 // línea de ahora que baja sola) y "Esta semana" (tocar un día lo muestra en
 // Mi día). Lo de cada día se lo pide a Tareas (calendario-items); la
-// temperatura de cada hora, al Resumen (resumen-clima), si está.
+// temperatura de cada hora, al Inicio (clima-hoy), si está.
 // ─────────────────────────────────────────────────────────────
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -43,7 +43,7 @@ export function panelesCalendario(ctx, { leerConfig, cargarEstilos }) {
         // Celular (0.44): en vez del horario dibujado va una lista con hora y título (sin desplazamiento propio,
         // que trababa el deslizar de la pantalla) y una línea roja donde está "ahora".
         let temps = null;
-        try { if (await ctx.existeAccion('resumen-clima')) temps = (await ctx.pedir('resumen-clima', {}))?.horas24 || null; } catch { temps = null; }
+        try { if (await ctx.existeAccion('clima-hoy')) temps = (await ctx.pedir('clima-hoy', {}))?.horas24 || null; } catch { temps = null; }
         async function pintar() {
           const dia = estado.dia, hoy = hoyISO(), esHoy = dia === hoy;
           const f = deISO(dia);

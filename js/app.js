@@ -30,6 +30,8 @@ let turno = 0;
 function leerRuta() {
   let partes = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   // El Calendario pasó a Tareas › Mes (0.50): los enlaces viejos siguen andando (y la dirección se corrige).
+  // El Resumen dejó de existir en 0.52: sus enlaces viejos van al Inicio.
+  if (partes[0] === 'resumen') { partes = ['home']; history.replaceState(null, '', '#/home'); }
   if (partes[0] === 'calendario') {
     partes = ['tareas', ...(partes[1] === 'semana' ? ['proximos'] : ['mes', ...partes.slice(1).filter(x => x !== 'mes')])];
     history.replaceState(null, '', `#/${partes.join('/')}`);

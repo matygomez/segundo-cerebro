@@ -80,7 +80,7 @@ export function seccionInicio(seccion) {
         h('span', {}, vida, h('span', { class: 'nota' }, ' años'))),
     ];
 
-    // El aviso del día y el tiempo (Resumen) van en sus propios paneles, al lado (configuracionInicio).
+    // El tiempo (Inicio) va en su propio panel, al lado (configuracionInicio).
     seccion.replaceChildren(...memento.slice(1));
   }
 
