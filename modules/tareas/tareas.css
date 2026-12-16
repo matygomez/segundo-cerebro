@@ -678,3 +678,5 @@ dialog.tr-hoja-editor { scroll-padding-bottom: 6rem; }
 .ventana-tarea-notas { margin-top: 0.75rem; padding: 0.5rem 0.7rem; border-radius: 10px; background: var(--superficie-2); color: var(--tinta-2); font-size: 0.92rem; white-space: pre-wrap; max-height: 9rem; overflow: auto; }
 .ventana-tarea-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 1rem; }
 .ventana-tarea-botones .completar { grid-column: 1 / -1; padding-block: 0.8rem; font-size: 1.05rem; background: var(--laton); border-color: var(--laton); color: #1A1408; }
+/* Detalle: Fecha · Desde · Hasta (0.51) */
+.tr-dos.tr-tres { grid-template-columns: 1.3fr 1fr 1fr; }

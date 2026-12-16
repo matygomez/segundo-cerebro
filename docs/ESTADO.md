@@ -41,7 +41,7 @@ Fijos: botón "No lo uso más este mes" (cat.cerrados): el presupuesto del mes q
 Disponible de un mes: el fondo para crédito se mira a fin de ese mes (`planCredito(hasta)`), así una transferencia al fondo ya cargada no se descuenta dos veces.
 Crédito: si el fondo cubre todo, dice cuánto sobra (`plan.sobra`).
 Crédito: "Controlar resumen" por tarjeta (tildar gastos/cuotas, total del banco, agregar faltante; `control.js`; Repartir muestra "Máximo pendiente", guarda `movimientos.controlado` y `creditos.totalBanco`).
-Acciones: `recordatorio-estado, recordatorio-pagar, nuevo-gasto, metas-cuentas, metas-valor, resumen-finanzas`.
+Gasto con "¿De quién es?" (`de`: vos | pareja | familia, 0.51). Acciones: `recordatorio-estado, recordatorio-pagar, nuevo-gasto, metas-cuentas, metas-valor, resumen-finanzas, gastos-por-persona`.
 
 ## Bitácora (`modules/bitacora`)
 Carpetas y bases (campos tipo Notion), notas Markdown, plantillas, recordatorios, espejo .md en Drive (todos en `Bitácora/Lecturas/<carpetas>`; afuera solo los archivos subidos: el espejo MUEVE el original desde `bitacora/adjuntos` (`original:` en espejo.js; sin copia), y vuelve ahí si la nota sale de la lista), Filmoteca (TMDB). Carpetas: botón lista ↔ miniaturas (por dispositivo, `bt-vista:<id>`; miniatura de Google vía `ctx.archivos.urlMiniatura`, pedida cada vez, nada guardado). "Para revisar" cuenta `d.totalRevisar` (pendientes + ya ubicados sin confirmar).
@@ -52,10 +52,18 @@ Acciones: `abrir-nota, metas-carpetas, metas-contar, resumen-bitacora, gemini-pr
 ## Calendario → Tareas › Mes (0.50)
 Ya no es módulo: vive en `modules/tareas/mes.js` (+ `mes.css`, `mes-paneles.js` = Mi día y Esta semana del Inicio, `panelesPC` de Tareas). Ruta `#/tareas/mes[/AAAA-MM-DD]`; las viejas `#/calendario…` se corrigen en `js/app.js` (`leerRuta`). Columna de Tareas con el mes y sus flechas (`columnaMes`); configuración en Configuración › Tareas › Mes (ajustes `config-pc`/`config-cel` de Tareas; la del viejo Calendario no se migró). Tareas › Vistas: Resumen, Hoy, Semana (ex Próximos, ruta `proximos`), Mes, Bandeja.
 
-## Hábitos y metas (`modules/habitos`)
-Hoy (pendientes de días anteriores; tocar = hecho; deslizar ← no / → descanso con confirmación; lo marcado se agrupa y se corrige desde el historial),
-Hábitos, Metas (a mano, hitos, hábito, Bitácora, Finanzas, Tareas; ritmo), Estadísticas (carrusel, mapa 6 meses), Configurar.
-Acciones: `resumen-habitos, resumen-rachas, resumen-metas`.
+## Hábitos y metas (`modules/habitos`) — APAGADO en 0.51
+Fuera de `MODULOS` (pedido de Matías: empezar de cero). Desde 0.51 un hábito es una tarea que se repite con "Es un hábito" (Tareas) y las metas son de cada sector (Tareas › metas). El código queda por si vuelve.
+
+## Sistema integrado (0.51, en Tareas)
+- **Tu base** (`tareas/base.js`, Configuración › Tareas › Tu base, ajustes `base`): dormir, comidas, trabajo con viaje → bloqueos `base:` (aviso, con recordatorio, 14 días, área por nombre `nombre:<área>`). Nada automático hasta guardar Tu base (`baseGuardada`).
+- **Semana** (ex Próximos) hora por hora con eje único (`armar-semana.js` `lineaDia`/`ejeHoras`/`fijosDelDia`); "★ Armar la semana" (4 pasos, `semana: {lunes, principal, terminada, estimado}`, reserva +30 min); Hoy › "★ Las 3 de la semana", "Cerrar el día" (`paraSemana`), "Día difícil" (ajustes `dias-dificiles`), "Para reubicar" (`paraReubicar`).
+- **Hábitos/metas/identidad** (`identidad.js`): `habito: {minima, minMin, frena, planB}`, `minimaHechas`, `minimaHoy`/`completaHoy`; metas en `tareas/metas`, suman tareas con `meta`; frase por área (`area.frase`); panel Inicio "Quién quiero ser" (lugar habitos); Configuración › Tareas › Quién quiero ser. Editor: Desde/Hasta (duración), "Es un hábito", "Suma a la meta", "¿Hoy te cuesta?".
+- **Revisión del viernes** (`revision.js`, `tareas/revisiones`): Semana › Revisión y globo del Inicio (lugar aviso, `panelGlobo`); 5 pasos; tarea `revision:` el viernes una hora antes de la cena; no revisadas; historial; "Esta semana cambiás" en Hoy.
+- Acciones nuevas: `base-horario`, `revision-ultima`, `habitos-de-area`. CSS en `tareas/sistema.css`.
+
+## Familia (`modules/familia`, 0.51)
+Semana (horarios de la pareja y de Matías con home office, jardín, quién deja/retira/cuida, almuerzo y cena con casa/afuera, mensaje de WhatsApp por día, casos especiales con personas de confianza), Comidas (listado, comodines, "antes" → tareas, repetir la semana pasada), Configuración › Familia. Datos: `config`, `semanas`, `sinclase`, `comidas`. Manda tareas `familia:` (área Familia). Pide base-horario, calendario-items (feriados), revision-ultima, habitos-de-area, gastos-por-persona. Da `familia-semana`, `familia-guardar-semana`.
 
 ## Resumen (`modules/resumen`)
 Hoy (`dia.js`: tiempo Open-Meteo por GPS o ciudad, tareas/vencimientos/hábitos de hoy, cumpleaños), Semana (revisión guiada de 7 pasos con foco), Mes (KPIs, lo mejor, gastos, hábitos, áreas, cierre), Estadísticas, Configurar (nombre del saludo, hora, lugar, "Relanzar el panel"; noticias sacadas por pedido de Matías).

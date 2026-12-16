@@ -77,9 +77,17 @@ export function abrirMovimiento(ctx, m, d, tipo, mov = null, base = {}) {
     valorCuota.addEventListener('blur', () => { const vc = evaluarCuenta(valorCuota.value); if (vc > 0) valorCuota.value = textoImporte(vc); });
     importe.addEventListener('input', () => { desdeCuota = false; });
     [medio, cuotas, importe, fecha].forEach(x => x.addEventListener('input', actualizar));
+    // De quién es el gasto (0.51): mío, de mi pareja o de la familia. Familia lo muestra por persona.
+    const de = h('span', { class: 'seg-vis fz-de', role: 'group', 'aria-label': 'De quién es' });
+    let deValor = ['vos', 'pareja', 'familia'].includes(v.de) ? v.de : 'vos';
+    const pintarDe = (pareja = 'mi pareja') => de.replaceChildren(...[['vos', 'Mío'], ['pareja', `De ${pareja}`], ['familia', 'Familia']].map(([k, t]) =>
+      h('button', { type: 'button', class: k === deValor ? 'activo' : '', 'aria-pressed': String(k === deValor), onclick: () => { deValor = k; pintarDe(pareja); } }, t)));
+    pintarDe();
+    ctx.existeAccion?.('familia-semana').then(si => si && ctx.pedir('familia-semana', {}).then(r => r?.pareja && pintarDe(r.pareja))).catch(() => {});
     filas.push(campo(ctx, 'Pagado con', medio), ...(esAjuste ? [] : [notaYaPagado]),
       filaCuotas, filaVencidas, ayudaResumen,
-      esAjuste ? h('p', { class: 'nota' }, 'Categoría: Ajuste sin detalle') : h('div', { class: 'fila-campo' }, h('span', { class: 'etiqueta-campo' }, 'Categoría'), cat.elemento));
+      esAjuste ? h('p', { class: 'nota' }, 'Categoría: Ajuste sin detalle') : h('div', { class: 'fila-campo' }, h('span', { class: 'etiqueta-campo' }, 'Categoría'), cat.elemento),
+      esAjuste ? null : campo(ctx, '¿De quién es?', de));
     setTimeout(actualizar);
     validar = () => {
       if (!medio.value) return 'Elegí con qué se pagó. Si no hay cuentas, crealas desde Configurar Finanzas (⚙).';
@@ -95,6 +103,7 @@ export function abrirMovimiento(ctx, m, d, tipo, mov = null, base = {}) {
         cuotasPagadas: 0,
         sinDescontar: s.tipo === 'y',
         categoriaId: esAjuste ? AJUSTE : cat.valor(),
+        de: deValor,
       };
     };
   } else if (tipo === 'ingreso') {

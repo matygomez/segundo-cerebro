@@ -7,6 +7,7 @@
 // En la PC, dentro de Tareas, se muestra al costado de la lista.
 // ─────────────────────────────────────────────────────────────
 
+import { camposHabito, bloqueHoyMeCuesta, campoMeta } from './identidad.js';
 import { REPETICIONES, FECHAS_FILTRO } from './modelo.js';
 
 // Reemplaza el contenido aceptando listas y salteando vacíos.
@@ -177,6 +178,10 @@ export function abrirEditor(ctx, m, d, tarea = null, base = {}, opciones = {}) {
   // ── Fecha ──
   const fecha = h('input', { type: 'date', value: t.fecha || '' });
   const hora = h('input', { type: 'time', value: t.hora || '' });
+  const aM = (x) => { const [a1, b1] = String(x).split(':').map(Number); return a1 * 60 + (b1 || 0); };
+  const aH = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const hasta = h('input', { type: 'time', value: t.hora && Number(t.duracion) ? aH(aM(t.hora) + Number(t.duracion)) : '' });
+  hora.addEventListener('change', () => { if (hora.value && !hasta.value) hasta.value = aH(aM(hora.value) + (Number(t.duracion) || 30)); });
   // Una sola fecha; con la casilla, la tarea queda oculta de las listas hasta ese día.
   const ocultar = h('input', { type: 'checkbox', checked: !!t.inicio });
   const filaOcultar = h('label', { class: 'fila-campo casilla tr-ocultar' }, ocultar, h('span', { class: 'etiqueta-campo' }, 'Ocultar hasta ese día'));
@@ -273,6 +278,8 @@ export function abrirEditor(ctx, m, d, tarea = null, base = {}, opciones = {}) {
   const filaCada = fila('Cada cuántos', repCada);
   const ajustarCada = () => { filaCada.hidden = !REPETICIONES.find(r => r.valor === repTipo.value)?.unidad; };
   repTipo.addEventListener('change', ajustarCada); ajustarCada();
+  const hab = camposHabito(h, t);
+  const met = campoMeta(h, t, ctx);
   const etiquetas = h('input', { type: 'text', value: (t.etiquetas || []).join(', '), placeholder: 'Separadas por coma', autocomplete: 'off' });
   const duracion = h('input', { type: 'number', min: 0, step: 5, inputmode: 'numeric', value: t.duracion || '', placeholder: 'Minutos' });
   const recordatorio = h('input', { type: 'datetime-local', value: t.recordatorio || '' });
@@ -413,7 +420,9 @@ export function abrirEditor(ctx, m, d, tarea = null, base = {}, opciones = {}) {
       repeticion: repTipo.value ? { tipo: repTipo.value, cada: Math.max(1, Number(repCada.value) || 1) } : null,
       etiquetas: etiquetas.value.split(',').map(x => x.trim().replace(/^#/, '')).filter(Boolean),
       adjuntos,
-      duracion: duracion.value ? Number(duracion.value) : '',
+      habito: hab.valor(),
+      meta: met.valor(),
+      duracion: hora.value && hasta.value && aM(hasta.value) > aM(hora.value) ? aM(hasta.value) - aM(hora.value) : (duracion.value ? Number(duracion.value) : ''),
       recordatorio: recordatorio.value,
       areaId: t.padreId ? t.areaId : area.value,
       proyectoId: t.padreId ? t.proyectoId : (filaProyecto.hidden ? '' : proyecto.value),
@@ -447,7 +456,8 @@ export function abrirEditor(ctx, m, d, tarea = null, base = {}, opciones = {}) {
       notas.el,
       bloque('Subtareas', listaSub,
         h('div', { class: 'tr-nueva-sub' }, nuevaSub, h('button', { type: 'button', class: 'boton-icono', 'aria-label': 'Agregar subtarea', onclick: agregarSub }, icono('mas')))),
-      h('div', { class: 'tr-dos' }, fila('Fecha', fecha), fila('Hora', hora)),
+      h('div', { class: 'tr-dos tr-tres' }, fila('Fecha', fecha), fila('Desde', hora), fila('Hasta', hasta)),
+      bloqueHoyMeCuesta(h, t, ctx),
       filaOcultar,
       // Área y proyecto en la misma fila (pedido de Matias); la sección, si hay, abajo.
       h('div', { class: 'tr-dos' }, filaArea, filaProyecto),
@@ -463,6 +473,8 @@ export function abrirEditor(ctx, m, d, tarea = null, base = {}, opciones = {}) {
         h('div', { class: 'formulario-campos' },
           h('div', { class: 'tr-dos' }, fila('Repetición', repTipo), filaCada, fila('Duración estimada', duracion)),
           fila('Etiquetas', etiquetas),
+          hab.nodo,
+          met.nodo,
           fila('Recordatorio', recordatorio),
           h('p', { class: 'nota' }, 'El recordatorio queda guardado y visible en la tarea. El aviso en el celular llega con la versión Android.'))),
       h('details', { class: 'tr-mas', open: true },

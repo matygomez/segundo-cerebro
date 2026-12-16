@@ -14,6 +14,9 @@ import { filtroDe, cuantasCumplen } from './pc.js';
 import { abrirEditor, pedirNombre } from './editor.js';
 import { sincronizarCalendario } from './calendario.js';
 import { pantallaMes, panelesMes, configuracionMes, columnaMes } from './mes.js';
+import { configuracionBase, sincronizarBase, leerBase, base, baseGuardada } from './base.js';
+import { panelIdentidad, configuracionIdentidad, cargarDiasDificiles, racha, diasHechos } from './identidad.js';
+import { panelGlobo, sincronizarTareaRevision } from './revision.js';
 
 // En el celular, el teclado solo se abre si el foco se pide en el mismo toque.
 // Como la ventana de la tarea se abre un instante después, se enfoca antes un
@@ -34,10 +37,13 @@ export default {
   // #/tareas/mes es el Mes (antes el módulo Calendario); el resto, las vistas de siempre.
   pantalla: (contenedor, ctx, sub = []) => (sub[0] === 'mes' ? pantallaMes(contenedor, ctx, sub.slice(1)) : pantallaTareas(contenedor, ctx, sub)),
   // Configuración › Tareas (core/ajustes.js le presta el lugar): las vistas y el Mes.
-  configuracion: (contenedor, ctx, seccion) => (seccion === 'mes' ? configuracionMes(contenedor, ctx) : configuracionTareas(contenedor, ctx)),
-  seccionesConfiguracion: [['vistas', 'Vistas y pestañas'], ['mes', 'Mes']],
-  // Inicio de la PC: Mi día y Esta semana.
-  panelesPC: (ctx) => panelesMes(ctx),
+  configuracion: (contenedor, ctx, seccion) => (seccion === 'mes' ? configuracionMes(contenedor, ctx)
+    : seccion === 'base' ? configuracionBase(contenedor, ctx, crearModelo(ctx))
+    : seccion === 'identidad' ? configuracionIdentidad(contenedor, ctx)
+    : configuracionTareas(contenedor, ctx)),
+  seccionesConfiguracion: [['vistas', 'Vistas y pestañas'], ['base', 'Tu base'], ['identidad', 'Quién quiero ser'], ['mes', 'Mes']],
+  // Inicio: el globo de arriba (la revisión), Quién quiero ser, Mi día y Esta semana.
+  panelesPC: (ctx) => [panelGlobo(ctx), panelIdentidad(ctx), ...panelesMes(ctx)],
   pestañasCel: true,   // en el celular, las pestañas de la columna van debajo de la barra de arriba
 
   // Columna de la PC: vistas, áreas y filtros guardados, con su número.
@@ -112,6 +118,11 @@ export default {
   // Google Calendar: al abrir la app, al conectar Google, al volver a la
   // app y cada 15 minutos mientras está abierta.
   alIniciar(ctx) {
+    // Sistema integrado (0.51): bloqueos de Tu base, días difíciles y la tarea de la revisión.
+    const m = crearModelo(ctx);
+    // Todo arranca cuando guardás Tu base (antes no se crea nada automático).
+    setTimeout(async () => { await leerBase(ctx); await cargarDiasDificiles(ctx); if (baseGuardada()) { sincronizarBase(ctx, m); sincronizarTareaRevision(ctx, m); } }, 1000);
+    ctx.alCambiarDatos?.(() => { cargarDiasDificiles(ctx); });
     setTimeout(() => sincronizarCalendario(ctx, { forzar: true }), 1500);
     ctx.alConectarGoogle?.(() => setTimeout(() => sincronizarCalendario(ctx, { forzar: true }), 800));
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizarCalendario(ctx); });
@@ -275,6 +286,22 @@ export default {
 
     'sistema-pendientes': (datos, ctx) => crearModelo(ctx).pendientesDeSistema(String(datos?.prefijo || '')),
     'sistema-sincronizar': (datos, ctx) => crearModelo(ctx).sincronizarSistema(datos || {}),
+    // Sistema integrado (0.51), para Familia y el Inicio:
+    // base-horario → tu trabajo, a qué hora te levantás y las comidas (Tu base).
+    async 'base-horario'(_, ctx) { await leerBase(ctx); const b = base(); return { trabajo: { ...b.trabajo }, levantarse: b.levantarse, comidas: b.comidas.map(c => ({ ...c })) }; },
+    // revision-ultima → la última revisión del viernes hecha (o null).
+    async 'revision-ultima'(_, ctx) {
+      const r = (await ctx.datos('revisiones').listar()).filter(x => x.hecha).sort((a, b) => b.lunes.localeCompare(a.lunes))[0];
+      return r ? { lunes: r.lunes, hecha: r.hecha, sistema: r.sistema, sectores: r.sectores || [], funciono: r.funciono, noFunciono: r.noFunciono, cambio: r.cambio } : null;
+    },
+    // habitos-de-area { nombre } → los hábitos de ese sector con los últimos 7 días y la racha.
+    async 'habitos-de-area'({ nombre } = {}, ctx) {
+      const d = await crearModelo(ctx).cargar();
+      const a = d.areas.find(x => String(x.nombre).toLowerCase() === String(nombre || '').toLowerCase());
+      if (!a) return [];
+      const dias = Array.from({ length: 7 }, (_, i) => sumarDias(hoy(), i - 6));
+      return d.todas.filter(t => t.habito && t.areaId === a.id && !t.enPapelera).map(t => ({ id: t.id, titulo: t.titulo, dias: dias.map(x => diasHechos(t).has(x)), racha: racha(t) }));
+    },
 
     // App de Android: ventanita "Nueva tarea". Termina cuando se cierra.
     async 'nueva-tarea-ventana'(_, ctx) {

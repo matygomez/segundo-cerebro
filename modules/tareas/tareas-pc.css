@@ -352,3 +352,5 @@
 .tr-vista .tr-titulo-acc { display: flex; align-items: center; gap: 8px; }
 .tr-vista input[type=search] { width: 100%; max-width: 520px; }
 .tr-cfg-mo .tr-config > h3:first-child { display: none; }
+/* Las 3 de la semana (0.51) */
+.tp-star { color: var(--laton); font-weight: 700; }

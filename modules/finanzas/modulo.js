@@ -121,6 +121,18 @@ export default {
   },
 
   acciones: {
+    // Para Familia y la revisión del viernes (0.51): cuánto gastó cada uno entre dos fechas
+    // (gastos por la fecha de compra, el total aunque sea en cuotas). Sin "de" = tuyo.
+    async 'gastos-por-persona'({ desde, hasta } = {}, ctx) {
+      const d = await crearModelo(ctx).cargar();
+      const r = { vos: 0, pareja: 0, familia: 0 };
+      for (const x of d.movimientos) {
+        if (x.tipo !== 'gasto' || x.ajuste || x.fecha < desde || x.fecha > hasta) continue;
+        const k = ['vos', 'pareja', 'familia'].includes(x.de) ? x.de : 'vos';
+        r[k] += Number(x.importe) || 0;
+      }
+      return r;
+    },
     // Para el Resumen: gastado, ingresado y gastos por categoría (con su presupuesto) en cada período.
     async 'resumen-finanzas'({ periodos = [] } = {}, ctx) {
       const d = await crearModelo(ctx).cargar();

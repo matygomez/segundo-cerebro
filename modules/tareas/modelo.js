@@ -344,7 +344,11 @@ export function crearModelo(ctx) {
   async function lugarDe(destino) {
     if (lugares.has(destino)) return lugares.get(destino);
     let lugar;
-    if (String(destino).startsWith('area:')) {
+    if (String(destino).startsWith('nombre:')) {
+      const n = destino.slice(7).toLowerCase();
+      const a = (await col.areas.listar()).find(x => !enPapelera(x) && !x.archivada && String(x.nombre).toLowerCase() === n);
+      lugar = a ? { areaId: a.id, proyectoId: '' } : await proyectoSistema('eventos');
+    } else if (String(destino).startsWith('area:')) {
       const id = destino.slice(5);
       const a = (await col.areas.listar()).find(x => x.id === id && !enPapelera(x));
       lugar = a ? { areaId: id, proyectoId: '' } : await proyectoSistema('eventos');
@@ -382,7 +386,7 @@ export function crearModelo(ctx) {
       const lugar = await lugarDe(x.destino || 'sistema:eventos');
       const base = {
         titulo: x.titulo, fecha: x.fecha || '', hora: x.hora || '', inicio: x.inicio || '',
-        duracion: x.duracion || '', aviso: !!x.aviso,
+        duracion: x.duracion || '', aviso: !!x.aviso, recordatorio: x.recordatorio || '',
       };
       if (!t) {
         if (x.hecha) continue;
