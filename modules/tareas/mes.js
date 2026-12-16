@@ -1,20 +1,15 @@
 // ─────────────────────────────────────────────────────────────
-// Módulo Calendario.
+// Tareas › Mes (antes el módulo Calendario; desde 0.50 vive en Tareas).
 //
-// Es un módulo más, pero no guarda tareas ni eventos propios: le
-// pregunta a Tareas qué hay en cada día (tareas, pagos de Finanzas,
-// reuniones, eventos y feriados que llegan de Google Calendar) y lo
-// muestra en un mes. Solo guarda su configuración.
-//
-// Arranca oculto (no está en el menú): se abre tocando la fecha en
-// Inicio. Desde Ajustes › Módulos se puede mostrar en el menú.
-//
-// Una vista: el Mes (desde 0.49; el Planificador semanal pasó a Tareas › Próximos).
-// Rutas: #/calendario (la última vista usada)  ·  #/calendario/semana
-//        #/calendario/mes  ·  #/calendario/AAAA-MM-DD (el mes, en ese día)
+// No guarda tareas propias: le pide a Tareas lo de cada día
+// (calendario-items: tareas, pagos de Finanzas, reuniones, eventos y
+// feriados de Google Calendar) y lo muestra en un mes. Solo guarda su
+// configuración (ajustes 'config-pc' / 'config-cel').
+// Ruta: #/tareas/mes[/AAAA-MM-DD]. Las viejas #/calendario… llegan acá (app.js).
+// También da los paneles del Inicio: Mi día y Esta semana (mes-paneles.js).
 // ─────────────────────────────────────────────────────────────
 
-import { panelesCalendario } from './pc.js';
+import { panelesCalendario } from './mes-paneles.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 // Última vista usada en este dispositivo.
@@ -38,7 +33,7 @@ function cargarEstilos() {
   const l = document.createElement('link');
   l.id = 'estilos-calendario';
   l.rel = 'stylesheet';
-  l.href = new URL('./calendario.css', import.meta.url).href;
+  l.href = new URL('./mes.css', import.meta.url).href;
   document.head.append(l);
 }
 
@@ -89,39 +84,28 @@ async function configuracionCalendario(contenedor, ctx) {
   await pintar();
 }
 
-export default {
-  id: 'calendario',
-  nombre: 'Calendario',
+// Inicio de la PC: Mi día (hora por hora) y Esta semana.
+export const panelesMes = (ctx) => panelesCalendario(ctx, { leerConfig, cargarEstilos });
 
-  // Inicio de la PC: Mi día (hora por hora) y Esta semana.
-  panelesPC(ctx) {
-    return panelesCalendario(ctx, { leerConfig, cargarEstilos });
-  },
+// Configuración › Tareas › Mes.
+export const configuracionMes = configuracionCalendario;
 
-  pestañasCel: true,   // en el celular el mes y el botón + van en la barra de arriba
+// Lo que suma la columna de Tareas cuando está abierto el Mes: el mes con sus flechas.
+export function columnaMes() {
+  const mes = mesVista || new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const hoy = new Date();
+  const esteMes = mes.getFullYear() === hoy.getFullYear() && mes.getMonth() === hoy.getMonth();
+  return { texto: `${MESES[mes.getMonth()]}${mes.getFullYear() !== hoy.getFullYear() ? ` ${mes.getFullYear()}` : ''}`, otro: !esteMes, puedeAntes: true, puedeDespues: true, mover: (n) => repintarMes?.(n) };
+}
 
-  // Configuración › Calendario.
-  configuracion: configuracionCalendario,
+export const mesActivo = () => diaElegido || hoyISO();
+export { abrirTecladoYa };
 
-  // Columna de la PC: + Tarea para el día elegido y el mes con sus flechas.
-  columna(ctx) {
-    const mes = mesVista || new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-    const hoy = new Date();
-    const esteMes = mes.getFullYear() === hoy.getFullYear() && mes.getMonth() === hoy.getMonth();
-    return {
-      contexto: 'Todo lo que tiene fecha',
-      sinFiltros: true,
-      botones: [{ texto: 'Tarea', alTocar: () => abrirTecladoYa() || ctx.pedir('nueva-tarea', { fecha: diaElegido || hoyISO() }).catch(e => ctx.aviso(e.message)) }],
-      mes: { texto: `${MESES[mes.getMonth()]}${mes.getFullYear() !== hoy.getFullYear() ? ` ${mes.getFullYear()}` : ''}`, otro: !esteMes, puedeAntes: true, puedeDespues: true, mover: (n) => repintarMes?.(n) },
-      grupos: [],
-    };
-  },
-
+const modulo = {
   async pantalla(contenedor, ctx, sub = []) {
     cargarEstilos();
     const { h } = ctx;
-    // Desde 0.49 el Calendario es solo el Mes: la semana se planifica en Tareas › Próximos.
-    if (sub[0] === 'semana') { ctx.navegar('tareas/proximos'); return; }
+    if (sub[0] === 'semana') { ctx.navegar('tareas/proximos'); return; }   // ruta vieja del Planificador
     if (sub[0] && /^\d{4}-\d{2}-\d{2}$/.test(sub[0])) { diaElegido = sub[0]; mesVista = new Date(deISO(sub[0]).getFullYear(), deISO(sub[0]).getMonth(), 1); }
     if (!diaElegido) diaElegido = hoyISO();
     if (!mesVista) { const d = deISO(diaElegido); mesVista = new Date(d.getFullYear(), d.getMonth(), 1); }
@@ -235,3 +219,5 @@ export default {
     return () => { quitar1?.(); quitar2?.(); clearTimeout(espera); if (repintarMes === mover) repintarMes = null; };
   },
 };
+
+export const pantallaMes = (contenedor, ctx, sub = []) => modulo.pantalla(contenedor, ctx, sub);

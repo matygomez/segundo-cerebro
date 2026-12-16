@@ -259,7 +259,7 @@ async function pantallaSemana(cuerpo, ctx, m, lunes) {
       h('span', { class: 'rs-sub' }, 'Para planificar'),
       sinFecha?.length ? sinFecha.slice(0, 30).map(x => h('button', { type: 'button', class: `rs-fila rs-elegible${sel === x.id ? ' sel' : ''}`, onclick: () => { sel = sel === x.id ? null : x.id; pintar(); } },
         h('span', { class: 'rs-t' }, x.titulo, h('small', {}, x.lugar)))) : h('p', { class: 'nota' }, 'No hay tareas sin fecha.'),
-      h('a', { href: '#/calendario/semana', class: 'rs-link izq' }, 'Abrir el Planificador semanal ›'));
+      h('a', { href: '#/tareas/proximos', class: 'rs-link izq' }, 'Abrir la Semana ›'));
   }
 
   function paso6() {

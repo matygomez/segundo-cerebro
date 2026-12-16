@@ -353,7 +353,8 @@ export function hojasDe(d, clave) {
   const base = [
     { id: 'inicio', nombre: 'Resumen', icono: 'grilla', href: '#/tareas', fija: true, vis: true, modo: 'nombre' },
     { id: 'hoy', nombre: 'Hoy', icono: 'sol', href: '#/tareas/hoy', vis: true, modo: 'ambos', filtro: (t) => t.fecha && t.fecha <= hoy() },
-    { id: 'proximos', nombre: 'Próximos', icono: 'semana', href: '#/tareas/proximos', vis: true, modo: 'nombre' },
+    { id: 'proximos', nombre: 'Semana', icono: 'semana', href: '#/tareas/proximos', vis: true, modo: 'nombre' },
+    { id: 'mes', nombre: 'Mes', icono: 'calendario', href: '#/tareas/mes', vis: true, modo: 'nombre' },
     { id: 'bandeja', nombre: 'Bandeja', icono: 'bandeja', href: '#/tareas/bandeja', vis: true, modo: 'icono', filtro: (t) => !t.areaId },
   ];
   for (const a of areasActivas()) {

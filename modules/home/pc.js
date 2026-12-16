@@ -63,7 +63,7 @@ export async function pantallaPC(contenedor, ctx, ay, { cel = false } = {}) {
     const hoy = new Date();
     const diaTxt = hoy.toLocaleDateString('es-AR', { weekday: 'long' });
     const fechaTxt = hoy.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' });
-    const fecha = h(ctx.hayModulo?.('calendario') ? 'a' : 'div', { class: 'ip-fecha', href: ctx.hayModulo?.('calendario') ? '#/calendario' : null, title: 'Abrir el Calendario' },
+    const fecha = h(ctx.hayModulo?.('tareas') ? 'a' : 'div', { class: 'ip-fecha', href: ctx.hayModulo?.('tareas') ? '#/tareas/mes' : null, title: 'Abrir el Mes (Tareas)' },
       h('small', {}, diaTxt), fechaTxt);
     const zonaClima = h('div', { class: 'ip-clima' });
     const zonaMm = h('div', { class: 'ip-mm' }, memento(cfg));

@@ -13,6 +13,7 @@ import { pantallaTareas, cargarEstilos, alternarHecha, abrirFiltrosPC, ic, hojas
 import { filtroDe, cuantasCumplen } from './pc.js';
 import { abrirEditor, pedirNombre } from './editor.js';
 import { sincronizarCalendario } from './calendario.js';
+import { pantallaMes, panelesMes, configuracionMes, columnaMes } from './mes.js';
 
 // En el celular, el teclado solo se abre si el foco se pide en el mismo toque.
 // Como la ventana de la tarea se abre un instante después, se enfoca antes un
@@ -30,9 +31,13 @@ export default {
   id: 'tareas',
   nombre: 'Tareas',
 
-  pantalla: pantallaTareas,
-  // Configuración › Tareas (core/ajustes.js le presta el lugar).
-  configuracion: configuracionTareas,
+  // #/tareas/mes es el Mes (antes el módulo Calendario); el resto, las vistas de siempre.
+  pantalla: (contenedor, ctx, sub = []) => (sub[0] === 'mes' ? pantallaMes(contenedor, ctx, sub.slice(1)) : pantallaTareas(contenedor, ctx, sub)),
+  // Configuración › Tareas (core/ajustes.js le presta el lugar): las vistas y el Mes.
+  configuracion: (contenedor, ctx, seccion) => (seccion === 'mes' ? configuracionMes(contenedor, ctx) : configuracionTareas(contenedor, ctx)),
+  seccionesConfiguracion: [['vistas', 'Vistas y pestañas'], ['mes', 'Mes']],
+  // Inicio de la PC: Mi día y Esta semana.
+  panelesPC: (ctx) => panelesMes(ctx),
   pestañasCel: true,   // en el celular, las pestañas de la columna van debajo de la barra de arriba
 
   // Columna de la PC: vistas, áreas y filtros guardados, con su número.
@@ -64,13 +69,15 @@ export default {
     return {
       contexto: `${paraHoy} para hoy · ${venc} vencida${venc === 1 ? '' : 's'}`,
       textoBoton: 'Nueva tarea',
+      ...(vista === 'mes' ? { mes: columnaMes() } : {}),
       grupos: enCel ? [{ titulo: 'Hojas', pestañas: hojasCel() },
         ...(d.filtros.length ? [{ titulo: 'Mis filtros', pestañas: d.filtros
           .map(f => pest(f.id, f.nombre, f.icono || 'filtro', `#/tareas/filtro/${f.id}`, f.numero ? contar(f) : 0, vista === 'filtro' && id === f.id)) }] : [])] : [
         { titulo: 'Vistas', pestañas: [
           pest('inicio', 'Resumen', 'grilla', '#/tareas', 0, vista === 'inicio'),
           pest('hoy', 'Hoy', 'sol', '#/tareas/hoy', paraHoy, vista === 'hoy'),
-          pest('proximos', 'Próximos', 'semana', '#/tareas/proximos', 0, vista === 'proximos'),
+          pest('proximos', 'Semana', 'semana', '#/tareas/proximos', 0, vista === 'proximos'),
+          pest('mes', 'Mes', 'calendario', '#/tareas/mes', 0, vista === 'mes'),
           pest('bandeja', 'Bandeja', 'bandeja', '#/tareas/bandeja', bandeja, vista === 'bandeja'),
         ] },
         // El + del título crea un área nueva.

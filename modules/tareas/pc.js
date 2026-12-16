@@ -443,7 +443,7 @@ export function crearPC(E) {
       card({ c: 4, r: 1, titulo: VER.hoyArea ? `Cómo vas en ${nArea}` : 'Cómo vas hoy', cuerpo: como, clase: 'tp-cvc tp-comp' }),
       card({ c: 4, r: 2, titulo: 'Por área', sub: VER.hoyArea ? `Mostrando solo ${nArea}` : 'Tocá una para ver solo esas', clase: 'tp-comp',
         link: VER.hoyArea ? boton('Ver todas ×', () => { VER.hoyArea = ''; E.redibujar(); pintarFiltros(); }) : null, cuerpo: porArea }),
-      card({ c: 4, r: 5, titulo: 'Lo que viene', sub: VER.hoyArea ? `En ${nArea}` : 'Para que no te agarre de sorpresa', link: enlace('Próximos →', '#/tareas/proximos'),
+      card({ c: 4, r: 5, titulo: 'Lo que viene', sub: VER.hoyArea ? `En ${nArea}` : 'Para que no te agarre de sorpresa', link: enlace('Semana →', '#/tareas/proximos'),
         cuerpo: vienen.length ? vienen.map(t => fila(t, { sub: aclaracion(t) })) : mini('Nada en los próximos días.') }),
     ]);
   }
@@ -792,7 +792,7 @@ export function crearPC(E) {
       const esV = vencida(t);
       return fila(t, { sub: `${t.hora || 'sin hora'} · ${esV ? 'vencida' : nombreArea(t)}`, etiqueta: [duracionCorta(t.duracion), esV ? 'r' : colorDe(t.areaId)] });
     });
-    const tuDia = card({ c: 5, r: 4, titulo: 'Tu día', sub: 'Cada arco es una tarea con hora · adentro, las vencidas', link: enlace('Calendario →', '#/calendario'),
+    const tuDia = card({ c: 5, r: 4, titulo: 'Tu día', sub: 'Cada arco es una tarea con hora · adentro, las vencidas', link: enlace('Mes →', '#/tareas/mes'),
       cuerpo: h('div', { class: 'tp-dia-g' }, relojDia(conHora, venc.length), h('div', {}, listaDia.length ? listaDia : mini('Nada para hoy.'))) });
 
     // Avance y desvío por área

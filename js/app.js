@@ -28,7 +28,12 @@ let limpiarPantalla = null;
 let turno = 0;
 
 function leerRuta() {
-  const partes = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  let partes = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  // El Calendario pasó a Tareas › Mes (0.50): los enlaces viejos siguen andando (y la dirección se corrige).
+  if (partes[0] === 'calendario') {
+    partes = ['tareas', ...(partes[1] === 'semana' ? ['proximos'] : ['mes', ...partes.slice(1).filter(x => x !== 'mes')])];
+    history.replaceState(null, '', `#/${partes.join('/')}`);
+  }
   return { id: partes[0] || INICIO, sub: partes.slice(1) };
 }
 

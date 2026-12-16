@@ -118,7 +118,7 @@ export function panelesCalendario(ctx, { leerConfig, cargarEstilos }) {
       },
     },
     {
-      lugar: 'semana', titulo: 'Esta semana', enlace: { texto: 'Calendario', href: '#/calendario' },
+      lugar: 'semana', titulo: 'Esta semana', enlace: { texto: 'Mes', href: '#/tareas/mes' },
       async dibujar(cont) {
         cargarEstilos();
         async function pintar() {

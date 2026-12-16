@@ -49,9 +49,8 @@ Archivos para revisar (`ordenar.js`, `#/bitacora/pendientes`; en PC todo (pendie
 PC (0.40, `pc.js` + `carpetaPC` en vistas.js, estilos `bp-` al final de bitacora.css): `columna()` con Nueva nota/Subir/Carpeta, Vistas, árbol de carpetas sin números (contrato de barra-pc: pestañas con `nivel`/`flecha`/`titulo`, grupos con `alPlegar`/`boton`/`enTira`) y Etiquetas; Inicio tablero (Para revisar, Bandeja, Fijadas, Para recordar, Recientes, Seguir viendo); carpeta a todo el ancho (ruta con números, Lista/Miniaturas); la nota se abre en panel al costado (`.bt-det`, como Tareas) sin cambiar de pantalla. Carpetas numeradas solas por su lugar (`d.numero`, `d.nombreNum`, `nombreRutaNum`; nombre guardado sin número, un "1.2 - X" escrito o subido se limpia y su número fija el orden); en Drive van con número. 1er nivel: cuadrito de color por lugar (`COLORES_RAIZ`), sin íconos; subcarpetas, puntito del mismo color.
 Acciones: `abrir-nota, metas-carpetas, metas-contar, resumen-bitacora, gemini-preguntar, gemini-hay-clave`.
 
-## Calendario (`modules/calendario`, fuera de la barra del celular)
-Semana = Planificador semanal (`semana.js`: "Para planificar" fijo aparte en PC (solo los días se deslizan), arrastrar en PC, chips de días en celular, premios, foco de la semana) y Mes.
-Bloque Inicio "Esta semana": tocar un día baja a sus tareas. Títulos largos se cortan con "…".
+## Calendario → Tareas › Mes (0.50)
+Ya no es módulo: vive en `modules/tareas/mes.js` (+ `mes.css`, `mes-paneles.js` = Mi día y Esta semana del Inicio, `panelesPC` de Tareas). Ruta `#/tareas/mes[/AAAA-MM-DD]`; las viejas `#/calendario…` se corrigen en `js/app.js` (`leerRuta`). Columna de Tareas con el mes y sus flechas (`columnaMes`); configuración en Configuración › Tareas › Mes (ajustes `config-pc`/`config-cel` de Tareas; la del viejo Calendario no se migró). Tareas › Vistas: Resumen, Hoy, Semana (ex Próximos, ruta `proximos`), Mes, Bandeja.
 
 ## Hábitos y metas (`modules/habitos`)
 Hoy (pendientes de días anteriores; tocar = hecho; deslizar ← no / → descanso con confirmación; lo marcado se agrupa y se corrige desde el historial),

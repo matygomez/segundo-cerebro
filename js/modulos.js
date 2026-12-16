@@ -7,7 +7,7 @@
 // línea acá. El orden de la lista es el orden del menú.
 // ─────────────────────────────────────────────────────────────
 
-export const VERSION = '0.49.0';
+export const VERSION = '0.50.0';
 
 export const MODULOS = [
   { id: 'home', nombre: 'Inicio', icono: 'inicio', archivo: './modules/home/modulo.js' },
@@ -19,6 +19,5 @@ export const MODULOS = [
   // { id: 'compras', nombre: 'Compras', icono: 'compras', archivo: './modules/compras/modulo.js' },
   // En la PC vive dentro del Inicio (aviso arriba, Semana y Mes): no sale en la barra.
   { id: 'resumen', nombre: 'Resumen', icono: 'resumen', archivo: './modules/resumen/modulo.js', fueraDePC: true },
-  // También se abre tocando la fecha en Inicio. Arranca fuera de la barra del celular.
-  { id: 'calendario', nombre: 'Calendario', icono: 'calendario', archivo: './modules/calendario/modulo.js', fueraDeBarra: true },
+  // El Calendario pasó a Tareas › Mes en 0.50 (se abre también tocando la fecha en el Inicio).
 ];
