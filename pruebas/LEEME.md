@@ -15,7 +15,7 @@ Si falta Playwright: `pip install playwright --break-system-packages` (la versi�
 | Bitácora | test_bit, test_bit3, test_bit4, test_carpeta, test_espejo, test_ordenar, test_revisar_lateral, test_sin_analizar, test_visor_zoom |
 | Finanzas | test_fondo_futuro, test_fondo_sobra, test_hist_pres, test_credito_mes, test_cuotas_ajuste, test_futuros, test_no_lo_uso, test_tarjeta_mes, test_022 (controlar resumen) |
 
-Ojo: `tareas-pc/interaccion.js` usa tareas con hora de hoy (tarde y noche); corrida después de las ~18 h falla "Hoy: momentos sin número" porque esas tareas ya pasaron a Vencidas. No es un error de la app (pasa igual en 0.48).
+`tareas-pc/interaccion.js` corre con el reloj fijo a las 10 de la mañana (antes fallaba "Hoy: momentos sin número" después de las ~18 h).
 
 Datos de ejemplo compartidos: `semilla_tareas.py` (Tareas, `U`, `chk`) y `semilla_resumen.py` (Resumen). `fake_drive.py` hace de Google Drive.
 

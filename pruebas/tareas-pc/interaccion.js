@@ -15,6 +15,10 @@ const esperar = (ms) => new Promise(r => setTimeout(r, ms));
   const c = await b.newContext({ viewport: { width: 1902, height: 910 }, serviceWorkers: 'block' });
   await c.route('http://app.local/**', r => { let u = new URL(r.request().url()).pathname; if (u === '/') u = '/index.html'; const f = path.join(R, u); if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: '' }); r.fulfill({ status: 200, body: fs.readFileSync(f), contentType: T[path.extname(f)] || 'application/octet-stream' }); });
   const p = await c.newPage(); const errs = [];
+  // Reloj fijo a las 10 de la mañana de hoy: las tareas de la tarde y la noche no pasan a Vencidas
+  // según la hora en que se corra la prueba (antes fallaba "momentos" después de las ~18 h).
+  const diez = new Date(); diez.setHours(10, 0, 0, 0);
+  await p.clock.install({ time: diez });
   p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   await p.goto('http://app.local/#/inicio'); await esperar(1200); await p.evaluate(`(${SEED})()`);
   const areas = Object.fromEntries(await p.evaluate(async () => { const D = await import('/js/core/datos.js'); return (await D.coleccion('tareas', 'areas').listar()).map(a => [a.nombre, a.id]); }));
@@ -115,7 +119,7 @@ const esperar = (ms) => new Promise(r => setTimeout(r, ms));
 
   // ── Próximos: arrastrar a otro día ──
   await ir('tareas/proximos');
-  const dias = p.locator('.tp-dia');
+  const dias = p.locator('.tp-dia:not(.as-eje)');   // 0.51: la primera columna es la de las horas
   chk(await dias.count() === 7, 'Próximos: 7 días');
   const destino = dias.nth(6);
   await p.locator('.tp-card .tp-f', { hasText: 'Tablero de indicadores' }).dragTo(destino); await esperar(1200);
