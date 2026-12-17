@@ -21,7 +21,7 @@ import { ventana } from './core/android.js';
 import { abrirVentana, iniciarAndroid } from './core/android-app.js';
 import * as servidor from './core/servidor.js';
 import { mostrarEntrar, salirDeLaCuenta } from './core/entrar.js';
-import { cargarPreferencias, visible, barraCelular, esPC, definirOcultosPorDefecto, definirFueraDeBarra } from './core/preferencias.js';
+import { cargarPreferencias, visible, barraCelular, ordenPC, esPC, definirOcultosPorDefecto, definirFueraDeBarra } from './core/preferencias.js';
 
 const INICIO = 'home';
 let limpiarPantalla = null;
@@ -154,7 +154,7 @@ function itemsMenu() {
   ];
   // Lo que está unido a otro módulo (Resumen va dentro del Inicio) no sale en la barra (PC y celular).
   const unido = (id) => !!listaModulos().find(m => m.id === id)?.fueraDePC;
-  if (esPC()) return todos.filter(it => visible(it.id, 'pc') && !unido(it.id));
+  if (esPC()) return ordenPC(todos.map(it => it.id)).map(id => todos.find(it => it.id === id)).filter(it => visible(it.id, 'pc') && !unido(it.id));
   const orden = barraCelular(todos.filter(it => !unido(it.id)).map(it => it.id));
   return orden.map(id => todos.find(it => it.id === id)).filter(Boolean);
 }

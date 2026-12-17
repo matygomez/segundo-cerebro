@@ -19,7 +19,7 @@ import * as servidor from './servidor.js';
 import { mostrarEntrar, salirDeLaCuenta } from './entrar.js';
 import { abrirFormulario } from './formularios.js';
 import { listaModulos, cargarTodos, cargar, contexto } from './registro.js';
-import { navegacion, guardarNavegacion, ordenBarra, MAX_BARRA } from './preferencias.js';
+import { navegacion, guardarNavegacion, ordenBarra, ordenPC, MAX_BARRA } from './preferencias.js';
 import { seccionInicio } from './ajustes-inicio.js';
 import { listarCopias, leerCopia, restaurarCopia } from './copia.js';
 import * as molde from './molde.js';
@@ -72,6 +72,7 @@ export function pantallaAjustes(contenedor) {
   const seccionDispositivo = h('div', { class: 'aj-panel' });
   const seccionModulos = h('div', { class: 'aj-panel' });
   const seccionBarra = h('div', { class: 'aj-panel' });
+  const seccionPC = h('div', { class: 'aj-panel' });
   const seccionIni = h('div', { class: 'aj-panel aj-inicio', id: 'ajustes-inicio' });
 
   // ── Módulos: visible u oculto, por separado en PC y celular ──
@@ -103,6 +104,21 @@ export function pantallaAjustes(contenedor) {
           m.id === 'home'
             ? h('span', { class: 'nota aj-siempre' }, 'siempre visible')
             : [h('span', { class: 'aj-col' }, segmento(m.id, 'pc')), h('span', { class: 'aj-col' }, segmento(m.id, 'cel'))]))));
+  }
+
+  // ── Barra lateral de la PC: solo el orden (va aparte del celular; Configuración queda siempre abajo) ──
+  function dibujarOrdenPC() {
+    const nav = navegacion();
+    const lista = ordenPC(delMenu().map(m => m.id));
+    const guardar = async () => { nav.ordenPC = [...lista]; await guardarNavegacion(nav); };
+    const mover = async (i, j) => { [lista[i], lista[j]] = [lista[j], lista[i]]; await guardar(); };
+    seccionPC.replaceChildren(
+      h('p', { class: 'nota' }, 'El orden de los módulos en la barra de la izquierda de la PC. El celular tiene el suyo, aparte.'),
+      h('div', { class: 'aj-tabla' }, lista.map((id, i) => h('div', { class: 'aj-fila' },
+        h('span', { class: 'aj-nombre' }, icono(ICONOS[id] || 'ajustes'), NOMBRES[id] || id, nav.ocultos.pc.includes(id) ? h('small', { class: 'nota' }, ' (oculto en la PC)') : null),
+        h('span', { class: 'aj-acciones' },
+          h('button', { type: 'button', class: 'aj-flecha', 'aria-label': `Subir ${NOMBRES[id]}`, disabled: i === 0, onclick: () => mover(i, i - 1) }, '↑'),
+          h('button', { type: 'button', class: 'aj-flecha', 'aria-label': `Bajar ${NOMBRES[id]}`, disabled: i === lista.length - 1, onclick: () => mover(i, i + 1) }, '↓'))))));
   }
 
   // ── Barra de abajo del celular ──
@@ -321,7 +337,7 @@ export function pantallaAjustes(contenedor) {
   const { panel, pantalla } = molde;
   const PANELES = {
     perfil: [panel({ titulo: 'Tu usuario', cuerpo: seccionUsuario }), panel({ titulo: 'Google Drive', cuerpo: seccionDrive }), panel({ titulo: 'Copias de seguridad', cuerpo: seccionCopias })],
-    modulos: [panel({ titulo: 'Módulos', cuerpo: seccionModulos }), panel({ titulo: 'Barra de abajo del celular', cuerpo: seccionBarra })],
+    modulos: [panel({ titulo: 'Módulos', cuerpo: seccionModulos }), panel({ titulo: 'Orden en la barra de la PC', cuerpo: seccionPC }), panel({ titulo: 'Barra de abajo del celular', cuerpo: seccionBarra })],
     inicio: [panel({ titulo: 'Memento mori', cuerpo: seccionIni, alto: 2 })],
     equipo: [panel({ titulo: 'Este dispositivo', cuerpo: seccionDispositivo }), android.esAndroid() ? panel({ titulo: 'App de Android', cuerpo: seccionApp }) : null],
     claves: [],
@@ -351,6 +367,7 @@ export function pantallaAjustes(contenedor) {
   if (drive.configurado()) servidor.usuario().then(() => dibujarDrive()).catch(() => {});
   dibujarModulos();
   dibujarBarra();
+  dibujarOrdenPC();
   dibujarDispositivo();
 
   const quitar = [
@@ -358,7 +375,7 @@ export function pantallaAjustes(contenedor) {
     escuchar('sesion', dibujarDrive),
     escuchar('servidor', dibujarDrive),
     escuchar('datos', dibujarDispositivo),
-    escuchar('preferencias', () => { dibujarModulos(); dibujarBarra(); }),
+    escuchar('preferencias', () => { dibujarModulos(); dibujarBarra(); dibujarOrdenPC(); }),
   ];
   return () => { quitar.forEach(q => q()); quitarInicio(); quitarApp(); limpiezas.forEach(f => f?.()); };
 }

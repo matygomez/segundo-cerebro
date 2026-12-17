@@ -74,11 +74,12 @@ export function navegacion() {
       cel: [...new Set([...(registro?.ocultos?.cel || []), ...nuevosOcultos()])],
     },
     barra: Array.isArray(registro?.barra) ? registro.barra.map(x => ({ id: x.id, on: x.on !== false })) : null,   // null = la de siempre
+    ordenPC: Array.isArray(registro?.ordenPC) ? [...registro.ordenPC] : null,   // orden de la barra lateral de la PC (null = el de siempre)
   };
 }
 
 export async function guardarNavegacion(nav) {
-  const datos = { clave: 'navegacion', calendarioComun: true, ocultos: nav.ocultos, barra: nav.barra, conocidos: [...new Set([...(registro?.conocidos || []), ...ocultosPorDefecto])] };
+  const datos = { clave: 'navegacion', calendarioComun: true, ocultos: nav.ocultos, barra: nav.barra, ordenPC: nav.ordenPC ?? null, conocidos: [...new Set([...(registro?.conocidos || []), ...ocultosPorDefecto])] };
   if (registro?.id) await col().actualizar(registro.id, datos);
   else await col().crear(datos);
   await cargarPreferencias();
@@ -101,6 +102,13 @@ export function ordenBarra(todos) {
   const inicio = lista.find(x => x.id === 'home');
   if (inicio) inicio.on = true;
   return lista;
+}
+
+// Orden de la barra lateral de la PC: "todos" en su orden normal; lo
+// guardado manda y lo nuevo se suma al final. Va aparte del celular.
+export function ordenPC(todos) {
+  const guardado = (navegacion().ordenPC || []).filter(id => todos.includes(id));
+  return [...guardado, ...todos.filter(id => !guardado.includes(id))];
 }
 
 // Lo que se ve en la barra del celular, en orden (máximo 5).
