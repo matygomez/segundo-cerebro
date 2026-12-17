@@ -85,9 +85,10 @@ export async function abrirRevision(E, datos, { areas }) {
   // De Familia: turnos y comidas de la semana que viene (y las de esta, para "Repetir"). De Finanzas: gastos por persona.
   const pedir = async (accion, datos, sino = null) => { try { return (await ctx.existeAccion?.(accion)) ? await ctx.pedir(accion, datos) : sino; } catch { return sino; } };
   const lunesSig = sumar(pend.lunes, 7);
-  const [famSig, famEsta, G] = await Promise.all([
+  const [famSig, famEsta, G, Sal] = await Promise.all([
     pedir('familia-semana', { lunes: lunesSig }), pedir('familia-semana', { lunes: pend.lunes }),
     pedir('gastos-por-persona', { desde: pend.lunes, hasta: sumar(pend.lunes, 6) }),
+    pedir('salud-semana', { lunes: pend.lunes }),
   ]);
   const R = { funciono: '', noFunciono: '', cambio: '', turnos: (famSig?.turnos || Array.from({ length: 7 }, () => ({}))).map(x => ({ ...x })), menu: (famSig?.menu || Array.from({ length: 7 }, () => ['', ''])).map(x => [...x]) };
   const pareja = famSig?.pareja || 'tu pareja';
@@ -120,6 +121,11 @@ export async function abrirRevision(E, datos, { areas }) {
         })),
         h('div', {}, h('h4', {}, 'Días difíciles'), M.dificiles.length ? M.dificiles.map(([x, k]) => h('div', { class: 'rv-l' }, `${fechaLarga(x)}: ${k === 'caido' ? 'día caído' : 'poca energía'}`)) : h('p', { class: 'rv-nota' }, 'Ninguno esta semana.')),
         h('div', {}, h('h4', {}, 'Gastos de la semana'), G ? [['Vos', G.vos], [pareja.replace(/^./, c => c.toUpperCase()), G.pareja], ['Familia', G.familia]].map(([n, x]) => h('div', { class: 'rv-l' }, `${n}: `, h('b', {}, plata(x || 0)))) : h('p', { class: 'rv-nota' }, 'Finanzas no está disponible.')),
+        Sal ? h('div', {}, h('h4', {}, 'Salud'),
+          h('div', { class: 'rv-l' }, 'Entrenamientos: ', h('b', {}, Sal.plan ? `${Sal.hechos} de ${Sal.plan}` : String(Sal.hechos)), Sal.minimas ? h('em', {}, ` (${Sal.minimas} en mínima)`) : null),
+          Sal.peso ? h('div', { class: 'rv-l' }, 'Peso: ', h('b', {}, Sal.peso)) : null,
+          ...Sal.records.map(r => h('div', { class: 'rv-l si' }, '★ ', r)),
+          ...Sal.molestias.map(m => h('div', { class: 'rv-l no' }, 'Molestia: ', m))) : null,
         h('div', {}, h('h4', {}, 'Metas'), metas.length ? metas.map(x => h('div', { class: 'rv-l' }, `${x.nombre}: `, h('b', {}, `${avanceMeta(x, d().todas)}/${x.objetivo}`))) : h('p', { class: 'rv-nota' }, 'Sin metas.'))));
   }
   function p2() {

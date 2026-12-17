@@ -7,12 +7,13 @@
 // línea acá. El orden de la lista es el orden del menú.
 // ─────────────────────────────────────────────────────────────
 
-export const VERSION = '0.52.0';
+export const VERSION = '0.53.0';
 
 export const MODULOS = [
   { id: 'home', nombre: 'Inicio', icono: 'inicio', archivo: './modules/home/modulo.js' },
   { id: 'tareas', nombre: 'Tareas', icono: 'tareas', archivo: './modules/tareas/modulo.js' },
   { id: 'familia', nombre: 'Familia', icono: 'casa', archivo: './modules/familia/modulo.js' },
+  { id: 'salud', nombre: 'Salud', icono: 'salud', archivo: './modules/salud/modulo.js' },
   { id: 'finanzas', nombre: 'Finanzas', icono: 'finanzas', archivo: './modules/finanzas/modulo.js' },
   { id: 'bitacora', nombre: 'Bitácora', icono: 'bitacora', archivo: './modules/bitacora/modulo.js' },
   // Hábitos desaparece: cada hábito es una tarea de su sector (paso 3).

@@ -23,6 +23,8 @@ export function h(etiqueta, atributos = {}, ...hijos) {
 
 // Íconos de trazo, dibujados a mano para no depender de nada externo.
 const TRAZOS = {
+  salud: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M8.5 12h2l1-2 1.5 4 1-2h1.5"/>',
+  reloj: '<circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2.5 1.5M10 3h4"/>',
   casa: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/><circle cx="12" cy="14" r="1.8"/>',
   plato: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/>',
   mensaje: '<path d="M5 18.5 6.2 15A7 7 0 1 1 9 17.8z"/>',

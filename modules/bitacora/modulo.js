@@ -389,6 +389,18 @@ export default {
     // Otros módulos pueden abrir una nota: ctx.pedir('abrir-nota', { id })
     'abrir-nota': ({ id } = {}, ctx) => ctx.navegar(`bitacora/n/${id}`),
 
+    // notas-de-carpeta { carpetaId } → las notas de esa carpeta (y sus subcarpetas) con el texto
+    // que leyó Gemini, para que Salud saque los valores de los análisis.
+    async 'notas-de-carpeta'({ carpetaId = '' } = {}, ctx) {
+      const d = await crearModelo(ctx).cargar();
+      if (!carpetaId) return [];
+      const ids = new Set([carpetaId]);
+      for (let cambio = true; cambio;) { cambio = false; for (const c of d.carpetas) if (c.padreId && ids.has(c.padreId) && !ids.has(c.id)) { ids.add(c.id); cambio = true; } }
+      const dia = (ms) => { if (!ms) return ''; const f = new Date(ms); return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`; };
+      return d.notas.filter(n => ids.has(n.carpetaId) && !n.borrada && !n.enPapelera)
+        .map(n => ({ id: n.id, titulo: n.titulo || '', fecha: n.archivo?.fecha || dia(n.modificado || n.creado), contenido: n.archivo?.contenido || '', texto: n.texto || '' }));
+    },
+
     // Para las metas de Hábitos: qué carpetas hay y qué campos se pueden usar.
     // La Filmoteca aparece como una carpeta más, con campos propios (@estado, @tipo…).
     async 'metas-carpetas'(_, ctx) {

@@ -1,0 +1,563 @@
+// ─────────────────────────────────────────────────────────────
+// Módulo Salud (0.53).
+//
+// Salud es un sector (un área de Tareas). Dos vistas, armadas con el
+// molde común:
+//   Entrenamiento: hoy te toca (con la mínima), progreso, récords,
+//                  rutinas, últimos entrenamientos y la semana.
+//   Médico:        mis números, ficha rápida, temas y fotos de progreso.
+// Lo que ya vive en otro lado no se repite: las comidas son de Familia;
+// turnos, controles y remedios son tareas del área Salud; los estudios
+// están en una carpeta de la Bitácora (Salud solo lee sus valores).
+// Al empezar un entrenamiento (o anotar el peso) se completa sola la
+// tarea-hábito que elijas en Configuración › Salud.
+// Rutas: #/salud (entrenamiento) · #/salud/medico
+// ─────────────────────────────────────────────────────────────
+
+import * as S from './modelo.js';
+
+const esPC = () => matchMedia('(min-width: 900px)').matches;
+const CLAVE_SES = 'salud:sesion';   // el entrenamiento en curso (chiquito), por si se recarga la app
+
+function cargarEstilos() {
+  if (document.getElementById('estilos-salud')) return;
+  document.head.append(Object.assign(document.createElement('link'), { id: 'estilos-salud', rel: 'stylesheet', href: new URL('./salud.css', import.meta.url).href }));
+}
+
+// Estado de la pantalla (vive mientras la app está abierta).
+const est = { prog: '', num: 'Peso', minima: false, compara: [] };
+let D = null;          // datos cargados
+let repintar = () => {};
+let det = null;
+let reloj = 0;
+const refrescarColumna = () => dispatchEvent(new Event('pc-columna'));
+
+// ── Entrenamiento en curso (guardado en el navegador mientras dura) ──
+const leerSes = () => { try { return JSON.parse(localStorage.getItem(CLAVE_SES) || 'null'); } catch { return null; } };
+const guardarSes = (x) => { try { if (x) localStorage.setItem(CLAVE_SES, JSON.stringify(x)); else localStorage.removeItem(CLAVE_SES); } catch { /* sin almacenamiento */ } };
+const segundos = (X) => Math.max(0, Math.round(((X.pausaDesde || Date.now()) - X.inicioMs - (X.pausado || 0)) / 1000));
+const descansoQueda = (X) => Math.max(0, Math.round(((X.descansoHasta || 0) - Date.now()) / 1000));
+
+function sonar() {
+  try { navigator.vibrate?.([300, 150, 300]); } catch { /* sin vibración */ }
+  try {
+    const a = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.35].forEach(t => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(a.destination); o.start(a.currentTime + t); o.stop(a.currentTime + t + 0.2); });
+  } catch { /* sin sonido */ }
+}
+
+// ── Piezas chicas ──
+const fila = (h, { izq = null, tit, sub = '', der = null, alTocar = null, clase = '' }) =>
+  h(alTocar ? 'button' : 'div', { class: `sa-fila ${clase}`.trim(), type: alTocar ? 'button' : null, onclick: alTocar },
+    izq, h('span', { class: 'sa-tx' }, tit, sub ? h('small', {}, sub) : null), der);
+const tag = (h, t, c = 'g') => h('span', { class: `sa-tag ${c}` }, t);
+const vinculo = (h, ctx, texto, hecho) => h('div', { class: `sa-vinc${hecho ? ' on' : ''}` }, ctx.icono('habitos'), h('span', {}, texto));
+const pedir = async (ctx, accion, datos, sino = null) => { try { return (await ctx.existeAccion?.(accion)) ? await ctx.pedir(accion, datos) : sino; } catch { return sino; } };
+
+// Gráfico de línea simple, dibujado al ancho real del panel.
+function grafico(h, pts, meta = null) {
+  const caja = h('div', { class: 'sa-graf' });
+  if (pts.length < 2) { caja.append(h('p', { class: 'sa-nota' }, pts.length ? 'Con un dato más ya se ve la línea.' : 'Todavía no hay datos.')); return caja; }
+  const v = pts.map(p => p[1]), l = pts.map(p => p[0]);
+  const dibujar = () => {
+    const W = caja.clientWidth || 300, H = caja.clientHeight || 120;
+    if (W < 10 || H < 10) return;
+    const todos = meta === null ? v : v.concat(meta);
+    const mx = Math.max(...todos), mn = Math.min(...todos), r = (mx - mn) || 1;
+    const x = (i) => 18 + i * (W - 36) / (v.length - 1), y = (a) => 18 + (1 - (a - mn) / r) * (H - 42);
+    let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
+    if (meta !== null) s += `<line x1="0" x2="${W}" y1="${y(meta)}" y2="${y(meta)}" stroke="var(--verde)" stroke-dasharray="3 4"/><text x="${W - 2}" y="${y(meta) - 5}" text-anchor="end" font-size="11" fill="var(--verde)">meta ${S.coma(meta)}</text>`;
+    s += `<polyline points="${v.map((a, i) => `${x(i)},${y(a)}`).join(' ')}" fill="none" stroke="var(--laton)" stroke-width="2.2" stroke-linejoin="round"/>`;
+    v.forEach((a, i) => { s += `<circle cx="${x(i)}" cy="${y(a)}" r="3.5" fill="var(--laton)"/><text x="${x(i)}" y="${y(a) - 9}" text-anchor="middle" font-size="11" fill="var(--tinta-2)">${S.coma(a)}</text><text x="${x(i)}" y="${H - 3}" text-anchor="middle" font-size="10.5" fill="var(--tinta-2)" opacity=".7">${S.fechaCorta(l[i])}</text>`; });
+    caja.innerHTML = `${s}</svg>`;
+  };
+  new ResizeObserver(dibujar).observe(caja);
+  return caja;
+}
+
+// ── Hábitos: Salud completa sola la tarea-hábito que elegiste (en Tareas) ──
+// evento: 'empezar' | 'terminar' | 'peso'. Sin elegir nada, "empezar" completa el hábito que se llame "Entren…".
+async function completarHabitos(ctx, evento) {
+  const lista = await pedir(ctx, 'habitos-de-area', { nombre: D.config.area || 'Salud' }, []);
+  const elegidos = Object.keys(D.config.habitos || {}).length;
+  const toca = lista.filter(x => (elegidos ? D.config.habitos[x.id] === evento : evento === 'empezar' && /entren/i.test(x.titulo)) && !x.dias?.[6]);
+  for (const x of toca) {
+    try { await ctx.pedir('tarea-completar', { id: x.id }); ctx.aviso(`“${x.titulo}” de hoy quedó completada en Tareas ✓`); } catch { /* la tarea ya no está */ }
+  }
+  return toca.length;
+}
+
+// ── Entrenamiento ──
+function vistaEntreno(ctx) {
+  const { h, molde: M } = ctx;
+  const hoyR = S.rutinaDeHoy(D);
+  const minR = D.rutina(D.config.minimaId);
+  const usar = est.minima && minR ? minR : hoyR;
+  const plan = h('div', { class: 'sa-plan' }, ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'].map((d, i) => {
+    const r = D.rutina(D.plan[i]);
+    return h('button', { type: 'button', class: `${i === S.diaSemana() ? 'hoy' : ''}${r ? '' : ' desc'}`, title: 'Cambiar el plan', onclick: () => editarPlan(ctx) }, h('b', {}, r ? r.nombre.split('·')[0].trim().slice(0, 8) : '—'), d);
+  }));
+  const habTxt = Object.values(D.config.habitos || {}).includes('empezar') || !Object.keys(D.config.habitos || {}).length
+    ? 'Al tocar Empezar se completa sola la tarea “Entrenar” de hoy (en Tareas › Salud)' : 'Elegí en Configuración › Salud qué hábito completa un entrenamiento';
+  const p1 = M.panel({ titulo: 'Hoy te toca', sub: D.plan.some(Boolean) ? `Plan de la semana: ${D.plan.filter(Boolean).length} entrenamientos` : 'Todavía no armaste el plan', enlace: { texto: 'Plan', alTocar: () => editarPlan(ctx) }, ancho: 4, alto: 2,
+    cuerpo: [h('div', { class: 'sa-hoy' }, h('small', {}, usar ? (est.minima ? 'Día difícil: la versión mínima' : `${D.esSeries(usar) ? `${(usar.ejercicios || []).length} ejercicios` : D.actividad(usar.actividadId)?.nombre || ''}${usar.minutos ? ` · unos ${usar.minutos} min` : ''}`) : 'Hoy no hay nada en el plan'),
+      h('b', {}, usar ? usar.nombre : 'Descanso')),
+      usar || D.rutinas.length ? h('button', { type: 'button', class: 'sa-empezar', onclick: () => (usar ? empezar(ctx, usar, est.minima) : elegirYEmpezar(ctx)) }, ctx.icono('reloj'), usar ? 'Empezar entrenamiento' : 'Entrenar igual') : null,
+      minR && hoyR && minR.id !== hoyR.id ? h('button', { type: 'button', class: `sa-minima${est.minima ? ' on' : ''}`, onclick: () => { est.minima = !est.minima; repintar(); } },
+        est.minima ? `↺ Volver a la completa (${hoyR.nombre})` : `¿Hoy te cuesta? Hacé la mínima: ${minR.nombre}`) : null,
+      plan,
+      vinculo(h, ctx, habTxt, false)] });
+
+  const k = est.prog && S.seriesGraficables(D).includes(est.prog) ? est.prog : S.seriesGraficables(D)[0] || '';
+  const pts = k ? S.progreso(D, k) : [];
+  const p2 = M.panel({ titulo: k ? `Progreso · ${S.nombreSerie(D, k)}` : 'Progreso', sub: k ? (k.startsWith('@') ? 'Distancia por sesión (km)' : 'Peso máximo por sesión (kg)') : 'Aparece cuando entrenes', ancho: 5, alto: 2,
+    arriba: h('div', { class: 'sa-chips' }, S.seriesGraficables(D).slice(0, 6).map(n => h('button', { type: 'button', class: `sa-chip${n === k ? ' on' : ''}`, onclick: () => { est.prog = n; repintar(); } }, S.nombreSerie(D, n)))),
+    cuerpo: [grafico(h, pts), k && !k.startsWith('@') && pts.length >= 3 && pts.slice(-3).every(p => p[1] === pts[pts.length - 1][1])
+      ? h('p', { class: 'sa-nota' }, `Hace 3 sesiones que hacés ${S.coma(pts[pts.length - 1][1])} kg: si completás las series, te sugiere subir.`) : null], claseCuerpo: 'sa-llena' });
+
+  const seguidos = D.config.records?.length ? D.config.records : S.seriesGraficables(D).slice(0, 5);
+  const semanaAtras = S.sumar(S.hoyISO(), -7);
+  const p3 = M.panel({ titulo: 'Récords', sub: 'De los ejercicios que elegiste', enlace: { texto: 'Elegir', alTocar: () => elegirRecords(ctx) }, ancho: 3, alto: 2,
+    cuerpo: seguidos.length ? seguidos.map(n => { const r = S.record(D, n); return r ? fila(h, { izq: h('span', { class: 'sa-ic' }, ctx.icono('meta')), tit: S.nombreSerie(D, n).replace(' (km)', ''), sub: `${r.texto} · ${S.mesAnio(r.fecha)}`, der: r.fecha >= semanaAtras ? tag(h, 'nuevo', 'v') : null }) : null; }) : M.vacio('Aparecen cuando entrenes.') });
+
+  const p4 = M.panel({ titulo: 'Rutinas', sub: 'Con las actividades de Configuración › Salud', ancho: 4, alto: 2,
+    cuerpo: [...D.rutinas.map(r => fila(h, { izq: h('span', { class: 'sa-ic' }, ctx.icono(D.esSeries(r) ? 'habitos' : 'reloj')), tit: r.nombre,
+      sub: D.esSeries(r) ? `${(r.ejercicios || []).length} ejercicios${r.minutos ? ` · unos ${r.minutos} min` : ''}` : `${D.actividad(r.actividadId)?.nombre || ''}${r.objetivo ? ` · ${r.objetivo}` : ''}`,
+      der: h('span', { class: 'sa-der' }, '›'), alTocar: () => editarRutina(ctx, r) })),
+    h('button', { type: 'button', class: 'sa-mas', onclick: () => editarRutina(ctx, null) }, '+ Nueva rutina')] });
+
+  const p5 = M.panel({ titulo: 'Últimos entrenamientos', sub: 'Con el esfuerzo que anotaste (1 a 10)', ancho: 5, alto: 2,
+    cuerpo: D.sesiones.length ? D.sesiones.slice(0, 12).map(s => fila(h, {
+      izq: h('span', { class: `sa-esf ${s.esfuerzo >= 8 ? 'r' : s.esfuerzo >= 6 ? 'a' : 'v'}` }, s.esfuerzo ? String(s.esfuerzo) : '–'),
+      tit: s.nombre, sub: `${S.fechaCorta(s.fecha)} · ${Math.round((s.segundos || 0) / 60)} min${(s.series || []).length ? ` · ${(s.series || []).length} series` : ''}${s.medidas?.distancia ? ` · ${S.coma(s.medidas.distancia)} km` : ''}${s.molestia ? ` · ${s.molestia}` : ''}`,
+      der: s.minima ? tag(h, 'mínima', 'g') : s.temaId ? tag(h, 'pasó a Médico', 'a') : null, alTocar: () => verSesion(ctx, s) })) : M.vacio('Cuando termines uno, aparece acá.') });
+
+  const W = S.semana(D);
+  const pct = W.plan ? Math.min(100, Math.round(W.hechos / W.plan * 100)) : 0;
+  const p6 = M.panel({ titulo: 'Esta semana', sub: 'Va sola a la revisión del viernes', ancho: 3, alto: 2,
+    cuerpo: [h('div', { class: 'sa-ficha' }, h('span', {}, h('b', {}, W.plan ? `${W.hechos} de ${W.plan}` : String(W.hechos)), 'entrenamientos'), h('span', {}, h('b', {}, String(W.minimas)), 'en mínima')),
+      W.plan ? h('div', { class: 'sa-nut' }, h('span', {}, 'Plan'), h('span', { class: 'sa-barra' }, h('i', { style: `width:${pct}%` })), h('span', { class: 'sa-der' }, `${pct} %`)) : null,
+      fila(h, { tit: 'Peso', sub: W.peso || 'Sin anotar esta semana' }),
+      fila(h, { tit: 'Récords nuevos', sub: W.records.length ? W.records.join(' · ') : 'Ninguno todavía' })] });
+  return { paneles: [p1, p2, p3, p4, p5, p6], filas: 4 };
+}
+
+// ── Médico ──
+function vistaMedico(ctx) {
+  const { h, molde: M } = ctx;
+  const tipos = [...new Set([...S.TIPOS_NUM.map(t => t[0]), ...D.numeros.map(n => n.tipo)])];
+  const N = D.numeros.filter(n => n.tipo === est.num);
+  const ult = N[N.length - 1];
+  const p1 = M.panel({ titulo: 'Mis números', sub: ult ? `Último: ${S.coma(ult.valor)} ${unidad(est.num)} · ${S.fechaCorta(ult.fecha)}${ult.origen === 'analisis' ? ' · leído de un análisis' : ''}` : 'Anotalos a mano o leelos de tus análisis', ancho: 8, alto: 2,
+    arriba: h('div', { class: 'sa-chips' }, tipos.map(t => h('button', { type: 'button', class: `sa-chip${t === est.num ? ' on' : ''}`, onclick: () => { est.num = t; repintar(); } }, t))),
+    cuerpo: [grafico(h, N.slice(-10).map(n => [n.fecha, Number(n.valor)])),
+      h('div', { class: 'sa-botones' }, h('button', { type: 'button', class: 'boton', onclick: () => anotarNumero(ctx, est.num) }, `+ Anotar ${est.num.toLowerCase()}`),
+        h('button', { type: 'button', class: 'boton', onclick: () => leerAnalisis(ctx) }, 'Leer análisis de la Bitácora'))], claseCuerpo: 'sa-llena' });
+  const F = D.ficha;
+  const p2 = M.panel({ titulo: 'Ficha rápida', sub: 'Para mostrar en una guardia', enlace: { texto: 'Editar', alTocar: () => editarFicha(ctx) }, ancho: 4, alto: 2,
+    cuerpo: [h('div', { class: 'sa-ficha' }, [[F.sangre || '—', 'Grupo sanguíneo'], [F.alergias || 'Ninguna', 'Alergias', F.alergias ? 'r' : ''], [F.obra || '—', `Obra social${F.numero ? ` · n.º ${F.numero}` : ''}`], [F.contacto || '—', `Emergencia${F.telefono ? ` · ${F.telefono}` : ''}`]].map(([b, s, c]) => h('span', { class: c || '' }, h('b', {}, b), s))),
+      ...[['Medicación habitual', F.medicacion], ['Vacunas', F.vacunas], ['Cirugías', F.cirugias]].map(([a, b]) => fila(h, { tit: a, sub: b || '—', clase: 'chica' }))] });
+  const p3 = M.panel({ titulo: 'Temas', sub: 'Cada problema con sus consultas, estudios e indicaciones', enlace: { texto: 'Tema', alTocar: () => editarTema(ctx, null) }, ancho: 8, alto: 2,
+    cuerpo: D.temas.length ? h('div', { class: 'sa-temas' }, D.temas.map(t => h('button', { type: 'button', class: 'sa-tema', onclick: () => editarTema(ctx, t) },
+      h('b', {}, t.nombre, t.abierto ? tag(h, 'abierto', 'a') : null), h('small', {}, `${t.abierto ? 'Desde' : 'Cerrado ·'} ${t.desde ? S.fechaCorta(t.desde) : ''}`), h('small', {}, (t.historia || []).slice(-1)[0]?.texto || 'Sin anotaciones')))) : M.vacio('Por ejemplo “Rodilla” o “Dientes”. Una molestia del entrenamiento puede venir acá.') });
+  const p4 = M.panel({ titulo: 'Fotos de progreso', sub: 'Una por mes, en tu Drive', enlace: { texto: 'Sumar la de hoy', alTocar: () => sumarFoto(ctx) }, ancho: 4, alto: 2,
+    cuerpo: [D.fotos.length ? h('div', { class: 'sa-fotos' }, D.fotos.slice(0, 8).map(f => { const b = h('button', { type: 'button', class: `sa-foto${est.compara.includes(f.id) ? ' on' : ''}`, onclick: () => tocarFoto(ctx, f) }, h('span', {}, ctx.icono('persona')), h('b', {}, S.mesAnio(f.fecha)));
+      ctx.archivos.urlMiniatura?.(f.adj).then(u => { if (u) b.firstChild.replaceChildren(h('img', { src: u, alt: '' })); }).catch(() => {}); return b; })) : M.vacio('Sacá una por mes, siempre igual (misma luz, mismo lugar).'),
+      D.fotos.length > 1 ? h('p', { class: 'sa-nota' }, 'Tocá dos para verlas lado a lado.') : null] });
+  return { paneles: [p1, p2, p3, p4], filas: 4 };
+}
+const unidad = (t) => (S.TIPOS_NUM.find(x => x[0] === t) || [t, D.numeros.find(n => n.tipo === t)?.unidad || ''])[1];
+
+// ── Entrenamiento en curso ──
+function empezar(ctx, r, minima = false) {
+  const X = { rutinaId: r.id, nombre: r.nombre, actividadId: r.actividadId, inicioMs: Date.now(), pausado: 0, pausaDesde: 0, descansoHasta: 0, ok: {}, valores: {}, medidas: {}, extras: [], minima, fin: false, esfuerzo: 0 };
+  guardarSes(X);
+  arrancarReloj(ctx);
+  completarHabitos(ctx, 'empezar');
+  refrescarColumna(); repintar();
+}
+async function elegirYEmpezar(ctx) {
+  const v = await ctx.formulario({ titulo: 'Entrenar', textoGuardar: 'Empezar', campos: [{ id: 'r', etiqueta: 'Rutina', tipo: 'seleccion', requerido: true, opciones: D.rutinas.map(r => ({ valor: r.id, texto: r.nombre })), valor: D.rutinas[0]?.id }] });
+  if (v?.r) empezar(ctx, D.rutina(v.r));
+}
+function arrancarReloj(ctx) {
+  clearInterval(reloj);
+  reloj = setInterval(() => {
+    const X = leerSes(); if (!X || X.fin) { clearInterval(reloj); return; }
+    document.querySelectorAll('.sa-reloj').forEach(n => { n.textContent = S.fmtReloj(segundos(X)); });
+    const q = descansoQueda(X), b = document.querySelector('.sa-desc');
+    if (b) { b.hidden = !q; b.querySelector('b').textContent = S.fmtReloj(q); b.querySelector('i').style.width = `${q / (D?.config.descanso || 90) * 100}%`; }
+    if (X.descansoHasta && !q && !X.avisado) { X.avisado = true; guardarSes(X); sonar(); ctx.aviso('¡Fin del descanso!'); }
+  }, 1000);
+}
+function vistaSesion(ctx) {
+  const { h, molde: M } = ctx;
+  const X = leerSes();
+  const r = D.rutina(X.rutinaId) || { nombre: X.nombre, ejercicios: [], actividadId: X.actividadId };
+  const act = D.actividad(X.actividadId);
+  const guardar = () => guardarSes(X);
+  const hechas = Object.values(X.ok).filter(Boolean).length;
+  if (X.fin) {
+    const temas = D.temas.filter(t => t.abierto);
+    return { auto: true, paneles: [M.panel({ titulo: `¡Terminado! ${S.fmtReloj(segundos(X))}`, sub: `${X.nombre}${hechas ? ` · ${hechas} series` : ''}`, ancho: 'todo', cuerpo: [
+      h('b', {}, '¿Cómo te sentiste? (1 a 10)'),
+      h('div', { class: 'sa-esfs' }, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => h('button', { type: 'button', class: X.esfuerzo === n ? 'on' : '', onclick: () => { X.esfuerzo = n; guardar(); repintar(); } }, String(n)))),
+      h('b', {}, '¿Te dolió algo?'),
+      h('textarea', { rows: 2, class: 'sa-in', placeholder: 'Ej.: molestia en el hombro derecho en el press', oninput: (e) => { X.molestia = e.target.value; guardar(); } }, X.molestia || ''),
+      h('label', { class: 'sa-chk' }, 'Pasarlo a Médico: ', h('select', { class: 'sa-in', onchange: (e) => { X.temaId = e.target.value; guardar(); } },
+        h('option', { value: '' }, 'No'), h('option', { value: '@nuevo', selected: X.temaId === '@nuevo' }, 'Tema nuevo'), temas.map(t => h('option', { value: t.id, selected: X.temaId === t.id }, t.nombre)))),
+      h('div', { class: 'sa-botones' }, h('button', { type: 'button', class: 'boton', onclick: () => { X.fin = false; X.pausaDesde = 0; guardar(); arrancarReloj(ctx); repintar(); } }, '‹ Seguir entrenando'),
+        h('button', { type: 'button', class: 'boton', onclick: async () => { if (await ctx.confirmar('¿Descartar este entrenamiento? No se guarda.', { si: 'Descartar', peligro: true })) { guardarSes(null); refrescarColumna(); repintar(); } } }, 'Descartar'),
+        h('button', { type: 'button', class: 'boton principal', onclick: () => guardarSesion(ctx, X) }, 'Guardar entrenamiento')),
+    ] })] };
+  }
+  const desc = D.config.descanso || 90;
+  const top = M.panel({ ancho: 'todo', clase: 'sa-top', cuerpo: h('div', { class: 'sa-top-in' },
+    h('span', { class: 'sa-reloj' }, S.fmtReloj(segundos(X))), h('div', { class: 'sa-tx' }, h('b', {}, X.nombre), h('small', {}, X.minima ? 'Versión mínima' : `${hechas} series hechas`)),
+    h('div', { class: 'sa-desc', hidden: !descansoQueda(X) }, 'Descanso ', h('b', {}, S.fmtReloj(descansoQueda(X))), h('span', { class: 'sa-barra' }, h('i', { style: `width:${descansoQueda(X) / desc * 100}%` })),
+      h('button', { type: 'button', class: 'boton', onclick: () => { X.descansoHasta = 0; guardar(); repintar(); } }, 'Saltar')),
+    h('div', { class: 'sa-botones' },
+      h('button', { type: 'button', class: 'boton', onclick: () => { if (X.pausaDesde) { X.pausado += Date.now() - X.pausaDesde; X.pausaDesde = 0; } else X.pausaDesde = Date.now(); guardar(); repintar(); } }, X.pausaDesde ? 'Seguir' : 'Pausa'),
+      h('button', { type: 'button', class: 'boton principal', onclick: () => { X.fin = true; X.pausaDesde = X.pausaDesde || Date.now(); guardar(); refrescarColumna(); repintar(); } }, 'Terminar'))) });
+  const ejercicios = [...(D.esSeries(r) ? r.ejercicios || [] : []), ...X.extras];
+  const paneles = ejercicios.map((e, i) => {
+    const u = S.ultimaVez(D, e.n), sug = S.sugerido(D, e);
+    return M.panel({ titulo: e.n, sub: `${e.series} × ${e.reps}`, ancho: 4, alto: 1,
+      cuerpo: [h('p', { class: 'sa-ant' }, u ? `La vez anterior: ${S.textoSeries(u.series)}` : 'Primera vez', sug ? h('b', {}, ` · probá ${S.coma(sug)} kg`) : null),
+        h('div', { class: 'sa-serie cab' }, h('span', {}, '#'), h('span', {}, 'kg'), h('span', {}, 'reps'), h('span', {})),
+        ...Array.from({ length: Number(e.series) || 1 }, (_, k) => {
+          const id = `${i}-${k}`, on = X.ok[id], val = X.valores[id] || { kg: sug || e.kg || '', reps: e.reps || '' };
+          return h('div', { class: `sa-serie${on ? ' hecha' : ''}` }, h('span', { class: 'n' }, String(k + 1)),
+            h('input', { class: 'sa-in', inputmode: 'decimal', value: String(val.kg).replace('.', ','), 'aria-label': 'kg', onchange: (ev) => { X.valores[id] = { ...val, kg: Number(String(ev.target.value).replace(',', '.')) || 0 }; guardar(); } }),
+            h('input', { class: 'sa-in', inputmode: 'numeric', value: String(val.reps), 'aria-label': 'repeticiones', onchange: (ev) => { X.valores[id] = { ...(X.valores[id] || val), reps: Number(ev.target.value) || 0 }; guardar(); } }),
+            h('button', { type: 'button', class: 'sa-ck', 'aria-label': 'Serie hecha', onclick: () => { X.valores[id] = X.valores[id] || val; X.ok[id] = !on; if (!on) { X.descansoHasta = Date.now() + desc * 1000; X.avisado = false; } guardar(); repintar(); } }));
+        })] });
+  });
+  // Actividades sin series (cinta, natación…): los campos que elegiste para esa actividad.
+  const otros = (act?.campos || []).filter(c => c !== 'series' && c !== 'tiempo');
+  if (!D.esSeries(r)) {
+    paneles.unshift(M.panel({ titulo: act?.nombre || 'Actividad', sub: r.objetivo || 'Anotá cómo te fue', ancho: 4, alto: 1,
+      cuerpo: [(act?.campos || []).includes('tiempo') ? h('p', { class: 'sa-ant' }, 'El tiempo lo toma el cronómetro.') : null,
+        ...otros.map(c => h('label', { class: 'sa-hl' }, h('span', { class: 'sa-tx' }, S.nombreCampo(c)),
+          h(c === 'notas' ? 'textarea' : 'input', { class: `sa-in${c === 'notas' ? '' : ' corto'}`, inputmode: c === 'notas' ? null : 'decimal', value: X.medidas[c] || '', oninput: (ev) => { X.medidas[c] = ev.target.value; guardar(); } }, c === 'notas' ? X.medidas[c] || '' : null)))] }));
+  }
+  const mas = M.panel({ ancho: 4, alto: 1, clase: 'mo-agregar', cuerpo: h('button', { type: 'button', class: 'mo-agregar-b', onclick: async () => {
+    const v = await ctx.formulario({ titulo: 'Sumar un ejercicio', campos: [{ id: 'n', etiqueta: 'Ejercicio', requerido: true }, { id: 'series', etiqueta: 'Series', tipo: 'numero', valor: 3 }, { id: 'reps', etiqueta: 'Repeticiones', tipo: 'numero', valor: 10 }, { id: 'kg', etiqueta: 'Peso (kg)', tipo: 'numero', valor: '' }] });
+    if (v?.n) { X.extras.push({ n: v.n.trim(), series: Number(v.series) || 3, reps: Number(v.reps) || 10, kg: Number(v.kg) || 0 }); guardar(); repintar(); }
+  } }, ctx.icono('mas'), 'Sumar un ejercicio') });
+  return { paneles: [top, ...paneles, mas], filas: `auto repeat(${Math.max(2, Math.ceil((paneles.length + 1) / 3))}, minmax(0, 1fr))` };
+}
+async function guardarSesion(ctx, X) {
+  const r = D.rutina(X.rutinaId);
+  const ejercicios = [...(D.esSeries(r) ? r?.ejercicios || [] : []), ...X.extras];
+  const series = [];
+  ejercicios.forEach((e, i) => { for (let k = 0; k < (Number(e.series) || 1); k++) { const id = `${i}-${k}`; if (X.ok[id]) series.push({ ej: e.n, kg: Number(X.valores[id]?.kg) || 0, reps: Number(X.valores[id]?.reps) || 0 }); } });
+  const medidas = { ...X.medidas };
+  const act = D.actividad(X.actividadId);
+  if ((act?.campos || []).includes('tiempo')) medidas.tiempo = Math.round(segundos(X) / 60);
+  for (const c of ['distancia', 'velocidad', 'inclinacion', 'calorias', 'pulsaciones']) if (medidas[c] !== undefined) medidas[c] = Number(String(medidas[c]).replace(',', '.')) || 0;
+  let temaId = X.temaId || '';
+  const molestia = (X.molestia || '').trim();
+  if (molestia && temaId) {
+    const nota = { fecha: S.hoyISO(), texto: `Molestia al entrenar (${X.nombre}${X.esfuerzo ? `, esfuerzo ${X.esfuerzo}` : ''}): ${molestia}` };
+    if (temaId === '@nuevo') temaId = await ctx.datos('temas').crear({ nombre: molestia.slice(0, 40), abierto: true, desde: S.hoyISO(), historia: [nota], indicaciones: '' });
+    else { const t = D.temas.find(x => x.id === temaId); if (t) await ctx.datos('temas').actualizar(t.id, { historia: [...(t.historia || []), nota] }); }
+  }
+  const d = new Date(X.inicioMs);
+  await ctx.datos('sesiones').crear({ fecha: S.aISO(d), inicio: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, rutinaId: X.rutinaId, nombre: X.nombre, actividadId: X.actividadId,
+    segundos: segundos(X), series, medidas, esfuerzo: X.esfuerzo || 0, molestia, temaId: molestia && temaId ? temaId : '', minima: !!X.minima });
+  guardarSes(null); clearInterval(reloj);
+  est.minima = false;
+  await completarHabitos(ctx, 'terminar');
+  ctx.aviso('Entrenamiento guardado');
+  refrescarColumna();
+}
+
+// ── Detalle al costado ──
+function abrirDetalle(ctx, titulo, contenido, pie = null) {
+  const { h } = ctx;
+  if (!det) det = ctx.molde.detalle({ clave: 'salud', titulo: '', etiqueta: 'Detalle', alCerrar: () => repintar() });
+  det.ponerTitulo(titulo);
+  det.cuerpo.replaceChildren(h('div', { class: 'sa-det' }, contenido));
+  det.ponerPie(pie);
+  det.abrir(document.querySelector('#pantalla > .mo') || document.getElementById('pantalla'));
+}
+const boton = (h, texto, alTocar, clase = '') => h('button', { type: 'button', class: `boton ${clase}`.trim(), onclick: alTocar }, texto);
+
+function editarPlan(ctx) {
+  const { h } = ctx;
+  const dias = [...D.plan];
+  const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+  abrirDetalle(ctx, 'Plan de la semana', [h('small', { class: 'sa-sub' }, 'Qué rutina toca cada día. Se repite todas las semanas.'),
+    ...DIAS.map((d, i) => h('div', { class: 'sa-hl' }, h('span', { class: 'sa-tx' }, d),
+      h('select', { class: 'sa-in', onchange: (e) => { dias[i] = e.target.value; } }, h('option', { value: '' }, 'Descanso'), D.rutinas.map(r => h('option', { value: r.id, selected: dias[i] === r.id }, r.nombre))))),
+    D.rutinas.length ? null : h('p', { class: 'sa-nota' }, 'Primero armá una rutina.')],
+  [boton(h, 'Guardar', async () => { await S.guardarAjuste(ctx, 'plan', { dias }); det.cerrar(); }, 'principal')]);
+}
+
+function editarRutina(ctx, r) {
+  const { h } = ctx;
+  const x = r ? JSON.parse(JSON.stringify(r)) : { nombre: '', actividadId: D.actividades[0]?.id || '', ejercicios: [], objetivo: '', minutos: '' };
+  const pintar = () => {
+    const series = (D.actividad(x.actividadId)?.campos || []).includes('series');
+    abrirDetalle(ctx, r ? 'Rutina' : 'Nueva rutina', [
+      h('label', { class: 'sa-campo' }, 'Nombre', h('input', { class: 'sa-in', value: x.nombre, placeholder: 'Ej.: Día A · Empuje', oninput: (e) => { x.nombre = e.target.value; } })),
+      h('label', { class: 'sa-campo' }, 'Actividad', h('select', { class: 'sa-in', onchange: (e) => { x.actividadId = e.target.value; pintar(); } }, D.actividades.map(a => h('option', { value: a.id, selected: a.id === x.actividadId }, a.nombre)))),
+      h('label', { class: 'sa-campo' }, 'Minutos (más o menos)', h('input', { class: 'sa-in corto', inputmode: 'numeric', value: x.minutos || '', oninput: (e) => { x.minutos = Number(e.target.value) || ''; } })),
+      series ? h('h4', {}, 'Ejercicios') : h('label', { class: 'sa-campo' }, 'Objetivo', h('input', { class: 'sa-in', value: x.objetivo || '', placeholder: 'Ej.: 30 min a 8,5 km/h con 2 % de inclinación', oninput: (e) => { x.objetivo = e.target.value; } })),
+      ...(series ? x.ejercicios.map((e, i) => h('div', { class: 'sa-ejfila' },
+        h('input', { class: 'sa-in', value: e.n, placeholder: 'Ejercicio', oninput: (ev) => { e.n = ev.target.value; } }),
+        h('input', { class: 'sa-in', inputmode: 'numeric', value: e.series, title: 'Series', oninput: (ev) => { e.series = Number(ev.target.value) || 1; } }),
+        h('span', {}, '×'),
+        h('input', { class: 'sa-in', inputmode: 'numeric', value: e.reps, title: 'Repeticiones', oninput: (ev) => { e.reps = Number(ev.target.value) || 1; } }),
+        h('input', { class: 'sa-in', inputmode: 'decimal', value: e.kg ? String(e.kg).replace('.', ',') : '', placeholder: 'kg', title: 'Peso inicial (kg)', oninput: (ev) => { e.kg = Number(String(ev.target.value).replace(',', '.')) || 0; } }),
+        h('button', { type: 'button', class: 'sa-x', title: 'Subir', onclick: () => { if (i) { [x.ejercicios[i - 1], x.ejercicios[i]] = [x.ejercicios[i], x.ejercicios[i - 1]]; pintar(); } } }, '↑'),
+        h('button', { type: 'button', class: 'sa-x', title: 'Sacar', onclick: () => { x.ejercicios.splice(i, 1); pintar(); } }, '✕'))) : []),
+      series ? h('button', { type: 'button', class: 'sa-mas', onclick: () => { x.ejercicios.push({ n: '', series: 3, reps: 10, kg: 0 }); pintar(); } }, '+ Ejercicio') : null,
+      series ? h('p', { class: 'sa-nota' }, 'Series × repeticiones y el peso con el que arrancás. Después la app recuerda lo de la vez anterior.') : null,
+    ], [r ? boton(h, 'Borrar', async () => { if (await ctx.confirmar(`¿Borrar la rutina “${r.nombre}”? Los entrenamientos hechos quedan.`, { si: 'Borrar', peligro: true })) { await ctx.datos('rutinas').borrar(r.id); det.cerrar(); } }, 'peligro') : null,
+      boton(h, 'Guardar', async () => {
+        if (!x.nombre.trim()) { ctx.aviso('Ponele un nombre'); return; }
+        const datos = { nombre: x.nombre.trim(), actividadId: x.actividadId, ejercicios: x.ejercicios.filter(e => e.n.trim()).map(e => ({ ...e, n: e.n.trim() })), objetivo: x.objetivo || '', minutos: x.minutos || '' };
+        if (r) await ctx.datos('rutinas').actualizar(r.id, datos); else await ctx.datos('rutinas').crear({ ...datos, orden: D.rutinas.length + 1 });
+        det.cerrar();
+      }, 'principal')]);
+  };
+  pintar();
+}
+
+function verSesion(ctx, s) {
+  const { h } = ctx;
+  const por = new Map();
+  for (const x of s.series || []) por.set(x.ej, [...(por.get(x.ej) || []), x]);
+  abrirDetalle(ctx, s.nombre, [h('small', { class: 'sa-sub' }, `${S.fechaCorta(s.fecha)}${s.inicio ? ` · ${s.inicio}` : ''} · ${Math.round((s.segundos || 0) / 60)} min${s.esfuerzo ? ` · esfuerzo ${s.esfuerzo}` : ''}${s.minima ? ' · versión mínima' : ''}`),
+    ...[...por.entries()].map(([ej, ss]) => fila(h, { tit: ej, sub: S.textoSeries(ss) })),
+    ...Object.entries(s.medidas || {}).filter(([, v]) => v !== '' && v !== 0).map(([c, v]) => fila(h, { tit: S.nombreCampo(c), sub: String(v) })),
+    s.molestia ? fila(h, { tit: 'Molestia', sub: s.molestia }) : null],
+  [boton(h, 'Borrar', async () => { if (await ctx.confirmar('¿Borrar este entrenamiento?', { si: 'Borrar', peligro: true })) { await ctx.datos('sesiones').borrar(s.id); det.cerrar(); } }, 'peligro')]);
+}
+
+function elegirRecords(ctx) {
+  const { h } = ctx;
+  const todos = S.seriesGraficables(D);
+  const sel = new Set(D.config.records?.length ? D.config.records : todos.slice(0, 5));
+  abrirDetalle(ctx, 'Récords', [h('small', { class: 'sa-sub' }, 'Elegí qué ejercicios seguir.'),
+    todos.length ? todos.map(k => h('label', { class: 'sa-chk' }, h('input', { type: 'checkbox', checked: sel.has(k), onchange: (e) => { if (e.target.checked) sel.add(k); else sel.delete(k); } }), S.nombreSerie(D, k))) : h('p', { class: 'sa-nota' }, 'Aparecen cuando entrenes.')],
+  [boton(h, 'Guardar', async () => { await S.guardarAjuste(ctx, 'config', { ...D.config, records: [...sel] }); det.cerrar(); }, 'principal')]);
+}
+
+async function anotarNumero(ctx, tipo) {
+  const tipos = [...new Set([...S.TIPOS_NUM.map(t => t[0]), ...D.numeros.map(n => n.tipo)])];
+  const v = await ctx.formulario({ titulo: 'Anotar', textoGuardar: 'Anotar', campos: [
+    { id: 'tipo', etiqueta: 'Qué', tipo: 'seleccion', requerido: true, opciones: [...tipos, 'Otro…'], valor: tipo },
+    { id: 'otro', etiqueta: 'Si es otro: nombre y unidad (ej. “Triglicéridos mg/dl”)' },
+    { id: 'valor', etiqueta: tipo === 'Presión' ? 'Valor (la máxima)' : 'Valor', tipo: 'numero', requerido: true },
+    { id: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', valor: 'hoy' }] });
+  if (!v) return;
+  let t = v.tipo, u = '';
+  if (t === 'Otro…') { const m = String(v.otro || '').trim().match(/^(.*?)(?:\s+(\S+))?$/); t = (m?.[1] || '').trim(); u = m?.[2] || ''; if (!t) return; }
+  await ctx.datos('numeros').crear({ tipo: t, unidad: u, fecha: v.fecha || S.hoyISO(), valor: Number(String(v.valor).replace(',', '.')), origen: 'mano' });
+  est.num = t;
+  if (t === 'Peso') completarHabitos(ctx, 'peso');
+}
+
+// Lee con Gemini los análisis nuevos de la carpeta de estudios (Bitácora) y guarda sus valores.
+async function leerAnalisis(ctx) {
+  if (!D.config.carpetaId) { ctx.aviso('Elegí la carpeta de estudios en Configuración › Salud', { accion: 'Ir', alTocar: () => ctx.navegar('ajustes/salud') }); return; }
+  if (!(await pedir(ctx, 'gemini-hay-clave', {}, false))) { ctx.aviso('Falta la clave de Gemini (Configuración › Claves)'); return; }
+  const notas = await pedir(ctx, 'notas-de-carpeta', { carpetaId: D.config.carpetaId }, []);
+  const nuevas = notas.filter(n => !D.leidas.includes(n.id) && (n.contenido || n.texto));
+  if (!nuevas.length) { ctx.aviso(notas.length ? 'No hay análisis nuevos para leer.' : 'La carpeta de estudios está vacía.'); return; }
+  ctx.aviso(`Leyendo ${nuevas.length} ${nuevas.length === 1 ? 'archivo' : 'archivos'}…`);
+  let total = 0;
+  const leidas = [...D.leidas];
+  for (const n of nuevas) {
+    const pregunta = `Del siguiente estudio médico, sacá los valores numéricos de laboratorio o mediciones (colesterol, glucemia, triglicéridos, vitamina D, hemoglobina, presión, peso, etc.). Respondé SOLO con JSON: {"fecha":"AAAA-MM-DD","valores":[{"nombre":"Colesterol","valor":190,"unidad":"mg/dl"}]}. Si no es un análisis, devolvé {"valores":[]}. Nombres cortos en español, con mayúscula inicial.\nTítulo: ${n.titulo}\nFecha del archivo: ${n.fecha || ''}\nTexto:\n${String(n.contenido || n.texto).slice(0, 6000)}`;
+    try {
+      const r = await ctx.pedir('gemini-preguntar', { texto: pregunta });
+      const txt = typeof r === 'string' ? r : r?.texto || '';
+      const j = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
+      const fecha = /^\d{4}-\d{2}-\d{2}$/.test(j.fecha || '') ? j.fecha : (n.fecha || S.hoyISO());
+      for (const x of j.valores || []) {
+        const valor = Number(String(x.valor).replace(',', '.'));
+        if (!x.nombre || !Number.isFinite(valor)) continue;
+        await ctx.datos('numeros').crear({ tipo: String(x.nombre).trim(), unidad: x.unidad || '', fecha, valor, origen: 'analisis', notaId: n.id });
+        total++;
+      }
+      leidas.push(n.id);
+    } catch (e) { console.warn('Salud: no se pudo leer', n.titulo, e); }
+  }
+  await S.guardarAjuste(ctx, 'leidas', { ids: leidas });
+  ctx.aviso(total ? `Listo: ${total} valores nuevos en Mis números.` : 'No encontré valores en esos archivos.');
+}
+
+function editarFicha(ctx) {
+  const { h } = ctx;
+  const F = { ...D.ficha };
+  const campo = (k, t, ph = '', largo = false) => h('label', { class: 'sa-campo' }, t, h(largo ? 'textarea' : 'input', { class: 'sa-in', rows: largo ? 2 : null, value: largo ? null : F[k] || '', placeholder: ph, oninput: (e) => { F[k] = e.target.value; } }, largo ? F[k] || '' : null));
+  abrirDetalle(ctx, 'Ficha rápida', [campo('sangre', 'Grupo sanguíneo', 'Ej.: 0+'), campo('alergias', 'Alergias', 'Ej.: Penicilina'), campo('obra', 'Obra social y plan'), campo('numero', 'N.º de afiliado'),
+    campo('contacto', 'Contacto de emergencia', 'Nombre'), campo('telefono', 'Teléfono de emergencia'), campo('medicacion', 'Medicación habitual', 'Ninguna', true), campo('vacunas', 'Vacunas', 'Ej.: Antitetánica 2022 · Gripe 2026', true), campo('cirugias', 'Cirugías', '', true)],
+  [boton(h, 'Guardar', async () => { await S.guardarAjuste(ctx, 'ficha', F); det.cerrar(); }, 'principal')]);
+}
+
+function editarTema(ctx, t) {
+  const { h } = ctx;
+  const x = t ? JSON.parse(JSON.stringify(t)) : { nombre: '', abierto: true, desde: S.hoyISO(), historia: [], indicaciones: '' };
+  let nueva = '';
+  const pintar = () => abrirDetalle(ctx, t ? x.nombre : 'Nuevo tema', [
+    t ? null : h('label', { class: 'sa-campo' }, 'Nombre', h('input', { class: 'sa-in', placeholder: 'Ej.: Rodilla izquierda', oninput: (e) => { x.nombre = e.target.value; } })),
+    h('label', { class: 'sa-chk' }, h('input', { type: 'checkbox', checked: x.abierto, onchange: (e) => { x.abierto = e.target.checked; } }), 'Abierto (todavía lo estás tratando)'),
+    h('h4', {}, 'Historia'),
+    ...(x.historia || []).map((n, i) => fila(h, { tit: n.texto, sub: S.fechaCorta(n.fecha), der: h('button', { type: 'button', class: 'sa-x', title: 'Sacar', onclick: () => { x.historia.splice(i, 1); pintar(); } }, '✕') })),
+    h('div', { class: 'sa-ejfila dos' }, h('input', { class: 'sa-in', placeholder: 'Consulta, estudio, qué te dijeron…', oninput: (e) => { nueva = e.target.value; } }),
+      h('button', { type: 'button', class: 'boton', onclick: () => { if (nueva.trim()) { x.historia.push({ fecha: S.hoyISO(), texto: nueva.trim() }); nueva = ''; pintar(); } } }, 'Sumar')),
+    h('h4', {}, 'Indicaciones'),
+    h('textarea', { class: 'sa-in', rows: 3, placeholder: 'Ej.: nada de sentadilla profunda por 2 semanas', oninput: (e) => { x.indicaciones = e.target.value; } }, x.indicaciones || ''),
+    h('p', { class: 'sa-nota' }, 'Los turnos, controles y remedios de este tema van como tareas del área Salud; los estudios, en tu carpeta de la Bitácora.')],
+  [t ? boton(h, 'Borrar', async () => { if (await ctx.confirmar(`¿Borrar el tema “${t.nombre}”?`, { si: 'Borrar', peligro: true })) { await ctx.datos('temas').borrar(t.id); det.cerrar(); } }, 'peligro') : null,
+    boton(h, 'Guardar', async () => {
+      if (!x.nombre.trim()) { ctx.aviso('Ponele un nombre'); return; }
+      const datos = { nombre: x.nombre.trim(), abierto: x.abierto, desde: x.desde, historia: x.historia, indicaciones: x.indicaciones };
+      if (t) await ctx.datos('temas').actualizar(t.id, datos); else await ctx.datos('temas').crear(datos);
+      det.cerrar();
+    }, 'principal')]);
+  pintar();
+}
+
+function sumarFoto(ctx) {
+  const i = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
+  i.onchange = async () => {
+    const f = i.files?.[0]; if (!f) return;
+    try {
+      ctx.aviso('Subiendo la foto a Drive…');
+      const adj = await ctx.archivos.subir(f);
+      await ctx.datos('fotos').crear({ fecha: S.hoyISO(), adj });
+      ctx.aviso(adj.pendiente ? 'Guardada: se sube a Drive cuando haya conexión.' : 'Foto guardada en Drive.');
+    } catch (e) { ctx.aviso(`No se pudo subir: ${e.message}`); }
+  };
+  i.click();
+}
+async function tocarFoto(ctx, f) {
+  const { h } = ctx;
+  est.compara = est.compara.includes(f.id) ? est.compara.filter(x => x !== f.id) : [...est.compara, f.id].slice(-2);
+  repintar();
+  if (est.compara.length < 1) return;
+  const fotos = est.compara.map(id => D.fotos.find(x => x.id === id)).filter(Boolean).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const imgs = fotos.map(x => { const caja = h('figure', { class: 'sa-ver' }, h('div', {}, 'Cargando…'), h('figcaption', {}, S.mesAnio(x.fecha)));
+    ctx.archivos.urlImagen(x.adj).then(u => { caja.firstChild.replaceChildren(u ? h('img', { src: u, alt: S.mesAnio(x.fecha) }) : 'No se pudo traer de Drive'); }).catch(() => {}); return caja; });
+  abrirDetalle(ctx, fotos.length > 1 ? 'Comparar' : 'Foto de progreso', [h('div', { class: `sa-vers${fotos.length > 1 ? ' dos' : ''}` }, imgs),
+    fotos.length < 2 ? h('p', { class: 'sa-nota' }, 'Tocá otra foto para verlas lado a lado.') : null],
+  [fotos.length === 1 ? boton(h, 'Borrar', async () => { if (await ctx.confirmar('¿Borrar esta foto? También se borra de Drive.', { si: 'Borrar', peligro: true })) { try { await ctx.archivos.borrar(fotos[0].adj); } catch { /* ya no estaba */ } await ctx.datos('fotos').borrar(fotos[0].id); est.compara = []; det.cerrar(); } }, 'peligro') : null]);
+}
+
+// ── Configuración › Salud ──
+async function configuracionSalud(contenedor, ctx) {
+  cargarEstilos();
+  const { h, molde: M } = ctx;
+  const pintar = async () => {
+    D = await S.cargar(ctx);
+    const C = D.config;
+    const habitos = await pedir(ctx, 'habitos-de-area', { nombre: C.area || 'Salud' }, []);
+    const carpetas = await pedir(ctx, 'metas-carpetas', {}, []);
+    const guardar = async (cambios) => { await S.guardarAjuste(ctx, 'config', { ...C, ...cambios }); pintar(); };
+    const EV = [['', 'Nada (la tildo en Tareas)'], ['empezar', 'Empezar un entrenamiento'], ['terminar', 'Terminar un entrenamiento'], ['peso', 'Anotar el peso']];
+    contenedor.replaceChildren(M.pantalla([
+      M.panel({ titulo: 'Qué completa cada hábito', sub: `Los hábitos del área “${C.area || 'Salud'}” (tareas que se repiten con “Es un hábito”)`, cuerpo: [
+        ...(habitos.length ? habitos.map(x => h('div', { class: 'sa-hl' }, h('span', { class: 'sa-tx' }, x.titulo, h('small', {}, `racha ${x.racha || 0}`)),
+          h('select', { class: 'sa-in', onchange: (e) => { const hb = { ...(C.habitos || {}) }; if (e.target.value) hb[x.id] = e.target.value; else delete hb[x.id]; guardar({ habitos: hb }); } },
+            EV.map(([v, t]) => h('option', { value: v, selected: (C.habitos?.[x.id] || (!Object.keys(C.habitos || {}).length && /entren/i.test(x.titulo) ? 'empezar' : '')) === v }, t)))))
+          : [h('p', { class: 'sa-nota' }, `Todavía no hay hábitos en el área “${C.area || 'Salud'}”. Creá en Tareas el área Salud y una tarea que se repita (ej. “Entrenar”) con “Es un hábito”.`)]),
+        h('div', { class: 'sa-hl' }, h('span', { class: 'sa-tx' }, 'Área de Tareas', h('small', {}, 'Cómo se llama tu sector de salud en Tareas')),
+          h('input', { class: 'sa-in corto', value: C.area || 'Salud', onchange: (e) => guardar({ area: e.target.value.trim() || 'Salud' }) })),
+        h('p', { class: 'sa-nota' }, 'Cuando pasa, la tarea de hoy queda completada en Tareas y suma a la racha y a la revisión del viernes.')] }),
+      M.panel({ titulo: 'Actividades', sub: 'Cada una anota lo que elijas', cuerpo: [
+        ...D.actividades.map(a => h('button', { type: 'button', class: 'sa-act', onclick: () => editarActividad(ctx, a, pintar) }, h('b', {}, a.nombre), h('div', { class: 'sa-campos' }, (a.campos || []).map(c => h('i', {}, S.nombreCampo(c)))))),
+        h('button', { type: 'button', class: 'sa-mas', onclick: () => editarActividad(ctx, null, pintar) }, '+ Nueva actividad (natación, bici, yoga…)')] }),
+      M.panel({ titulo: 'Entrenamiento', cuerpo: [
+        h('div', { class: 'sa-hl' }, h('span', { class: 'sa-tx' }, 'Descanso entre series', h('small', {}, 'Suena y vibra al terminar')),
+          h('select', { class: 'sa-in', onchange: (e) => guardar({ descanso: Number(e.target.value) }) }, [45, 60, 90, 120, 150, 180].map(s => h('option', { value: s, selected: Number(C.descanso) === s }, `${s} s`)))),
+        h('div', { class: 'sa-hl' }, h('span', { class: 'sa-tx' }, 'Versión mínima', h('small', {}, 'La rutina para un día difícil')),
+          h('select', { class: 'sa-in', onchange: (e) => guardar({ minimaId: e.target.value }) }, h('option', { value: '' }, 'Ninguna'), D.rutinas.map(r => h('option', { value: r.id, selected: C.minimaId === r.id }, r.nombre))))] }),
+      M.panel({ titulo: 'Estudios', cuerpo: [h('div', { class: 'sa-hl' }, h('span', { class: 'sa-tx' }, 'Carpeta de la Bitácora', h('small', {}, 'De acá se leen los análisis (con Gemini)')),
+        h('select', { class: 'sa-in', onchange: (e) => guardar({ carpetaId: e.target.value }) }, h('option', { value: '' }, 'Elegir…'), carpetas.filter(c => !String(c.id).startsWith('@')).map(c => h('option', { value: c.id, selected: C.carpetaId === c.id }, c.nombre))))] }),
+    ], { columnas: 2, llenar: false }));
+  };
+  await pintar();
+}
+async function editarActividad(ctx, a, alGuardar) {
+  const v = await ctx.formulario({ titulo: a ? a.nombre : 'Nueva actividad', campos: [
+    { id: 'nombre', etiqueta: 'Nombre', requerido: true, valor: a?.nombre || '' },
+    ...S.CAMPOS.map(([c, t]) => ({ id: `c_${c}`, etiqueta: t, tipo: 'casilla', valor: (a?.campos || (c === 'tiempo' ? ['tiempo'] : [])).includes(c) })),
+    ...(a ? [{ id: 'borrar', etiqueta: 'Borrar esta actividad', tipo: 'casilla' }] : [])] });
+  if (!v) return;
+  if (v.borrar && a) { await ctx.datos('actividades').borrar(a.id); alGuardar(); return; }
+  const datos = { nombre: v.nombre.trim(), campos: S.CAMPOS.map(c => c[0]).filter(c => v[`c_${c}`]) };
+  if (a) await ctx.datos('actividades').actualizar(a.id, datos); else await ctx.datos('actividades').crear({ ...datos, orden: D.actividades.length + 1 });
+  alGuardar();
+}
+
+export default {
+  id: 'salud',
+  nombre: 'Salud',
+  pestañasCel: true,
+  configuracion: configuracionSalud,
+
+  columna() {
+    const ruta = location.hash.replace(/^#\/salud\/?/, '').split('/')[0] || 'entreno';
+    const pest = (id, nombre, icono, href) => ({ id, nombre, icono, href, activa: ruta === id, modo: 'ambos' });
+    const X = leerSes();
+    const hoyR = D ? S.rutinaDeHoy(D) : null;
+    return {
+      contexto: X ? (X.fin ? 'Entrenamiento terminado' : 'Entrenando ahora') : hoyR ? `Hoy: ${hoyR.nombre}` : 'Hoy: descanso',
+      sinFiltros: true,
+      configurar: '#/ajustes/salud',
+      botones: [{ texto: X ? 'Entrenando' : 'Empezar', icono: 'reloj', alTocar: () => {
+        if (X || !hoyR) { location.hash = '#/salud'; if (!X && window.__ctxSalud && D?.rutinas.length) elegirYEmpezar(window.__ctxSalud); return; }
+        if (window.__ctxSalud) { location.hash = '#/salud'; empezar(window.__ctxSalud, hoyR); }
+      } }],
+      grupos: [{ titulo: 'Vistas', pestañas: [
+        pest('entreno', 'Entrenamiento', 'reloj', '#/salud'),
+        pest('medico', 'Médico', 'salud', '#/salud/medico'),
+      ] }],
+    };
+  },
+
+  async pantalla(contenedor, ctx, sub = []) {
+    cargarEstilos();
+    window.__ctxSalud = ctx;
+    const vista = sub[0] || 'entreno';
+    let turno = 0;
+    repintar = async () => {
+      const mio = ++turno;
+      D = await S.cargar(ctx);
+      if (mio !== turno || !contenedor.isConnected) return;
+      const X = leerSes();
+      const V = vista === 'medico' ? vistaMedico(ctx) : X ? vistaSesion(ctx) : vistaEntreno(ctx);
+      const filas = typeof V.filas === 'number' ? `repeat(${V.filas}, minmax(0, 1fr))` : V.filas;
+      contenedor.replaceChildren(V.auto ? ctx.molde.pantalla(V.paneles, { columnas: 1, llenar: false, animar: false, clase: 'sa sa-fin' })
+        : ctx.molde.pantalla(V.paneles, { cuadricula: { columnas: 12, filas }, animar: false, clase: 'sa' }));
+      dispatchEvent(new Event('mo-encajar'));
+      refrescarColumna();
+    };
+    const X = leerSes();
+    if (X && !X.fin) arrancarReloj(ctx);
+    await repintar();
+    contenedor.querySelectorAll('.mo').forEach(m => m.classList.remove('mo-quieto'));
+    // Lo que cambia mientras mirás (otro equipo, un guardado) se vuelve a dibujar.
+    const quitar = ctx.alCambiarDatos(() => { if (!det?.abierto()) repintar(); });
+    return () => { quitar?.(); det?.cerrar(); };
+  },
+
+  // Una foto que se sacó sin conexión ya llegó a Drive: se actualiza su referencia.
+  async archivoSubido({ pendiente, archivo }, ctx) {
+    for (const f of await ctx.datos('fotos').listar()) if (f.adj?.pendiente === pendiente) await ctx.datos('fotos').actualizar(f.id, { adj: archivo });
+  },
+
+  acciones: {
+    // salud-semana { lunes } → lo de esa semana para la revisión del viernes.
+    async 'salud-semana'({ lunes } = {}, ctx) {
+      const d = await S.cargar(ctx);
+      return S.semana(d, lunes || S.lunesDe());
+    },
+  },
+};
