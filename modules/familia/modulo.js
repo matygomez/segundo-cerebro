@@ -184,7 +184,9 @@ function tareasDeFamilia() {
       });
     }
   }
-  return out;
+  // Cada tarea queda oculta hasta su día (como "Ocultar hasta ese día"): así no tenés
+  // toda la semana a la vista; antes se ven solo en "programadas".
+  return out.map(t => ({ ...t, inicio: t.fecha }));
 }
 
 // El mensaje del día para la pareja (se manda a mano por WhatsApp).
