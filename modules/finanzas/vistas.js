@@ -269,8 +269,8 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
       h('span', { class: `num ${x.importe > 0 ? 'pos' : 'neg'}` }, x.importe > 0 ? `+ ${plata(x.importe)}` : plata(x.importe))))) : null];
   }
 
-  // El ✓/✗ de un gasto fijo cambia "se paga automático" ahí mismo, sin abrir
-  // el cartel del gasto (por eso frena el toque antes de que llegue a la fila).
+  // En el detalle de Gastos fijos, el ✓/✗ cambia "se paga automático" después de
+  // confirmarlo (frena el toque para que no llegue a la fila). En el panel es solo un dibujo.
   function botonAuto(cat) {
     const auto = !!cat.automatico;
     return h('button', { type: 'button', class: `fz-auto ${auto ? 'si' : 'no'}`, 'aria-pressed': String(auto),
@@ -279,10 +279,12 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
       onkeydown: (e) => e.stopPropagation() }, auto ? '✓' : '✗');
   }
   async function cambiarAuto(cat, auto) {
+    const ok = await ctx.confirmar(auto ? `¿${cat.nombre} se paga automático (débito)?` : `¿${cat.nombre} se paga a mano?`,
+      { si: auto ? 'Sí, automático' : 'Sí, a mano', no: 'Cancelar' });
+    if (!ok) return;
     await m.actualizar('categorias', cat.id, { automatico: auto });
     dibujar();
-    ctx.aviso(`${cat.nombre}: ${auto ? 'ahora se paga automático' : 'ahora se paga a mano'}`,
-      { accion: 'Deshacer', alTocar: async () => { await m.actualizar('categorias', cat.id, { automatico: !auto }); dibujar(); } });
+    ctx.aviso(`${cat.nombre}: ${auto ? 'ahora se paga automático' : 'ahora se paga a mano'}`);
   }
 
   function filaFijo(f) {
@@ -290,7 +292,7 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
     return h('div', { class: `fz-fila-bloque fz-tocable${f.excedido ? ' fz-excedido' : ''}`, role: 'button', tabindex: '0', title: 'Ver presupuesto e historial',
       onclick: () => abrirPresupuesto(ctx, m, d, f.cat, mesVista), onkeydown: (e) => { if (e.key === 'Enter') abrirPresupuesto(ctx, m, d, f.cat, mesVista); } },
       h('div', { class: 'fz-linea' },
-        h('span', {}, botonAuto(f.cat),
+        h('span', {}, h('span', { class: `fz-auto ${f.cat.automatico ? 'si' : 'no'}`, title: f.cat.automatico ? 'Se paga automático' : 'Se paga a mano' }, f.cat.automatico ? '✓' : '✗'),
           f.cat.nombre, f.cat.dia && !f.excedido ? h('span', { class: 'nota' }, ` día ${f.cat.dia}`) : null,
           f.excedido ? h('span', { class: 'fz-chip-excedido' }, `Excedido ${plata(f.excedido)}`) : null,
           f.cerrado && !f.excedido ? h('span', { class: 'fz-chip-cerrado' }, 'No lo uso este mes') : null),
