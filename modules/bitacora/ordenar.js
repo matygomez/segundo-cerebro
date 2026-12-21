@@ -577,8 +577,15 @@ export async function pantallaPendientes(ctx, m, d, main) {
   // En la PC, el archivo que estás revisando queda abierto al costado de la lista.
   const sigue = panelRev && (panelRev.id.startsWith('p:') ? lista.some(p => 'p:' + p.id === panelRev.id) : sinLeer.some(n => 'n:' + n.id === panelRev.id));
   if (panelRev && (!esPCrev() || !sigue)) panelRev = null;
+  // En la PC la pantalla mide justo la ventana y la lista se desplaza adentro: con muchos
+  // archivos, la regla de "todo en una pantalla" la achicaba entera y se veía diminuta.
+  const desplazado = main.querySelector('.bt-rev-izq')?.scrollTop || 0;
   if (panelRev) poner(main, h('div', { class: 'bt-rev-grid' }, h('div', { class: 'bt-rev-izq' }, ...partes), panelRev.nodo));
+  else if (esPCrev()) poner(main, h('div', { class: 'bt-rev-grid bt-rev-sin' }, h('div', { class: 'bt-rev-izq' }, ...partes)));
   else poner(main, ...partes);
+  // Al redibujar (siguiente archivo, sincronización) la lista queda donde estaba y el elegido a la vista.
+  const izq = main.querySelector('.bt-rev-izq');
+  if (izq) { izq.scrollTop = desplazado; izq.querySelector('.bt-or-item.sel')?.scrollIntoView({ block: 'nearest' }); }
 }
 
 // ── Revisar al costado (PC) ──

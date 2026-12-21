@@ -269,12 +269,28 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
       h('span', { class: `num ${x.importe > 0 ? 'pos' : 'neg'}` }, x.importe > 0 ? `+ ${plata(x.importe)}` : plata(x.importe))))) : null];
   }
 
+  // El ✓/✗ de un gasto fijo cambia "se paga automático" ahí mismo, sin abrir
+  // el cartel del gasto (por eso frena el toque antes de que llegue a la fila).
+  function botonAuto(cat) {
+    const auto = !!cat.automatico;
+    return h('button', { type: 'button', class: `fz-auto ${auto ? 'si' : 'no'}`, 'aria-pressed': String(auto),
+      title: auto ? 'Se paga automático (tocá para cambiar)' : 'Se paga a mano (tocá para cambiar)',
+      onclick: (e) => { e.stopPropagation(); cambiarAuto(cat, !auto); },
+      onkeydown: (e) => e.stopPropagation() }, auto ? '✓' : '✗');
+  }
+  async function cambiarAuto(cat, auto) {
+    await m.actualizar('categorias', cat.id, { automatico: auto });
+    dibujar();
+    ctx.aviso(`${cat.nombre}: ${auto ? 'ahora se paga automático' : 'ahora se paga a mano'}`,
+      { accion: 'Deshacer', alTocar: async () => { await m.actualizar('categorias', cat.id, { automatico: !auto }); dibujar(); } });
+  }
+
   function filaFijo(f) {
     const pct = f.presupuesto ? Math.min(100, Math.round(f.gastado / f.presupuesto * 100)) : (f.gastado ? 100 : 0);
     return h('div', { class: `fz-fila-bloque fz-tocable${f.excedido ? ' fz-excedido' : ''}`, role: 'button', tabindex: '0', title: 'Ver presupuesto e historial',
       onclick: () => abrirPresupuesto(ctx, m, d, f.cat, mesVista), onkeydown: (e) => { if (e.key === 'Enter') abrirPresupuesto(ctx, m, d, f.cat, mesVista); } },
       h('div', { class: 'fz-linea' },
-        h('span', {}, h('span', { class: `fz-auto ${f.cat.automatico ? 'si' : 'no'}`, title: f.cat.automatico ? 'Se paga automático' : 'Se paga a mano' }, f.cat.automatico ? '✓' : '✗'),
+        h('span', {}, botonAuto(f.cat),
           f.cat.nombre, f.cat.dia && !f.excedido ? h('span', { class: 'nota' }, ` día ${f.cat.dia}`) : null,
           f.excedido ? h('span', { class: 'fz-chip-excedido' }, `Excedido ${plata(f.excedido)}`) : null,
           f.cerrado && !f.excedido ? h('span', { class: 'fz-chip-cerrado' }, 'No lo uso este mes') : null),
@@ -679,7 +695,7 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
       const actual = fijos.find(f => f.cat.id === elegido) || fijos[0];
       const pres = fijos.reduce((a, f) => a + f.presupuesto, 0), gast = fijos.reduce((a, f) => a + f.gastado, 0);
       const filaTabla = (f) => h('tr', { class: `${f === actual ? 'sel' : ''}${f.excedido ? ' fz-excedido' : ''}`, onclick: () => { elegido = f.cat.id; dibujar(); } },
-        h('td', {}, h('span', { class: `fz-auto ${f.cat.automatico ? 'si' : 'no'}` }, f.cat.automatico ? '✓' : '✗'), f.cat.nombre),
+        h('td', {}, botonAuto(f.cat), f.cat.nombre),
         h('td', { class: 'nota' }, f.cat.dia ? `día ${f.cat.dia}` : '—'),
         h('td', { class: 'der num' }, plata(f.presupuesto)), h('td', { class: `der num${f.excedido ? ' neg' : ''}` }, plata(f.gastado)),
         h('td', { class: `der num ${f.excedido ? 'neg' : f.falta ? '' : 'pos'}` }, f.excedido ? `+ ${plata(f.excedido)}` : f.falta ? plata(f.falta) : 'Pagado'));
@@ -700,7 +716,7 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
           h('div', { class: 'fz-tabla-caja' }, h('table', { class: 'fz-tabla' },
             h('thead', {}, h('tr', {}, h('th', {}, 'Gasto'), h('th', {}, 'Vence'), h('th', { class: 'der' }, 'Presupuesto'), h('th', { class: 'der' }, 'Gastado'), h('th', { class: 'der' }, 'Falta'))),
             h('tbody', {}, filas))),
-          h('p', { class: 'nota' }, '✓ se paga automático · ✗ hay que pagarlo a mano. Tocá una fila para ver su historial.')),
+          h('p', { class: 'nota' }, '✓ se paga automático · ✗ hay que pagarlo a mano (tocalo para cambiarlo). Tocá una fila para ver su historial.')),
         h('div', { class: 'fz-det-grilla' },
           tarjeta(h('h2', {}, actual.cat.nombre),
             h('p', { class: 'nota' }, 'Gastado por mes'),
