@@ -23,6 +23,8 @@ export async function cargarDiasDificiles(ctx) {
   const r = (await ctx.datos('ajustes').listar()).find(a => a.clave === 'dias-dificiles');
   DD = r?.mapa || {};
 }
+// Para el aviso de Hoy cuando cuidás a Axel (no hay jardín): pasar el día a poca energía con un toque.
+export const ponerPocaEnergia = (ctx) => ponerDia(ctx, 'energia');
 export const diaDificil = (fecha = hoyISO()) => DD[fecha] || '';
 async function ponerDia(ctx, v) {
   const r = (await ctx.datos('ajustes').listar()).find(a => a.clave === 'dias-dificiles');
@@ -55,7 +57,8 @@ export function subHabito(t, h = null, ctx = null) {
   if (h && ctx && t.copiaRepe && fueMinima(t) && diasHechos(t).has(hoyISO())) return h('span', {}, 'Hecho en versión mínima · ', h('button', { type: 'button', class: 'id-completa', onclick: (e) => { e.stopPropagation(); ctx.datos('tareas').actualizar(t.id, { minimaHechas: (t.minimaHechas || []).filter(x => x !== hoyISO()), completaHoy: hoyISO() }); ctx.aviso('Marcado como completo'); } }, 'Al final hice la completa'));
   if (enMinima(t)) return `Versión mínima de "${t.titulo}" · ${Number(t.habito.minMin) || 5} min · cuenta igual para la racha`;
   const r = racha(t);
-  return `Hábito${r ? ` · racha de ${r} día${r > 1 ? 's' : ''}` : ''}${t.habito.planB ? ` · plan B: ${t.habito.planB}` : ''}`;
+  // Sin la palabra "Hábito": ya la dice la etiqueta HÁBITO de la fila; abajo va el área (en pc.js) y esto.
+  return [r ? `racha de ${r} día${r > 1 ? 's' : ''}` : '', t.habito.planB ? `plan B: ${t.habito.planB}` : ''].filter(Boolean).join(' · ');
 }
 
 // ── Metas del sector: { areaId, nombre, objetivo, unidad, hasta, fuente: 'manual' | 'habito', habitoId, valor } ──
