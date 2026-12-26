@@ -407,3 +407,4 @@
 .tp-pflecha-vacia { width: 18px; }
 .tp-indice { gap: 6px; }
 .tp-pcab:hover b { color: var(--tp-laton); }
+.tp-dia-hechas { font-size: 11px; color: var(--tp-verde); padding: 4px 2px 2px; opacity: 0.85; }

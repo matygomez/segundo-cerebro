@@ -141,7 +141,7 @@ function chipsDe(F, d) {
     r.push([k, k === 'fecha' && F[k] === 'rango' ? `Del ${F.desde || '…'} al ${F.hasta || '…'}` : FN[k][F[k]]]);
   }
   for (const v of F.area || []) r.push([`area:${v}`, v === '_bandeja' ? 'Bandeja' : d.area(v)?.nombre || 'Área']);
-  for (const v of F.proy || []) r.push([`proy:${v}`, v === '_general' ? 'General' : v === '_prog' ? 'Programadas' : d.proyecto(v)?.nombre || 'Proyecto']);
+  for (const v of F.proy || []) r.push([`proy:${v}`, v === '_general' ? 'Sin carpeta' : v === '_prog' ? 'Programadas' : d.proyecto(v)?.nombre || 'Carpeta']);
   for (const v of F.etiq || []) r.push([`etiq:${v}`, `#${v}${F.etiqModo === 'todas' && F.etiq.length > 1 ? ' (todas)' : ''}`]);
   for (const v of F.como || []) r.push([`como:${v}`, FN.como[v]]);
   if (F.texto) r.push(['texto', `“${F.texto}”`]);
@@ -290,7 +290,8 @@ export function crearPC(E) {
     const hc = hijas.filter(hecha).length, clave = `sub:${t.id}`;
     const pleg = E.plegado(clave);
     const cuerpo = h('div', { class: `tp-hijas${pleg ? ' plegado' : ''}` },
-      [...hijas.filter(x => !hecha(x)), ...hijas.filter(hecha)].map(x => fila(x, { sub: null, etiqueta: x.fecha ? undefined : null })));
+      // Las subtareas hechas no se ven: el botón "2/4" ya dice cuántas hiciste.
+      hijas.filter(x => !hecha(x)).map(x => fila(x, { sub: null, etiqueta: x.fecha ? undefined : null })));
     const btn = h('button', {
       type: 'button', class: `tp-subbtn${pleg ? ' plegado' : ''}`, 'aria-expanded': String(!pleg),
       'aria-label': `${pleg ? 'Mostrar' : 'Ocultar'} subtareas de "${t.titulo}"`, title: pleg ? 'Mostrar subtareas' : 'Ocultar subtareas',
@@ -335,10 +336,11 @@ export function crearPC(E) {
     el.querySelector('.tp-ck')?.setAttribute('disabled', '');
     recienHechas.add(t.id);
     await new Promise(r => setTimeout(r, 260));
-    // Una subtarea queda en su lugar (tachada); una tarea con subtareas se va junto con ellas.
+    // Se va con animación (también una subtarea: las hechas no se ven); una tarea con subtareas se va junto con ellas.
+    // Al reabrir una subtarea (desde Completadas no se ve, pero por las dudas) queda en su lugar.
     const esHija = el.parentElement?.classList.contains('tp-hijas');
     const caja = el.parentElement?.classList.contains('tp-fam') ? el.parentElement : el;
-    if (!esHija) { caja.style.maxHeight = `${caja.offsetHeight}px`; caja.classList.add('saliendo'); }
+    if (!esHija || !vuelve) { caja.style.maxHeight = `${caja.offsetHeight}px`; caja.classList.add('saliendo'); }
     await new Promise(r => setTimeout(r, 300));
     // Si lo hiciste en versión mínima, queda anotado (después podés decir que hiciste la completa).
     if (!vuelve && t.habito && enMinima(t)) await ctx.datos('tareas').actualizar(t.id, { minimaHechas: [...(t.minimaHechas || []), hoy()].slice(-400) });
@@ -479,10 +481,9 @@ export function crearPC(E) {
     const lunes = sumarDias(hoy(), -((new Date().getDay() + 6) % 7) + VER.semana * 7);
     const dias = Array.from({ length: 7 }, (_, i) => sumarDias(lunes, i));
     const pend = conFiltro(pendientes());
-    const delDia = (df) => [
-      ...porFecha(ordenar(pend.filter(t => t.fecha === df && !(df < hoy())))),
-      ...(df === hoy() ? hechasHoy() : d.tareas.filter(t => hecha(t) && t.completada && isoDe(msHecha(t)) === df)).filter(t => !t.padreId),
-    ];
+    // Lo hecho no se ve en el día (pedido de Matias): solo se cuenta abajo, "✓ 3 hechas".
+    const delDia = (df) => porFecha(ordenar(pend.filter(t => t.fecha === df && !(df < hoy()))));
+    const hechasDia = (df) => (df === hoy() ? hechasHoy() : d.tareas.filter(t => hecha(t) && t.completada && isoDe(msHecha(t)) === df)).filter(t => !t.padreId).length;
     const soltar = (df) => ({
       ondragover: (e) => { if (e.dataTransfer.types.includes('text/x-tarea')) { e.preventDefault(); e.currentTarget.classList.add('destino'); } },
       ondragleave: (e) => e.currentTarget.classList.remove('destino'),
@@ -511,7 +512,8 @@ export function crearPC(E) {
         h('div', { class: 'as-tl-sin' }, sinH.map(t => h('div', {
           class: `tp-ev ${colorDe(t.areaId)}${hecha(t) ? ' hecha' : ''}`, draggable: hecha(t) ? null : 'true', 'data-id': t.id, title: t.titulo,
           onclick: () => E.abrir(t), ondragstart: (e) => { e.dataTransfer.setData('text/x-tarea', t.id); e.dataTransfer.effectAllowed = 'move'; },
-        }, t.semana ? '★ ' : '', t.titulo))));
+        }, t.semana ? '★ ' : '', t.titulo)),
+        hechasDia(df) ? h('div', { class: 'tp-dia-hechas' }, `✓ ${hechasDia(df)} hecha${hechasDia(df) === 1 ? '' : 's'}`) : null));
     }));
     const f1 = fechaDe(dias[0]), f7 = fechaDe(dias[6]);
     const rango = VER.semana === 0 ? 'Esta semana' : `${f1.getDate()} ${MES_C[f1.getMonth()]} al ${f7.getDate()} ${MES_C[f7.getMonth()]}`;
@@ -534,7 +536,7 @@ export function crearPC(E) {
   // ─────────────────────────────────────────────────────────────
   function bloqueHechas(ts, proys) {
     const veces = ts.flatMap(t => vecesHecha(t).map(ms => ({ t, ms, dia: isoDe(ms) })));
-    const modos = [['semana', 'Semana'], ['lista', 'Lista'], ['calendario', 'Calendario'], ['proyecto', 'Por proyecto']];
+    const modos = [['semana', 'Semana'], ['lista', 'Lista'], ['calendario', 'Calendario'], ['proyecto', 'Por carpeta']];
     const chips = h('div', { class: 'tp-chips tp-hchips' }, modos.map(([k, n]) => h('button', { type: 'button', class: `tp-chip${VER.hechas === k ? ' on' : ''}`, onclick: () => { VER.hechas = k; E.redibujar(); } }, n)));
     let cuerpo;
     if (VER.hechas === 'lista') {
@@ -555,9 +557,9 @@ export function crearPC(E) {
     } else if (VER.hechas === 'proyecto') {
       const filas = proys.map(p => {
         const del = ts.filter(t => t.proyectoId === p.id), hc = del.filter(hecha).length, tot = del.length;
-        return h('div', { class: 'tp-f tp-col' }, h('span', { class: 'tp-tx' }, p.nombre), h('span', { class: 'tp-der' }, `${hc} de ${tot}`), h('div', { class: 'tp-barra' }, h('i', { class: 'v', style: `width:${tot ? Math.round(hc / tot * 100) : 0}%` })));
+        return h('div', { class: 'tp-f' }, h('span', { class: 'tp-tx' }, p.nombre), h('span', { class: 'tp-der' }, `${hc} hecha${hc === 1 ? '' : 's'}`));
       });
-      cuerpo = filas.length ? filas : mini('Sin proyectos.');
+      cuerpo = filas.length ? filas : mini('Sin carpetas.');
     } else {
       const dias = Array.from({ length: 7 }, (_, i) => sumarDias(hoy(), i - 6));
       const ns = dias.map(df => veces.filter(x => x.dia === df).length), max = Math.max(1, ...ns);
@@ -565,7 +567,7 @@ export function crearPC(E) {
         h('i', { class: df === hoy() ? 'on' : '', style: `height:${Math.round(ns[i] / max * 85)}%;animation-delay:${i * 50}ms` }),
         h('small', {}, DIAS_C[fechaDe(df).getDay()].slice(0, 1).toUpperCase()))));
     }
-    const sub = { semana: 'Cuántas cerraste cada día', lista: 'Las últimas, con su fecha', calendario: 'Últimas 8 semanas, un cuadrito por día', proyecto: 'Hechas sobre el total de cada proyecto' }[VER.hechas];
+    const sub = { semana: 'Cuántas cerraste cada día', lista: 'Las últimas, con su fecha', calendario: 'Últimas 8 semanas, un cuadrito por día', proyecto: 'Cuántas cerraste en cada carpeta' }[VER.hechas];
     return { sub, chips, cuerpo };
   }
 
@@ -929,7 +931,7 @@ export function crearPC(E) {
     const fechaReg = (t) => { if (hecha(t)) { const f = new Date(msHecha(t)); return diasEntre(isoDe(msHecha(t)), hoy()) < 2 ? textoHace(diasEntre(isoDe(msHecha(t)), hoy())) : `${f.getDate()} ${MES_C[f.getMonth()]}`; } if (!t.fecha) return '—'; const n = diasEntre(hoy(), t.fecha); if (n <= 0) return textoHace(-n); const f = fechaDe(t.fecha); return n < 7 ? `${DIAS_C[f.getDay()]} ${f.getDate()}` : `${f.getDate()} ${MES_C[f.getMonth()]}`; };
     const exportar = () => {
       const q = (s) => `"${String(s).replace(/"/g, '""')}"`;
-      const csv = ['Tarea;Área;Proyecto;Fecha;Hora;Estado', ...regTodas.filter(fr[2]).map(t => [t.titulo, nombreArea(t), d.proyecto(t.proyectoId)?.nombre || '', t.fecha || '', t.hora || '', estadoDe(t)[0]].map(q).join(';'))].join('\n');
+      const csv = ['Tarea;Área;Carpeta;Fecha;Hora;Estado', ...regTodas.filter(fr[2]).map(t => [t.titulo, nombreArea(t), d.proyecto(t.proyectoId)?.nombre || '', t.fecha || '', t.hora || '', estadoDe(t)[0]].map(q).join(';'))].join('\n');
       const a = h('a', { href: URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })), download: `tareas-${hoy()}.csv` });
       document.body.append(a); a.click(); a.remove();
     };
@@ -1012,7 +1014,7 @@ export function crearPC(E) {
       sec2('HORA', '', Object.entries(FN.hora).map(([k, t]) => op('hora', k, t))),
       enHoy ? sec2('ÁREA', 'una por vez en Hoy', [...areasActivas().map(a => [a.id, a.nombre]), ['_bandeja', 'Bandeja']].map(([k, n]) => h('button', { type: 'button', class: `tp-chip${VER.hoyArea === k ? ' on' : ''}`, onclick: () => { VER.hoyArea = VER.hoyArea === k ? '' : k; aplicar(); } }, n)))
         : enArea ? null : sec2('ÁREA', 'podés elegir varias', [...areasActivas().map(a => om('area', a.id, a.nombre)), om('area', '_bandeja', 'Bandeja')]),
-      sec2('PROYECTO', 'podés elegir varios', om('proy', '_general', 'General'), om('proy', '_prog', 'Programadas'), proys.map(p => om('proy', p.id, p.nombre))),
+      sec2('CARPETA', 'podés elegir varias', om('proy', '_general', 'Sin carpeta'), om('proy', '_prog', 'Programadas'), proys.map(p => om('proy', p.id, p.nombre))),
       etiquetas.length ? sec2('ETIQUETAS', '', etiquetas.map(e => om('etiq', e, `#${e}`)), h('span', { class: 'tp-fp-modo' }, [['cualq', 'Cualquiera'], ['todas', 'Todas']].map(([k, t]) => h('button', { type: 'button', class: (FILT.etiqModo || 'cualq') === k ? 'on' : '', onclick: () => { FILT.etiqModo = k; aplicar(); } }, t)))) : null,
       sec2('ESTADO', '', Object.entries(FN.estado).map(([k, t]) => op('estado', k, t))),
       sec2('CÓMO ES LA TAREA', '', Object.entries(FN.como).map(([k, t]) => om('como', k, t))),
@@ -1070,6 +1072,8 @@ export function crearPC(E) {
         case 'proximos': return vistaProximos();
         case 'bandeja': return vistaBandeja();
         case 'area': return vistaArea(id);
+        // Links viejos a un proyecto (#/tareas/proyecto/<id>): se ve su área con esa carpeta abierta sola.
+        case 'proyecto': { const p = d.proyecto(id); if (!p || p.archivado) return null; VER.proy[p.areaId] = p.id; setTimeout(() => ctx.navegar(`tareas/area/${p.areaId}`)); return vistaArea(p.areaId); }
         case 'filtro': return vistaFiltro(id);
         default: return null;
       }

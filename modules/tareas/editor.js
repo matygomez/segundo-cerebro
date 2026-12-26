@@ -636,7 +636,7 @@ export async function pedirFiltro(ctx, d, actual = null) {
     campos: [
       { id: 'nombre', etiqueta: 'Nombre del filtro', tipo: 'texto', requerido: true },
       { id: 'texto', etiqueta: 'Texto o #etiqueta', tipo: 'texto', ayuda: 'Por ejemplo: munición #compras' },
-      { id: 'ubicacion', etiqueta: 'Área o proyecto', tipo: 'seleccion', opciones: ubicaciones, valor: '' },
+      { id: 'ubicacion', etiqueta: 'Área o carpeta', tipo: 'seleccion', opciones: ubicaciones, valor: '' },
       { id: 'fecha', etiqueta: 'Fecha', tipo: 'seleccion', opciones: FECHAS_FILTRO, valor: '' },
       { id: 'incluirHechas', etiqueta: 'Incluir tareas hechas', tipo: 'casilla' },
     ],

@@ -643,7 +643,7 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
   function vistaArchivados() {
     const items = [
       ...d.areas.filter(a => a.archivada).map(a => ({ ic: iconoArea(a), nombre: a.nombre, detalle: 'Área', restaurar: () => m.archivarArea(a.id, false) })),
-      ...d.proyectos.filter(p => p.archivado).map(p => ({ ic: iconoProyecto(p), nombre: p.nombre, detalle: `Proyecto de ${d.area(p.areaId)?.nombre || '—'}`, restaurar: () => m.archivarProyecto(p.id, false) })),
+      ...d.proyectos.filter(p => p.archivado).map(p => ({ ic: iconoProyecto(p), nombre: p.nombre, detalle: `Carpeta de ${d.area(p.areaId)?.nombre || '—'}`, restaurar: () => m.archivarProyecto(p.id, false) })),
       ...d.secciones.filter(x => x.archivada).map(x => ({ ic: 'seccion', nombre: x.nombre, detalle: `Sección de ${d.proyecto(x.proyectoId)?.nombre || '—'}`, restaurar: () => m.archivarSeccion(x.id, false) })),
     ];
     return [
@@ -715,10 +715,9 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
       { texto: 'Mover a…', accion: () => moverCarpetaA(p) },
       { texto: 'Subir en la lista', desactivado: p.archivado || hermanos[0]?.id === p.id, accion: () => m.mover('proyectos', p.id, -1, hermanos) },
       { texto: 'Bajar en la lista', desactivado: p.archivado || hermanos.at(-1)?.id === p.id, accion: () => m.mover('proyectos', p.id, 1, hermanos) },
-      p.archivado
-        ? { texto: 'Restaurar', accion: () => m.archivarProyecto(p.id, false) }
-        : { texto: 'Archivar', accion: async () => { await m.archivarProyecto(p.id); avisoArchivado(p.nombre, () => m.archivarProyecto(p.id, false)); if (vista === 'proyecto') ctx.navegar(`tareas/area/${p.areaId}`); } },
-      { texto: 'Eliminar', peligro: true, accion: () => (p.sistema ? ctx.aviso('Este proyecto lo usa Sistemas: si lo eliminás se vuelve a crear. Podés ocultarlo de Hoy e Inicio.', { duracion: 6000 }) : eliminar('proyectos', p)) },
+      // Las carpetas no se archivan (quedan aunque estén vacías); las archivadas de antes se pueden restaurar.
+      p.archivado ? { texto: 'Restaurar', accion: () => m.archivarProyecto(p.id, false) } : null,
+      { texto: 'Eliminar', peligro: true, accion: () => (p.sistema ? ctx.aviso('Esta carpeta la usa Sistemas: si la eliminás se vuelve a crear. Podés ocultarla de Hoy e Inicio.', { duracion: 6000 }) : eliminar('proyectos', p)) },
     ]);
   }
 
@@ -774,10 +773,10 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
         h('button', { type: 'button', class: 'activo', onclick: (e) => { completadas = 'mover'; e.currentTarget.classList.add('activo'); e.currentTarget.nextElementSibling.classList.remove('activo'); } }, 'Moverlas también'),
         h('button', { type: 'button', onclick: (e) => { completadas = 'eliminar'; e.currentTarget.classList.add('activo'); e.currentTarget.previousElementSibling.classList.remove('activo'); } }, 'Eliminarlas'))) : null;
     const contiene = [
-      nProy ? `${nProy} proyecto${nProy > 1 ? 's' : ''}` : '', nSec ? `${nSec} sección${nSec > 1 ? 'es' : ''}` : '',
+      nProy ? `${nProy} carpeta${nProy > 1 ? 's' : ''}` : '', nSec ? `${nSec} sección${nSec > 1 ? 'es' : ''}` : '',
       nPend ? `${nPend} tarea${nPend > 1 ? 's' : ''} pendiente${nPend > 1 ? 's' : ''}` : '', nHechas ? `${nHechas} completada${nHechas > 1 ? 's' : ''}` : '',
     ].filter(Boolean).join(', ');
-    const queMueve = tipo === 'areas' ? 'Las tareas pasan a: (si elegís otra área, los proyectos pasan enteros)' : 'Las tareas pasan a:';
+    const queMueve = tipo === 'areas' ? 'Las tareas pasan a: (si elegís otra área, las carpetas pasan enteras)' : 'Las tareas pasan a:';
     const op1 = opcion('reubicar', 'Reubicar', queMueve, destino, segHechas);
     const op2 = opcion('todo', 'Eliminar todo', 'Se va a la papelera con todo lo que tiene. Lo podés recuperar durante 30 días.');
     function marcar() { op1.classList.toggle('activa', modo === 'reubicar'); op2.classList.toggle('activa', modo === 'todo'); }
@@ -808,7 +807,7 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
   // ── Ordenar y agrupar (cada hoja recuerda lo suyo, por dispositivo) ──
   let ordenVista = { por: 'manual', sentido: 'asc', agrupar: '' };
   const AGRUPAR = {
-    area: [['proyecto', 'Por proyecto'], ['fecha', 'Por fecha'], ['ninguno', 'Sin agrupar']],
+    area: [['proyecto', 'Por carpeta'], ['fecha', 'Por fecha'], ['ninguno', 'Sin agrupar']],
     proyecto: [['seccion', 'Por sección'], ['fecha', 'Por fecha'], ['ninguno', 'Sin agrupar']],
     lista: [['ninguno', 'Sin agrupar'], ['fecha', 'Por fecha']],
   };
@@ -971,7 +970,7 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
 
   function vistaProyecto() {
     const p = d.proyecto(idRuta);
-    if (!p) return [vacio('Este proyecto no existe', 'Puede que se haya eliminado en otro dispositivo.', h('a', { href: '#/tareas', class: 'boton' }, 'Volver a Tareas'))];
+    if (!p) return [vacio('Esta carpeta no existe', 'Puede que se haya eliminado en otro dispositivo.', h('a', { href: '#/tareas', class: 'boton' }, 'Volver a Tareas'))];
     const a = d.area(p.areaId);
     const tareas = principales(d.tareas.filter(t => t.proyectoId === p.id));
     const clave = `proyecto-${p.id}`;
@@ -989,7 +988,7 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
       cuerpoP,
       agregarEn({ areaId: p.areaId, proyectoId: p.id }),
       bloqueProgramadas(clave, t => t.proyectoId === p.id),
-      seccionesDe(p.id).length ? null : h('p', { class: 'nota' }, 'Podés dividir el proyecto en secciones desde el menú (···).'),
+      seccionesDe(p.id).length ? null : h('p', { class: 'nota' }, 'Podés dividir la carpeta en secciones desde el menú (···).'),
     ];
   }
 
@@ -1173,7 +1172,7 @@ export async function configuracionTareas(contenedor, ctx) {
     const limite = h('select', { 'aria-label': 'Hojas visibles a la vez', onchange: async (e) => { cfg.limite = Number(e.target.value); await guardar(); } },
       [0, 3, 4, 5, 6, 8].map(n => h('option', { value: String(n), selected: cfg.limite === n }, n ? `${n} (el resto en "Más")` : 'Sin límite')));
     poner(pVista,
-      h('div', { class: 'tr-cfg-fila' }, h('span', {}, 'Modo de las listas (Proyecto y Sección)'),
+      h('div', { class: 'tr-cfg-fila' }, h('span', {}, 'Modo de las listas (Carpeta y Sección)'),
         seg([[false, 'Normal'], [true, 'Compacto']], cfg.compacto, async (v) => { cfg.compacto = v; pintar(); await guardar(); })),
       h('div', { class: 'tr-cfg-fila' }, h('span', {}, 'Contador en las pestañas'),
         h('button', { type: 'button', role: 'switch', 'aria-checked': String(cfg.contador), 'aria-label': 'Contador en las pestañas', class: `tr-switch${cfg.contador ? ' on' : ''}`,

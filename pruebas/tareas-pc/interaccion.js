@@ -77,13 +77,18 @@ const esperar = (ms) => new Promise(r => setTimeout(r, ms));
 
   // ── Área ──
   await ir(`tareas/area/${areas.Familia}`);
-  const plegar = async (texto) => { const cab = p.locator('.tp-gsec, .tp-pcab', { hasText: texto }).first(); await cab.click(); await esperar(400); const a = await cab.evaluate(e => e.nextElementSibling.classList.contains('plegado')); await cab.click(); await esperar(400); const b2 = await cab.evaluate(e => e.nextElementSibling.classList.contains('plegado')); return a && !b2; };
-  for (const g of ['GENERAL', 'Vacaciones de enero', 'Casa', 'PROGRAMADAS', 'COMPLETADAS']) chk(await plegar(g), `Plegar y desplegar ${g}`);
+  // Grupos: se pliegan tocando el título. Carpetas (0.56): solo con su flechita; tocar el nombre la abre sola.
+  const plegar = async (texto) => { const cab = p.locator('.tp-gsec, .tp-pcab', { hasText: texto }).first(); const toque = (await cab.evaluate(e => e.classList.contains('tp-pcab'))) ? cab.locator('.tp-pflecha') : cab; await toque.click(); await esperar(400); const a = await cab.evaluate(e => e.nextElementSibling.classList.contains('plegado')); await toque.click(); await esperar(400); const b2 = await cab.evaluate(e => e.nextElementSibling.classList.contains('plegado')); return a && !b2; };
+  for (const g of ['Vacaciones de enero', 'Casa', 'PROGRAMADAS', 'COMPLETADAS']) chk(await plegar(g), `Plegar y desplegar ${g}`);
+  chk(await p.locator('.tp-pcab .tp-barra').count() === 0, 'Carpetas: sin barra de avance');
+  await p.locator('.tp-pcab b', { hasText: 'Casa' }).first().click(); await esperar(500);
+  chk((await p.textContent('.tp-lista .tp-kcab h2')) === 'Familia › Casa', 'Carpetas: tocar el nombre la abre sola');
+  await p.locator('.tp-a', { hasText: 'Ver todo ×' }).click(); await esperar(500);
   await p.locator('.tp-area-f', { hasText: 'Vacaciones de enero' }).click(); await esperar(500);
-  chk((await p.textContent('.tp-lista .tp-kcab h2')) === 'Familia › Vacaciones de enero', 'Proyectos: filtra por proyecto');
-  await p.locator('.tp-a', { hasText: 'Ver todos ×' }).click(); await esperar(500);
-  chk((await p.textContent('.tp-lista .tp-kcab h2')) === 'Familia', 'Proyectos: Ver todos × saca el filtro');
-  for (const [k, sel] of [['Lista', '.tp-card .tp-f.hecha'], ['Calendario', '.tp-hcal i'], ['Por proyecto', '.tp-col .tp-barra'], ['Semana', '.tp-cols .tp-co']]) {
+  chk((await p.textContent('.tp-lista .tp-kcab h2')) === 'Familia › Vacaciones de enero', 'Carpetas: el índice la abre sola');
+  await p.locator('.tp-a', { hasText: 'Ver todo ×' }).click(); await esperar(500);
+  chk((await p.textContent('.tp-lista .tp-kcab h2')) === 'Familia', 'Carpetas: Ver todo × vuelve al área');
+  for (const [k, sel] of [['Lista', '.tp-card .tp-f.hecha'], ['Calendario', '.tp-hcal i'], ['Por carpeta', '.tp-card .tp-f .tp-der'], ['Semana', '.tp-cols .tp-co']]) {
     await p.locator('.tp-hchips .tp-chip', { hasText: k }).click(); await esperar(400);
     chk(await p.locator(sel).count() > 0, `Hechas: ${k}`);
     await shot(`hechas_${k.replace(' ', '_')}`);
