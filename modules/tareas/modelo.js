@@ -524,6 +524,10 @@ export function crearModelo(ctx) {
           anteriores: [...(t.anteriores || []), { fecha: t.fecha || '', inicio: t.inicio || '', recordatorio: t.recordatorio || '', ultimaCompletada: t.ultimaCompletada || null }].slice(-5),
           completada: null,
         });
+        // Rutinas: una tarea que se repite con pasos (subtareas) vuelve a empezar con los pasos sin tildar.
+        for (const hija of (await col.tareas.listar()).filter(x => x.padreId === t.id && x.estado === 'hecha' && !enPapelera(x))) {
+          await col.tareas.actualizar(hija.id, { estado: 'pendiente', completada: null });
+        }
         return prox;
       }
       await col.tareas.actualizar(t.id, { ...t, estado: 'hecha', completada: Date.now() });

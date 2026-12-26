@@ -65,7 +65,8 @@ export function panelesCalendario(ctx, { leerConfig, cargarEstilos }) {
               pad(x), esHoy && temps?.[x] !== undefined ? h('em', {}, `${temps[x]}°`) : null));
           }
           // Lo que se superpone va en dos carriles (mitad y mitad) para que no se tape.
-          const bloques = conHora.map(x => { const ini = aMin(x.hora), dur = Math.max(Number(x.duracion) || 30, 15); return { x, ini, dur, fin: ini + Math.max(dur, 50) }; });
+          // Un bloque que pasa la medianoche (Dormir) se corta en las 24 h para no taparle el Detalle de abajo.
+          const bloques = conHora.map(x => { const ini = aMin(x.hora), dur = Math.max(Number(x.duracion) || 30, 15); return { x, ini, dur, fin: Math.min(ini + Math.max(dur, 50), 1440) }; });
           const finCarril = [-1, -1];
           for (const b of bloques) { b.carril = b.ini >= finCarril[0] ? 0 : 1; finCarril[b.carril] = Math.max(finCarril[b.carril], b.fin); }
           for (const b of bloques) {

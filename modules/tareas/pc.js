@@ -25,7 +25,11 @@ import { hoy, sumarDias, diasEntre, hecha, vencida, deHoy, programada, ordenar, 
 import { pedirNombre } from './editor.js';
 import { colorCarpeta } from './base.js';
 import { abrirRevision, abrirHistorial, cambioDeLaSemana } from './revision.js';
-import { diaDificil, subHabito, abrirDiaDificil, tituloHoy, duracionHoy, enMinima } from './identidad.js';
+import { diaDificil, ponerPocaEnergia, subHabito, abrirDiaDificil, tituloHoy, duracionHoy, enMinima } from './identidad.js';
+// El área de un hábito y su racha/plan B, separados por " · " (lo que esté).
+// Un bloqueo fijo de Tu base (lo crea Tareas con clave base:…).
+const esFijo = (t) => String(t.origen?.clave || '').startsWith('base:');
+const conPunto = (...partes) => partes.filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]));
 import { abrirArmarSemana, abrirCierreDia, lineaDia, fijosDelDia, ejeHoras } from './armar-semana.js';
 
 // ── Estado de pantalla (dura mientras la app está abierta) ──
@@ -318,7 +322,7 @@ export function crearPC(E) {
       class: `tp-f tp-t${esHecha ? ' hecha' : ''}`, 'data-id': t.id, tabindex: '0', role: 'button', draggable: arrastrable ? 'true' : null,
       // La copia tildada de una repetida abre la tarea de verdad.
       onclick: () => E.abrir(real), onkeydown: (e) => { if (e.key === 'Enter' && e.target === el) E.abrir(real); },
-    }, ck, h('span', { class: 'tp-tx' }, t.semana ? h('b', { class: 'tp-star' }, '★ ') : null, t.habito ? h('span', { class: 'tp-hab-tag' }, 'HÁBITO') : null, t.habito ? tituloHoy(t) : t.titulo, t.habito ? h('small', {}, subHabito(t, h, ctx)) : sub ? h('small', {}, sub) : null), Array.isArray(tg) ? tag(tg[0], tg[1]) : tg);
+    }, ck, h('span', { class: 'tp-tx' }, t.semana ? h('b', { class: 'tp-star' }, '★ ') : null, t.habito ? h('span', { class: 'tp-hab-tag' }, 'HÁBITO') : null, t.habito ? tituloHoy(t) : t.titulo, t.habito ? h('small', {}, ...conPunto(sub, subHabito(t, h, ctx))) : sub ? h('small', {}, sub) : null), Array.isArray(tg) ? tag(tg[0], tg[1]) : tg);
     if (arrastrable) {
       el.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-tarea', t.id); e.dataTransfer.effectAllowed = 'move'; setTimeout(() => el.classList.add('arrastrando')); });
       el.addEventListener('dragend', () => { el.classList.remove('arrastrando'); document.querySelectorAll('.destino').forEach(x => x.classList.remove('destino')); });
@@ -424,9 +428,17 @@ export function crearPC(E) {
     const dd = !VER.hoyArea ? diaDificil() : '';
     const reubicar = !VER.hoyArea ? d.todas.filter(t => t.paraReubicar && !t.fecha && !hecha(t) && !t.enPapelera) : [];
     const cambioEl = h('div', { class: 'tp-cambio', hidden: true });
+    // Modo "Axel en casa": si hoy Familia te dejó cuidándolo (no hay jardín), se ofrece poca energía.
+    // No se pone solo: elegís vos; "No" no lo vuelve a preguntar hoy.
+    const cuida = !VER.hoyArea && !dd && !localStorage.getItem(`cuida-ofrecido:${hoy()}`)
+      ? d.todas.find(t => t.origen?.clave === `familia:cuida:${hoy()}` && !hecha(t) && !t.enPapelera) : null;
+    const ofrecerEnergia = cuida ? h('div', { class: 'tp-dd' }, h('span', {}, `Hoy: ${cuida.titulo.replace(/^Cuidar/, 'cuidás').replace(/ \(no hay jardín\)$/, '')} todo el día. ¿Pasás el día a poca energía? Tus hábitos van en su versión mínima.`),
+      boton('Sí, poca energía', async () => { await ponerPocaEnergia(ctx); ctx.aviso('Poca energía: hábitos en versión mínima'); E.redibujar(); }), ' ',
+      boton('No', () => { localStorage.setItem(`cuida-ofrecido:${hoy()}`, '1'); E.redibujar(); })) : null;
     if (!VER.hoyArea) cambioDeLaSemana(ctx).then(c => { if (c) { cambioEl.hidden = false; cambioEl.replaceChildren(h('span', {}, 'Esta semana cambiás: ', h('b', {}, c)), boton('Revisiones anteriores', () => abrirHistorial(E))); } });
     const lista = [
       cambioEl,
+      ofrecerEnergia,
       dd ? h('div', { class: 'tp-dd' }, h('span', {}, dd === 'caido' ? 'Día caído: hoy solo lo obligatorio y los hábitos en mínima' : 'Poca energía: los hábitos van en su versión mínima'), boton('Cambiar', () => abrirDiaDificil(E, () => d))) : null,
       reubicar.length ? grupo('hoy:reubicar', 'PARA REUBICAR', reubicar.length, reubicar.map(t => fila(t, { sub: t.paraReubicar < hoy() ? 'Quedó de un día difícil: abrila y elegí cuándo' : 'Hoy no va: abrila o arrastrala en Próximos' }))) : null,
       las3.length ? grupo('hoy:semana', '★ LAS 3 DE LA SEMANA', null, las3.map(t => fila(t, { sub: `${t.semana.principal ? 'La principal · ' : ''}Terminada cuando: ${t.semana.terminada}` }))) : null,
@@ -461,7 +473,8 @@ export function crearPC(E) {
     const porArea = [...areasActivas().map(a => filaArea(a.id, a.nombre, a.icono || 'carpeta')), filaArea('_bandeja', 'Bandeja', 'bandeja', false)];
 
     // Lo que viene
-    const vienen = porFecha(ordenar(pend.filter(t => t.fecha > hoy()))).slice(0, 10);
+    // Sin los bloqueos fijos de Tu base (dormir, comidas, trabajo): se repiten todos los días y tapaban lo importante.
+    const vienen = porFecha(ordenar(pend.filter(t => t.fecha > hoy() && !esFijo(t)))).slice(0, 10);
 
     return grid([
       card({ c: 8, r: 8, titulo, sub: VER.hoyArea ? `Solo las tareas de ${nArea}` : 'Por momento del día', clase: 'tp-lista', link: h('span', { class: 'tp-a-g' }, boton('Día difícil', () => abrirDiaDificil(E, () => d), 'Poca energía o día caído'), ' · ', boton('Cerrar el día', () => abrirCierreDia(E, () => d), 'Lo que quedó: ¿mañana o la semana que viene?')),
@@ -881,7 +894,7 @@ export function crearPC(E) {
 
     // Lo próximo
     const ahora = horaAhora();
-    const proximas = porFecha(ordenar(pend.filter(t => t.fecha > hoy() || (deHoy(t) && !(t.hora && t.hora < ahora))))).slice(0, 12);
+    const proximas = porFecha(ordenar(pend.filter(t => !esFijo(t) && (t.fecha > hoy() || (deHoy(t) && !(t.hora && t.hora < ahora)))))).slice(0, 12);
     const filaProx = (t) => {
       const subs = d.hijas?.(t.id) || [];
       const c = cuando(t), a = d.area(t.areaId);

@@ -7,6 +7,8 @@
 // Familia pide el horario de trabajo con la acción 'base-horario'.
 // ─────────────────────────────────────────────────────────────
 
+import { cargarEstilos } from './identidad.js';
+
 export const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 // Colores para las carpetas (proyectos): se ven en su ícono, en la línea de las subcarpetas y en el puntito de Hoy/Semana.
 export const COLORES_CARPETA = { amarillo: '#D3AB5C', verde: '#6FBF8E', azul: '#6EA8E0', rojo: '#E07A6E', violeta: '#A98BE0', celeste: '#5CC3C9', naranja: '#E09A55', rosa: '#D97FB0' };
@@ -44,12 +46,22 @@ export async function guardarAjuste(ctx, clave, datos) {
 }
 
 export async function leerBase(ctx) {
+  await guardando;   // si se está guardando un cambio, se espera: si no, se leería el valor de antes
   const r = await leerAjuste(ctx, 'base');
-  B = r?.base ? { ...structuredClone(INICIAL), ...r.base, trabajo: { ...INICIAL.trabajo, ...(r.base.trabajo || {}) } } : structuredClone(INICIAL);
+  const nuevo = r?.base ? { ...structuredClone(INICIAL), ...structuredClone(r.base), trabajo: { ...INICIAL.trabajo, ...structuredClone(r.base.trabajo || {}) } } : structuredClone(INICIAL);
+  // Se copia DENTRO de los objetos que ya están (B, B.trabajo y cada comida), sin reemplazarlos:
+  // la pantalla de Tu base los tiene agarrados, y si se cambiaban por otros (pasaba cuando Familia
+  // pedía el horario al arrancar) lo que escribías se perdía y volvía la hora anterior.
+  const { trabajo, comidas, ...resto } = nuevo;
+  Object.assign(B, resto);
+  Object.assign(B.trabajo, trabajo);
+  comidas.forEach((c, i) => { if (B.comidas[i]) Object.assign(B.comidas[i], c); else B.comidas[i] = c; });
+  B.comidas.length = comidas.length;
   guardada = !!r?.base;
   return B;
 }
-const guardarBase = async (ctx) => { await guardarAjuste(ctx, 'base', { base: B }); guardada = true; };
+let guardando = Promise.resolve();
+const guardarBase = (ctx) => (guardando = guardarAjuste(ctx, 'base', { base: B }).then(() => { guardada = true; }));
 
 const acostarse = () => aHora(aMin(B.levantarse) - B.horas * 60);
 export const horarioBase = () => ({ levantarse: B.levantarse, acostarse: acostarse() });
@@ -64,23 +76,30 @@ export function bloqueosDelDia(i) {
 }
 
 // Lo que se le manda a Tareas: los próximos N días.
-function bloqueosBase(n = 14) {
+// En un feriado no se trabaja: no va el bloqueo de trabajo (los feriados llegan del calendario de Google).
+function bloqueosBase(n = 14, fer = new Set()) {
   const out = [];
   for (let k = 0; k < n; k++) {
     const f = new Date(); f.setDate(f.getDate() + k);
     const i = (f.getDay() + 6) % 7, fecha = iso(f);
     for (const b of bloqueosDelDia(i)) {
+      if (b.id === 'trabajo' && fer.has(fecha)) continue;
       out.push({ clave: `base:${b.id}:${fecha}`, titulo: b.n, fecha, hora: b.desde, duracion: b.min, aviso: true, destino: `nombre:${b.area}`,
         notas: `Bloqueo fijo (Tu base) · ${dur(b.min)}${b.nota ? ` · ${b.nota}` : ''}`, recordatorio: b.aviso ? `${fecha}T${aHora(aMin(b.desde) - b.aviso)}` : '' });
     }
   }
   return out;
 }
+// Las fechas de los feriados que ya están en Tareas (proyecto de sistema "Feriados").
+async function feriados(m) {
+  const d = await m.cargar();
+  return new Set((d.todas || d.tareas).filter(t => t.fecha && d.proyecto(t.proyectoId)?.sistema === 'feriados').map(t => t.fecha));
+}
 let espera = 0;
 export function sincronizarBase(ctx, m) {
   clearTimeout(espera);
   espera = setTimeout(async () => {
-    try { await leerBase(ctx); if (!guardada) return; await m.sincronizarSistema({ modulo: 'tareas', prefijo: 'base:', tareas: bloqueosBase(14) }); } catch (e) { console.warn('Tu base', e); }
+    try { await leerBase(ctx); if (!guardada) return; await m.sincronizarSistema({ modulo: 'tareas', prefijo: 'base:', tareas: bloqueosBase(14, await feriados(m)) }); } catch (e) { console.warn('Tu base', e); }
   }, 400);
 }
 
@@ -95,6 +114,7 @@ function libres(i) {
 
 // Configuración › Tareas › Tu base.
 export async function configuracionBase(contenedor, ctx, m) {
+  cargarEstilos();   // si entrás directo a Configuración, Tareas todavía no cargó sus estilos
   await leerBase(ctx);
   const { h, molde: M } = ctx;
   const num = (v, alCambiar, paso = 1, sufijo = '') => h('span', { class: 'tb-num' },
@@ -143,11 +163,14 @@ export async function configuracionBase(contenedor, ctx, m) {
       return h('div', { class: 'tb-dial' }, h('div', { class: 'tb-dial-cab' }, h('b', {}, DIAS_LARGO[i]), h('span', {}, `${dur(libres(i))} libres`)), barra,
         h('div', { class: 'tb-horas' }, [0, 6, 12, 18, 24].map(x => h('span', {}, `${x}`))));
     };
+    // Hasta que guardes Tu base, el aviso con "Usar así" va arriba de todo, dentro de "Así queda tu día"
+    // (antes era un panel propio que ocupaba una fila entera y achicaba los demás).
+    const aviso1 = guardada ? null : h('div', { class: 'tb-res tb-primera' }, h('span', {}, 'Todavía no guardaste tu base: revisá los valores y tocá "Usar así". Desde ahí se crean los bloqueos en Tareas.'),
+      h('button', { type: 'button', class: 'boton primario', onclick: async () => { await guardarBase(ctx); sincronizarBase(ctx, m); pintar(); ctx.aviso('Listo: tus bloqueos fijos ya están en Tareas'); } }, 'Usar así'));
     const pDia = M.panel({ titulo: 'Así queda tu día', sub: 'Lo gris es libre: ahí van las tareas que elijas para la semana', ancho: 3,
-      cuerpo: [linea(0), linea(5), h('p', { class: 'nota' }, 'En Tareas los bloqueos se ven con su hora y no hay que tildarlos; te llega el aviso antes de cada uno. Lo que se repite (inglés, fútbol) o es puntual (una reunión) se carga como tarea con hora.')] });
-    const pAviso = guardada ? null : M.panel({ ancho: 3, cuerpo: h('div', { class: 'tb-res tb-primera' }, h('span', {}, 'Todavía no guardaste tu base: revisá los valores y tocá "Usar así". Desde ahí se crean los bloqueos en Tareas.'),
-      h('button', { type: 'button', class: 'boton primario', onclick: async () => { await guardarBase(ctx); sincronizarBase(ctx, m); pintar(); ctx.aviso('Listo: tus bloqueos fijos ya están en Tareas'); } }, 'Usar así')) });
-    contenedor.replaceChildren(M.pantalla([pAviso, pDormir, pComidas, pTrabajo, pDia].filter(Boolean), { columnas: 3, clase: 'tb', animar: false }));
+      cuerpo: [aviso1, linea(0), linea(5), h('p', { class: 'nota' }, 'En Tareas los bloqueos se ven con su hora y no hay que tildarlos; te llega el aviso antes de cada uno. Lo que se repite (inglés, fútbol) o es puntual (una reunión) se carga como tarea con hora.')] });
+    const paneles = guardada ? [pDormir, pComidas, pTrabajo, pDia] : [pDia, pDormir, pComidas, pTrabajo];
+    contenedor.replaceChildren(M.pantalla(paneles, { columnas: 3, clase: 'tb', animar: false }));
   }
   pintar();
 }
