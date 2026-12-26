@@ -15,6 +15,7 @@
 //   #/tareas/papelera · /archivados  #/tareas/filtro/<id>
 // ─────────────────────────────────────────────────────────────
 
+import { COLORES_CARPETA } from './base.js';
 import { crearModelo, hoy, sumarDias, diasEntre, hecha, vencida, programada, ordenar, ordenarManual, textoFecha, textoRepeticion, textoDuracion } from './modelo.js';
 import { abrirEditor, menu, pedirNombre, pedirFiltro, poner } from './editor.js';
 import { hacerOrdenable } from './arrastre.js';
@@ -656,14 +657,40 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
   // ── Menús de área, proyecto y sección ──
 
   function elegirIcono(tipo, x) {
-    const dlg = ventana(`Ícono de ${x.nombre}`, h('div', { class: 'tr-iconos' }, ICONOS_ELEGIBLES.map(n =>
-      h('button', { type: 'button', class: (x.icono || (tipo === 'areas' ? 'carpeta' : 'proyecto')) === n ? 'activo' : '', 'aria-label': n, onclick: async () => { await m.ponerIcono(tipo, x.id, n); dlg.close(); } }, ic(n)))));
+    // Las carpetas (proyectos) eligen también un color; el ícono por defecto es la carpeta.
+    const colores = tipo === 'proyectos' ? h('div', { class: 'tr-colores' },
+      h('button', { type: 'button', class: !x.color ? 'activo' : '', 'aria-label': 'Sin color', onclick: async () => { await m.cambiarCarpeta(x.id, { color: '' }); dlg.close(); } }, h('i', { style: 'background:var(--superficie-2)' })),
+      Object.entries(COLORES_CARPETA).map(([k, c]) => h('button', { type: 'button', class: x.color === k ? 'activo' : '', 'aria-label': k, onclick: async () => { await m.cambiarCarpeta(x.id, { color: k }); dlg.close(); } }, h('i', { style: `background:${c}` })))) : null;
+    const dlg = ventana(tipo === 'proyectos' ? `Color e ícono de ${x.nombre}` : `Ícono de ${x.nombre}`, h('div', {}, colores, h('div', { class: 'tr-iconos' }, ICONOS_ELEGIBLES.map(n =>
+      h('button', { type: 'button', class: (x.icono || (tipo === 'areas' ? 'carpeta' : 'proyecto')) === n ? 'activo' : '', 'aria-label': n, onclick: async () => { await m.ponerIcono(tipo, x.id, n); dlg.close(); } }, ic(n))))));
+  }
+
+  // ── Carpetas (proyectos): crear, nota y mover ──
+  async function nuevaCarpeta(areaId, padreId = '') {
+    const madre = d.proyecto(padreId);
+    const n = await pedirNombre(ctx, madre ? `Nueva carpeta dentro de ${madre.nombre}` : 'Nueva carpeta', '', 'Crear carpeta');
+    if (n) { await m.crearProyecto(areaId, n, padreId); ctx.aviso(`Carpeta "${n}" creada`); }
+  }
+  async function notaCarpeta(p) {
+    const r = await ctx.formulario({ titulo: `Nota de ${p.nombre}`, textoGuardar: 'Guardar', campos: [{ id: 'nota', etiqueta: 'Se ve arriba cuando abrís la carpeta', tipo: 'parrafo', valor: p.nota || '' }] });
+    if (r) await m.cambiarCarpeta(p.id, { nota: String(r.nota || '').trim() });
+  }
+  // Ruta de una carpeta con sus madres: "Salud › Turnos".
+  const rutaCarpeta = (p) => { const r = []; for (let x = p, i = 0; x && i < 10; x = d.proyecto(x.padreId), i++) r.unshift(x.nombre); return r.join(' › '); };
+  function moverCarpetaA(p) {
+    // Puede ir arriba de todo o dentro de otra carpeta del área (no dentro de sí misma ni de una hija suya).
+    const dentroDe = (x) => { for (let y = x, i = 0; y && i < 10; y = d.proyecto(y.padreId), i++) if (y.id === p.id) return true; return false; };
+    const opciones = d.proyectos.filter(x => x.areaId === p.areaId && !x.archivado && !dentroDe(x)).sort((a, b) => rutaCarpeta(a).localeCompare(rutaCarpeta(b), 'es'));
+    menu(ctx, `Mover ${p.nombre} a…`, [
+      { texto: 'Arriba de todo (sin carpeta madre)', desactivado: !p.padreId, accion: () => m.moverCarpeta(p.id, '') },
+      ...opciones.map(x => ({ texto: rutaCarpeta(x), desactivado: x.id === p.padreId, accion: async () => { await m.moverCarpeta(p.id, x.id); ctx.aviso(`"${p.nombre}" quedó dentro de ${x.nombre}`); } })),
+    ]);
   }
 
   function opcionesArea(a) {
     const hermanas = areasActivas();
     menu(ctx, a.nombre, [
-      { texto: 'Nuevo proyecto', accion: async () => { const n = await pedirNombre(ctx, 'Nuevo proyecto', '', 'Crear proyecto'); if (n) { await m.crearProyecto(a.id, n); ctx.aviso(`Proyecto "${n}" creado`); } } },
+      { texto: 'Nueva carpeta', accion: () => nuevaCarpeta(a.id) },
       { texto: 'Renombrar', accion: async () => { const n = await pedirNombre(ctx, 'Renombrar área', a.nombre); if (n) await m.renombrarArea(a.id, n); } },
       { texto: 'Cambiar ícono', accion: () => elegirIcono('areas', a) },
       { texto: 'Subir en la lista', desactivado: a.archivada || hermanas[0]?.id === a.id, accion: () => m.mover('areas', a.id, -1, hermanas) },
@@ -676,14 +703,16 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
   }
 
   function opcionesProyecto(p) {
-    const hermanos = proyectosDe(p.areaId);
+    const hermanos = proyectosDe(p.areaId).filter(x => (x.padreId || '') === (p.padreId || ''));
     menu(ctx, p.nombre, [
       d.proyectoOculto(p)
         ? { texto: 'Mostrar en Hoy e Inicio', accion: async () => { await m.ocultarProyecto(p.id, 0); ctx.aviso(`"${p.nombre}" vuelve a verse en Hoy e Inicio`); } }
         : { texto: 'Ocultar de Hoy e Inicio…', accion: () => ocultarProyecto(p) },
-      { texto: 'Nueva sección', accion: async () => { const n = await pedirNombre(ctx, 'Nueva sección', '', 'Crear sección'); if (n) await m.crearSeccion(p.id, n); } },
-      { texto: 'Renombrar', accion: async () => { const n = await pedirNombre(ctx, 'Renombrar proyecto', p.nombre); if (n) await m.renombrarProyecto(p.id, n); } },
-      { texto: 'Cambiar ícono', accion: () => elegirIcono('proyectos', p) },
+      { texto: 'Nueva carpeta adentro', accion: () => nuevaCarpeta(p.areaId, p.id) },
+      { texto: p.nota ? 'Editar la nota' : 'Agregar una nota', accion: () => notaCarpeta(p) },
+      { texto: 'Renombrar', accion: async () => { const n = await pedirNombre(ctx, 'Renombrar carpeta', p.nombre); if (n) await m.renombrarProyecto(p.id, n); } },
+      { texto: 'Color e ícono', accion: () => elegirIcono('proyectos', p) },
+      { texto: 'Mover a…', accion: () => moverCarpetaA(p) },
       { texto: 'Subir en la lista', desactivado: p.archivado || hermanos[0]?.id === p.id, accion: () => m.mover('proyectos', p.id, -1, hermanos) },
       { texto: 'Bajar en la lista', desactivado: p.archivado || hermanos.at(-1)?.id === p.id, accion: () => m.mover('proyectos', p.id, 1, hermanos) },
       p.archivado
@@ -1012,6 +1041,9 @@ export async function pantallaTareas(contenedor, ctx, sub = []) {
     abrir: (t) => abrir(t),
     completar: (t) => alternarHecha(ctx, m, d, t),
     opcionesArea: (a) => opcionesArea(a),
+    opcionesCarpeta: (p) => opcionesProyecto(p),
+    nuevaCarpeta: (areaId, padreId) => nuevaCarpeta(areaId, padreId),
+    notaCarpeta: (p) => notaCarpeta(p),
     plegado: (id) => estaPlegado(id),
     plegar: (id) => alternarPlegado(id),
     rapida: (base, ayuda) => lineaRapida(base, ayuda),

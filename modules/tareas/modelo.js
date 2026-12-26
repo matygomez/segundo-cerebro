@@ -3,7 +3,7 @@
 //
 // Colecciones (cada una es un archivo en Drive, dentro de /tareas):
 //   areas      { nombre, icono, orden, archivada }
-//   proyectos  { nombre, icono, areaId, orden, archivado }
+//   proyectos  { nombre, icono, areaId, orden, archivado, padreId, color, nota }  (en pantalla: "carpetas"; padreId = carpeta madre)
 //   secciones  { nombre, proyectoId, orden, archivada }
 //   tareas     { titulo, notas, fecha, hora, inicio, estado ('pendiente' | 'hecha'),
 //                repeticion: { tipo, cada }, etiquetas: [], subtareas: [],
@@ -582,12 +582,23 @@ export function crearModelo(ctx) {
     archivarArea: (id, archivada = true) => col.areas.actualizar(id, { archivada }),
 
     // Proyectos
-    async crearProyecto(areaId, nombre) {
+    async crearProyecto(areaId, nombre, padreId = '') {
       return col.proyectos.crear({
-        nombre: nombre.trim(), areaId, archivado: false,
-        orden: await siguienteOrden(col.proyectos, p => p.areaId === areaId),
+        nombre: nombre.trim(), areaId, archivado: false, padreId,
+        orden: await siguienteOrden(col.proyectos, p => p.areaId === areaId && (p.padreId || '') === padreId),
       });
     },
+    // Meter una carpeta dentro de otra ('' = arriba de todo). No deja meterla en sí misma ni en una hija suya.
+    async moverCarpeta(id, padreId = '') {
+      const todos = await col.proyectos.listar();
+      for (let x = todos.find(p => p.id === padreId); x; x = todos.find(p => p.id === x.padreId)) if (x.id === id) return false;
+      const destino = todos.find(p => p.id === padreId);
+      const cambios = { padreId, orden: await siguienteOrden(col.proyectos, p => p.areaId === (destino?.areaId || todos.find(q => q.id === id)?.areaId) && (p.padreId || '') === padreId) };
+      await col.proyectos.actualizar(id, cambios);
+      return true;
+    },
+    // Color y nota de una carpeta (lo demás tiene su propia función).
+    cambiarCarpeta: (id, cambios) => col.proyectos.actualizar(id, cambios),
     renombrarProyecto: (id, nombre) => col.proyectos.actualizar(id, { nombre: nombre.trim() }),
     archivarProyecto: (id, archivado = true) => col.proyectos.actualizar(id, { archivado }),
 

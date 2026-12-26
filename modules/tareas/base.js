@@ -8,6 +8,9 @@
 // ─────────────────────────────────────────────────────────────
 
 export const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+// Colores para las carpetas (proyectos): se ven en su ícono, en la línea de las subcarpetas y en el puntito de Hoy/Semana.
+export const COLORES_CARPETA = { amarillo: '#D3AB5C', verde: '#6FBF8E', azul: '#6EA8E0', rojo: '#E07A6E', violeta: '#A98BE0', celeste: '#5CC3C9', naranja: '#E09A55', rosa: '#D97FB0' };
+export const colorCarpeta = (p) => COLORES_CARPETA[p?.color] || '';
 const DIAS_LARGO = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 const aMin = (h) => { const [a, b] = String(h).split(':').map(Number); return a * 60 + (b || 0); };
 const aHora = (m) => { m = ((m % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };

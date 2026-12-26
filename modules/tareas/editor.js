@@ -196,13 +196,18 @@ export function abrirEditor(ctx, m, d, tarea = null, base = {}, opciones = {}) {
   const proyecto = h('select', {});
   const seccion = h('select', {});
   const filaArea = fila('Área', area);
-  const filaProyecto = fila('Proyecto', proyecto);
+  const filaProyecto = fila('Carpeta', proyecto);
   const filaSeccion = fila('Sección', seccion);
   function llenarUbicacion(areaId, proyectoId, seccionId) {
     poner(area, opcion('', 'Bandeja de entrada', areaId),
       d.areas.filter(a => !a.archivada || a.id === areaId).map(a => opcion(a.id, a.nombre, areaId)));
     const proys = d.proyectos.filter(p => p.areaId === areaId && (!p.archivado || p.id === proyectoId));
-    poner(proyecto, opcion('', 'Ninguno', proyectoId), proys.map(p => opcion(p.id, p.nombre, proyectoId)));
+    // Las carpetas en árbol: las subcarpetas debajo de su madre, con su ruta ("Salud › Turnos").
+    const enArea = new Set(proys.map(p => p.id));
+    const arbol = (pid, ruta) => proys.filter(p => ((p.padreId && enArea.has(p.padreId)) ? p.padreId : '') === pid)
+      .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0))
+      .flatMap(p => [opcion(p.id, ruta ? `${ruta} › ${p.nombre}` : p.nombre, proyectoId), ...arbol(p.id, ruta ? `${ruta} › ${p.nombre}` : p.nombre)]);
+    poner(proyecto, opcion('', 'Sin carpeta', proyectoId), arbol('', ''));
     filaProyecto.hidden = !areaId || !proys.length;
     const secs = d.secciones.filter(s => s.proyectoId === proyectoId && (!s.archivada || s.id === seccionId));
     poner(seccion, opcion('', 'Ninguna', seccionId), secs.map(s => opcion(s.id, s.nombre, seccionId)));

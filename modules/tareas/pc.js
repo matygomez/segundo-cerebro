@@ -23,6 +23,7 @@
 
 import { hoy, sumarDias, diasEntre, hecha, vencida, deHoy, programada, ordenar, ordenarManual, textoFecha, textoRepeticion } from './modelo.js';
 import { pedirNombre } from './editor.js';
+import { colorCarpeta } from './base.js';
 import { abrirRevision, abrirHistorial, cambioDeLaSemana } from './revision.js';
 import { diaDificil, subHabito, abrirDiaDificil, tituloHoy, duracionHoy, enMinima } from './identidad.js';
 import { abrirArmarSemana, abrirCierreDia, lineaDia, fijosDelDia, ejeHoras } from './armar-semana.js';
@@ -221,8 +222,8 @@ export function crearPC(E) {
       if (!t || (t.proyectoId || '') === proyectoId) return;
       const antes = { proyectoId: t.proyectoId || '', seccionId: t.seccionId || '' };
       await m.guardarTarea(t.id, { ...t, proyectoId, seccionId: '' });
-      const nombre = proyectoId ? d.proyecto(proyectoId)?.nombre : 'General';
-      ctx.aviso(`"${t.titulo}" pasó a ${nombre}`, { accion: 'Deshacer', alTocar: () => m.guardarTarea(t.id, { ...t, ...antes }), duracion: 6000 });
+      const nombre = proyectoId ? d.proyecto(proyectoId)?.nombre : 'sin carpeta';
+      ctx.aviso(proyectoId ? `"${t.titulo}" pasó a ${nombre}` : `"${t.titulo}" quedó sin carpeta`, { accion: 'Deshacer', alTocar: () => m.guardarTarea(t.id, { ...t, ...antes }), duracion: 6000 });
     });
   }
 
@@ -265,16 +266,21 @@ export function crearPC(E) {
   }
   // Aclaración de la fila: área, cuántos ítems tiene y si se repite.
   function aclaracion(t, conArea = true) {
-    const partes = conArea ? [nombreArea(t)] : [];
+    const p = d.proyecto(t.proyectoId);
+    const partes = conArea ? [p ? `${nombreArea(t)} › ${p.nombre}` : nombreArea(t)] : [];
     const subs = d.hijas?.(t.id) || [];
     // Si las subtareas se ven debajo, la cuenta la muestra su botón; si no, va acá.
     if (subs.length && !muestraHijas(t)) partes.push(`${subs.length} ítem${subs.length === 1 ? '' : 's'} · ${subs.filter(hecha).length} hecho${subs.filter(hecha).length === 1 ? '' : 's'}`);
     if (t.repeticion?.tipo) partes.push(`se repite ${textoRepeticion(t.repeticion).toLowerCase()}`);
-    return partes.join(' · ');
+    // Con carpeta de color: un puntito de ese color adelante, para reconocerla entre las demás.
+    // Sin color propio, toma el de su carpeta madre.
+    let c = ''; for (let x = p, i = 0; conArea && x && !c && i < 10; x = d.proyecto(x.padreId), i++) c = colorCarpeta(x);
+    return c ? [h('i', { class: 'tp-pdot', style: `background:${c}` }), partes.join(' · ')] : partes.join(' · ');
   }
 
   // ── Fila de tarea: círculo, título con aclaración abajo y un tag a la derecha ──
   const recienHechas = new Set();   // brillo de la que acaba de llegar a otro grupo
+  const yaVistas = new Set();       // las que ya se dibujaron (el brillo de "nueva" va una sola vez)
   // Las subtareas se ven debajo de su tarea (pedido de Matias). No en la copia de una repetida ni en una ya hecha.
   const muestraHijas = (t) => !t.copiaRepe && !hecha(t) && (d.hijas?.(t.id) || []).length > 0;
   // Debajo de la fila: sus subtareas (pendientes primero, las hechas tachadas al final), y un botón "2/4 ⌄" para plegarlas.
@@ -317,6 +323,9 @@ export function crearPC(E) {
       el.addEventListener('dragend', () => { el.classList.remove('arrastrando'); document.querySelectorAll('.destino').forEach(x => x.classList.remove('destino')); });
     }
     if (recienHechas.has(t.id)) { el.classList.add('llega'); setTimeout(() => recienHechas.delete(t.id), 1500); }
+    // Recién creada (por cualquier camino: Agregar, Nueva tarea, captura): un "pop" con brillo, una sola vez.
+    else if (yaVistas.size && !yaVistas.has(t.id) && Number(t.creado) > Date.now() - 4000) { el.classList.add('nueva'); requestAnimationFrame(() => el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); }
+    yaVistas.add(t.id);
     return muestraHijas(t) ? conHijas(t, el) : el;
   }
   // Al tildar: se marca, se va con animación y recién ahí se guarda (así se ve el movimiento).
@@ -560,71 +569,135 @@ export function crearPC(E) {
     return { sub, chips, cuerpo };
   }
 
+  // ── Área: las carpetas (proyectos) funcionan como separadores que agrupan tareas (pedido de Matias). ──
+  // Arriba las sueltas, después cada carpeta con sus tareas y sus subcarpetas (corridas, con una línea
+  // del color de la madre). Lo completado no queda en la carpeta: va a Completadas, al final.
+  // Una carpeta nunca se va sola: vacía queda como una línea fina.
   function vistaArea(id) {
     const a = d.area(id);
     if (!a) return null;
     const proys = proyectosDe(id);
-    const pf = VER.proy[id] || '';
+    const enArea = new Set(proys.map(p => p.id));
+    const madreDe = (p) => (p.padreId && enArea.has(p.padreId) ? p.padreId : '');   // madre borrada o archivada = arriba de todo
+    const hijasDe = (pid) => proys.filter(p => madreDe(p) === pid);
+    const raices = hijasDe('');
+    const pf = enArea.has(VER.proy[id]) ? VER.proy[id] : '';
+    const carpetaAbierta = d.proyecto(pf);
     const ord = (ts) => (VER.ordenFecha ? ordenar(ts) : ordenarManual(ts));
     const todas = principales(d.tareas.filter(t => t.areaId === id));
     const pend = todas.filter(t => !hecha(t));
-    const general = conFiltro(pend.filter(t => !t.proyectoId));
+    const pendDe = (pid) => conFiltro(pend.filter(t => (t.proyectoId || '') === pid));
+    // Pendientes de una carpeta contando sus subcarpetas (para el número y para saber si está vacía).
+    const totalDe = (pid) => pendDe(pid).length + hijasDe(pid).reduce((n, x) => n + totalDe(x.id), 0);
+    const vencDe = (pid) => pend.some(t => t.proyectoId === pid && vencida(t)) || hijasDe(pid).some(x => vencDe(x.id));
+    const general = pendDe('');
     const prog = ordenar((d.programadas || []).filter(t => t.areaId === id && !t.padreId && (!filtroActivo() || pasa(t, d))));
     const hechasHoyA = hechasHoy().filter(t => t.areaId === id && !t.padreId);
-    // En la PC (mouse) las pendientes se arrastran a otro proyecto o a General (pedido de Matias).
-    // En el celular no: arrastrar con el dedo choca con deslizar la pantalla.
+    // En la PC (mouse) las pendientes se arrastran a otra carpeta o arriba de todo, y las carpetas
+    // se arrastran adentro de otra. En el celular no: arrastrar con el dedo choca con deslizar la pantalla.
     const conMouse = matchMedia('(pointer: fine)').matches;
     const filaA = (t) => fila(t, { arrastrable: conMouse && !hecha(t) && !t.copiaRepe });
     const destino = (els, proyectoId) => { if (conMouse) for (const el of els) soltarEnProyecto(el, proyectoId); return els; };
-    const lista = [];
-    if (!pf && general.length) lista.push(...destino(grupo(`area:${id}:general`, 'General', general.length, ord(general).map(filaA)), ''));
-    else if (!pf && conMouse && proys.length) lista.push(destino([h('div', { class: 'tp-soltar-general' }, 'Soltá acá para pasarla a General')], '')[0]);
-    for (const p of proys.filter(p => !pf || p.id === pf)) {
-      const delP = todas.filter(t => t.proyectoId === p.id);
-      const pp = conFiltro(delP.filter(t => !hecha(t)));
-      const hc = delP.filter(hecha), recientes = filtroActivo() ? [] : hc.filter(t => hechaHace(t, 7));
-      if (filtroActivo() && !pp.length) continue;
-      const tot = delP.length, clave = `area:${id}:p:${p.id}`, pleg = !pf && E.plegado(clave);
-      const cuerpoP = h('div', { class: `tp-pcuerpo${pleg ? ' plegado' : ''}` }, ord(pp).map(filaA), recientes.map(filaA), !pp.length && !recientes.length ? mini('Sin pendientes') : null);
-      const cab = h('button', {
-        type: 'button', class: `tp-pcab${pleg ? ' plegado' : ''}`, 'aria-expanded': String(!pleg),
-        onclick: () => { const x = !cab.classList.contains('plegado'); cab.classList.toggle('plegado', x); cuerpoP.classList.toggle('plegado', x); cab.setAttribute('aria-expanded', String(!x)); E.plegar(clave); },
-      }, ic('flecha'), h('b', {}, p.nombre), h('span', { class: 'tp-mini' }, `${pp.length} pendiente${pp.length === 1 ? '' : 's'}`),
-      h('span', { class: 'tp-barra chica' }, h('i', { class: 'v', style: `width:${tot ? Math.round(hc.length / tot * 100) : 0}%` })));
-      lista.push(...destino([cab, cuerpoP], p.id));
+    const claveP = (p) => `area:${id}:p:${p.id}`;
+    const icCarpeta = (p, abierta = true) => { const i = ic(p.icono && p.icono !== 'proyecto' ? p.icono : 'carpeta'); const c = colorCarpeta(p); if (c) i.style.color = c; i.classList.add('tp-pic'); if (!abierta) i.classList.add('vacia'); return i; };
+
+    // Una carpeta: su línea (separador) y debajo sus tareas y subcarpetas.
+    function carpeta(p, nivel = 0, colorMadre = '') {
+      const tareas = pendDe(p.id), subs = hijasDe(p.id), n = totalDe(p.id);
+      if (filtroActivo() && !n) return [];
+      const vacia = !n;
+      const clave = claveP(p), pleg = !vacia && E.plegado(clave);
+      const cuerpo = vacia ? null : h('div', { class: `tp-pcuerpo${pleg ? ' plegado' : ''}${nivel ? ' tp-psub' : ''}`, style: `--pc:${colorCarpeta(p) || 'var(--tp-linea2)'};--pm:${colorMadre || 'var(--tp-linea2)'}` },
+        ord(tareas).map(filaA), subs.flatMap(x => carpeta(x, nivel + 1, colorCarpeta(p))));
+      const acc = (texto, titulo, alTocar) => h('button', { type: 'button', class: 'tp-pacc', title: titulo, 'aria-label': titulo, onclick: (e) => { e.stopPropagation(); alTocar(); } }, texto);
+      const cab = h('div', {
+        class: `tp-pcab${pleg ? ' plegado' : ''}${vacia ? ' vacia' : ''}${nivel ? ' sub' : ''}`, role: 'button', tabindex: '0', 'aria-expanded': vacia ? null : String(!pleg), 'data-carpeta': p.id, style: nivel ? `--pm:${colorMadre || 'var(--tp-linea2)'}` : null,
+        onclick: () => { if (vacia) return; const x = !cab.classList.contains('plegado'); cab.classList.toggle('plegado', x); cuerpo.classList.toggle('plegado', x); cab.setAttribute('aria-expanded', String(!x)); E.plegar(clave); },
+        onkeydown: (e) => { if (e.key === 'Enter' && e.target === cab) cab.click(); },
+      }, vacia ? h('span', { class: 'tp-pflecha-vacia' }) : ic('flecha'), icCarpeta(p, !vacia), h('b', {}, p.nombre),
+      h('span', { class: `tp-mini${vencDe(p.id) ? ' tp-rojo' : ''}` }, vacia ? 'vacía' : String(n)),
+      h('span', { class: 'tp-pacciones' }, acc('↗', 'Abrir la carpeta sola', () => { VER.proy[id] = p.id; E.redibujar(); }), acc('···', 'Opciones de la carpeta', () => E.opcionesCarpeta(p))));
+      if (conMouse) arrastrarCarpeta(cab, p);
+      return [...destino([cab], p.id), ...(cuerpo ? destino([cuerpo], p.id) : [])];
     }
-    if (!pf && prog.length) lista.push(grupo(`area:${id}:prog`, 'Programadas', prog.length, prog.map(filaA)));
-    if (!pf && hechasHoyA.length && !filtroActivo()) lista.push(grupo(`area:${id}:hechas`, 'Completadas', hechasHoyA.length, hechasHoyA.map(filaA), 'v'));
+    // Arrastrar una carpeta y soltarla sobre otra la mete adentro (con Deshacer).
+    function arrastrarCarpeta(cab, p) {
+      cab.draggable = true;
+      cab.addEventListener('dragstart', (e) => { e.stopPropagation(); e.dataTransfer.setData('text/x-carpeta', p.id); e.dataTransfer.effectAllowed = 'move'; });
+      cab.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/x-carpeta')) { e.preventDefault(); cab.classList.add('destino'); } });
+      cab.addEventListener('dragleave', () => cab.classList.remove('destino'));
+      cab.addEventListener('drop', async (e) => {
+        const otra = e.dataTransfer.getData('text/x-carpeta');
+        if (!otra) return;
+        e.preventDefault(); e.stopPropagation(); cab.classList.remove('destino');
+        const x = d.proyecto(otra); if (!x || x.id === p.id) return;
+        const antes = x.padreId || '';
+        if (await m.moverCarpeta(x.id, p.id) === false) { ctx.aviso('No se puede meter una carpeta dentro de una suya.'); return; }
+        ctx.aviso(`"${x.nombre}" quedó dentro de ${p.nombre}`, { accion: 'Deshacer', alTocar: () => m.moverCarpeta(x.id, antes), duracion: 6000 });
+      });
+    }
+
+    const lista = [];
+    if (carpetaAbierta) {
+      // La carpeta sola: su nota arriba, sus tareas, sus subcarpetas y lo que completaste en ella.
+      const nota = h('div', { class: `tp-pnota${carpetaAbierta.nota ? '' : ' vacia'}`, role: 'button', tabindex: '0', title: 'Editar la nota', onclick: () => E.notaCarpeta(carpetaAbierta) },
+        carpetaAbierta.nota || 'Agregar una nota (objetivo, links, datos)…');
+      lista.push(nota, ...destino([h('div', { class: 'tp-psueltas' }, ord(pendDe(pf)).map(filaA))], pf), ...hijasDe(pf).flatMap(x => carpeta(x, 1, colorCarpeta(carpetaAbierta))));
+      if (!totalDe(pf)) lista.push(mini('Sin pendientes en esta carpeta.'));
+      const deEsta = new Set([pf]); const sumar = (pid) => hijasDe(pid).forEach(x => { deEsta.add(x.id); sumar(x.id); }); sumar(pf);
+      const hechasC = todas.filter(t => hecha(t) && deEsta.has(t.proyectoId)).sort((x, y) => msHecha(y) - msHecha(x)).slice(0, 30);
+      if (hechasC.length) lista.push(grupo(`area:${id}:p:${pf}:hechas`, 'Completadas', hechasC.length, hechasC.map(filaA), 'v'));
+    } else {
+      // Las sueltas, sin título: son la primera parte de la lista.
+      if (general.length) lista.push(...destino([h('div', { class: 'tp-psueltas' }, ord(general).map(filaA))], ''));
+      else if (conMouse && proys.length) lista.push(destino([h('div', { class: 'tp-soltar-general' }, 'Soltá acá para dejarla sin carpeta')], '')[0]);
+      for (const p of raices) lista.push(...carpeta(p));
+      if (prog.length) lista.push(grupo(`area:${id}:prog`, 'Programadas', prog.length, prog.map(filaA)));
+      if (hechasHoyA.length && !filtroActivo()) lista.push(grupo(`area:${id}:hechas`, 'Completadas', hechasHoyA.length, hechasHoyA.map(filaA), 'v'));
+    }
     if (!lista.length) lista.push(vacio(filtroActivo() ? 'Nada con este filtro' : 'Nada pendiente', filtroActivo() ? 'Probá sacando algún filtro' : `Todo al día en ${a.nombre}`));
+
+    // Plegar / desplegar todas las carpetas con contenido.
+    const plegables = proys.filter(p => totalDe(p.id));
+    const algunaAbierta = plegables.some(p => !E.plegado(claveP(p)));
+    const plegarTodo = plegables.length && !carpetaAbierta ? btn(algunaAbierta ? 'Plegar todo' : 'Desplegar todo', () => {
+      for (const p of plegables) if (E.plegado(claveP(p)) === algunaAbierta) E.plegar(claveP(p));
+      E.redibujar();
+    }, { icono: 'flecha', titulo: 'Pliega o despliega todas las carpetas' }) : null;
 
     const venc = ordenar(pend.filter(vencida));
     const delMes = todas.filter(t => hechaHace(t, 30));
     const prox = ordenar(pend.filter(t => t.fecha >= hoy()))[0];
     const como = cv(anillo(delMes.length, delMes.length + pend.length), [
-      ['Pendientes', String(pend.length), `${proys.length} proyecto${proys.length === 1 ? '' : 's'}`],
+      ['Pendientes', String(pend.length), `${proys.length} carpeta${proys.length === 1 ? '' : 's'}`],
       ['Vencidas', String(venc.length), venc[0] ? venc[0].titulo : 'al día'],
       ['Lo próximo', prox ? (cuando(prox)?.[0] || '—') : '—', prox ? prox.titulo : 'sin fechas'],
       ['Hechas', String(delMes.length), 'este mes'],
     ]);
-    const filasProy = proys.length ? proys.map(p => {
-      const pp = pend.filter(t => t.proyectoId === p.id), v = pp.some(vencida);
-      return h('div', { class: `tp-f tp-area-f${pf === p.id ? ' sel' : ''}`, role: 'button', tabindex: '0', onclick: () => { VER.proy[id] = pf === p.id ? '' : p.id; E.redibujar(); } },
-        ic(p.icono || 'carpeta'), h('span', { class: 'tp-tx' }, p.nombre), v ? tag('vencidas', 'r') : null, h('span', { class: 'tp-der' }, String(pp.length)));
-    }).map((el, i) => destino([el], proys[i].id)[0]) : mini('Todavía no hay proyectos. Tocá + para crear uno.');
-    const nuevoProy = boton('+', async () => { const n = await pedirNombre(ctx, 'Nuevo proyecto', '', 'Crear proyecto'); if (n) { await m.crearProyecto(id, n); ctx.aviso(`Proyecto "${n}" creado`); } }, 'Nuevo proyecto');
+    // Índice en árbol: tocar una carpeta baja la lista hasta ella; ↗ la abre sola.
+    const ir = (p) => {
+      if (pf) { VER.proy[id] = ''; E.redibujar(); }
+      requestAnimationFrame(() => { const el = document.querySelector(`.tp-pcab[data-carpeta="${p.id}"]`); el?.scrollIntoView({ block: 'start', behavior: 'smooth' }); el?.classList.add('marca'); setTimeout(() => el?.classList.remove('marca'), 1200); });
+    };
+    const filaIndice = (p, nivel) => [destino([h('div', { class: `tp-f tp-area-f${pf === p.id ? ' sel' : ''}`, style: `padding-left:${nivel * 14}px`, role: 'button', tabindex: '0', onclick: () => ir(p) },
+      icCarpeta(p, totalDe(p.id) > 0), h('span', { class: 'tp-tx' }, p.nombre), vencDe(p.id) ? tag('vencidas', 'r') : null, h('span', { class: 'tp-der' }, String(totalDe(p.id) || '')),
+      h('button', { type: 'button', class: 'tp-pacc', title: 'Abrir sola', 'aria-label': `Abrir ${p.nombre} sola`, onclick: (e) => { e.stopPropagation(); VER.proy[id] = p.id; E.redibujar(); } }, '↗'))], p.id)[0],
+    ...hijasDe(p.id).flatMap(x => filaIndice(x, nivel + 1))];
+    const indice = proys.length ? raices.flatMap(p => filaIndice(p, 0)) : mini('Todavía no hay carpetas. Tocá + para crear una.');
+    const nuevaC = boton('+', () => E.nuevaCarpeta(id, pf), pf ? 'Nueva carpeta adentro' : 'Nueva carpeta');
     const hb = bloqueHechas(todas, proys);
-    const pNombre = d.proyecto(pf)?.nombre;
+    const ruta = []; for (let x = carpetaAbierta, i = 0; x && i < 10; x = d.proyecto(madreDe(x)), i++) ruta.unshift(x.nombre);
     const base = { areaId: id, ...(pf ? { proyectoId: pf } : {}) };
     return grid([
-      card({ c: 8, r: 8, titulo: pf ? `${a.nombre} › ${pNombre}` : a.nombre, clase: 'tp-lista',
-        sub: pf ? `Solo el proyecto ${pNombre}` : `${pend.length} pendiente${pend.length === 1 ? '' : 's'}${venc.length ? ` · ${venc.length} vencida${venc.length > 1 ? 's' : ''}` : ''}`,
-        link: boton('···', () => E.opcionesArea(a), 'Opciones del área'),
-        extra: [herr(agregar(base, `Agregar una tarea en ${pNombre || a.nombre}… (Enter)`),
-          btn(VER.ordenFecha ? 'Por fecha ✓' : 'Ordenar por fecha', () => { VER.ordenFecha = !VER.ordenFecha; E.redibujar(); }, { icono: 'semana', clase: VER.ordenFecha ? 'on' : '', titulo: 'Ordena por fecha dentro de cada grupo; los proyectos se mantienen' })), chipsFiltro()],
+      card({ c: 8, r: 8, titulo: pf ? `${a.nombre} › ${ruta.join(' › ')}` : a.nombre, clase: 'tp-lista',
+        sub: pf ? `${totalDe(pf)} pendiente${totalDe(pf) === 1 ? '' : 's'}` : `${pend.length} pendiente${pend.length === 1 ? '' : 's'}${venc.length ? ` · ${venc.length} vencida${venc.length > 1 ? 's' : ''}` : ''}`,
+        link: pf ? h('span', { class: 'tp-cab-acc' }, boton('···', () => E.opcionesCarpeta(carpetaAbierta), 'Opciones de la carpeta'), boton('Ver todo ×', () => { VER.proy[id] = ''; E.redibujar(); }))
+          : boton('···', () => E.opcionesArea(a), 'Opciones del área'),
+        extra: [herr(agregar(base, `Agregar una tarea en ${carpetaAbierta?.nombre || a.nombre}… (Enter)`),
+          btn(VER.ordenFecha ? 'Por fecha ✓' : 'Ordenar por fecha', () => { VER.ordenFecha = !VER.ordenFecha; E.redibujar(); }, { icono: 'semana', clase: VER.ordenFecha ? 'on' : '', titulo: 'Ordena por fecha dentro de cada carpeta; las carpetas se mantienen' }), plegarTodo), chipsFiltro()],
         cuerpo: lista }),
       card({ c: 4, r: 1, titulo: `Cómo vas en ${a.nombre}`, cuerpo: como, clase: 'tp-cvc tp-comp' }),
-      card({ c: 4, r: 3, titulo: 'Proyectos', sub: pf ? `Mostrando solo ${pNombre}` : 'Tocá uno para ver solo ese', clase: 'tp-comp',
-        link: pf ? boton('Ver todos ×', () => { VER.proy[id] = ''; E.redibujar(); }) : nuevoProy, cuerpo: filasProy }),
+      card({ c: 4, r: 3, titulo: 'Carpetas', sub: 'Tocá una para ir; ↗ la abre sola', clase: 'tp-comp', link: nuevaC, cuerpo: indice }),
       card({ c: 4, r: 4, titulo: 'Hechas', sub: hb.sub, extra: hb.chips, cuerpo: hb.cuerpo }),
     ]);
   }

@@ -354,3 +354,48 @@
 .tr-cfg-mo .tr-config > h3:first-child { display: none; }
 /* Las 3 de la semana (0.51) */
 .tp-star { color: var(--laton); font-weight: 700; }
+
+/* ── Carpetas (0.56): los proyectos de un área son separadores que agrupan tareas ── */
+.tp-psueltas { margin-bottom: 2px; }
+.tp-pcab { position: relative; gap: 8px; padding: 10px 4px 6px 0; user-select: none; }
+.tp-pcab:not(.sub) { position: sticky; top: 0; z-index: 2; background: var(--tp-sup); }
+.tp-pcab .tp-pic { width: 16px; height: 16px; flex: none; transform: none !important; color: var(--tp-suave); }
+.tp-pcab .tp-pic.vacia { opacity: 0.45; }
+.tp-pcab b { font-size: 14px; font-weight: 600; }
+.tp-pcab .tp-mini { min-width: 1.4em; }
+.tp-pcab .tp-mini.tp-rojo { color: var(--tp-rojo); }
+.tp-pcab.vacia { padding: 6px 4px 4px 0; cursor: default; }
+.tp-pcab.vacia b { font-weight: 500; color: var(--tp-suave); font-size: 13px; }
+.tp-pcab.vacia .tp-mini { font-style: italic; }
+.tp-pflecha-vacia { width: 14px; flex: none; }
+.tp-pcab.sub { border-top: 0; margin-top: 2px; padding-top: 6px; }
+.tp-pcab.sub b { font-size: 13.5px; }
+.tp-pcab.marca { animation: tp-marca 1.2s ease; }
+@keyframes tp-marca { 0%, 40% { background: color-mix(in srgb, var(--tp-laton) 18%, var(--tp-sup)); } }
+.tp-pacciones { margin-left: auto; display: flex; gap: 2px; opacity: 0; transition: opacity 0.15s; }
+.tp-pcab:hover .tp-pacciones, .tp-pcab:focus-within .tp-pacciones { opacity: 1; }
+.tp-pacc { background: none; border: 0; color: var(--tp-suave); font: inherit; font-size: 13px; line-height: 1; padding: 4px 7px; border-radius: 6px; cursor: pointer; }
+.tp-pacc:hover { background: var(--tp-sup2); color: var(--tp-texto); }
+.tp-area-f .tp-pacc { margin-left: 4px; opacity: 0; } .tp-area-f:hover .tp-pacc { opacity: 1; }
+.tp-area-f .tp-pic { width: 15px; height: 15px; flex: none; color: var(--tp-suave); }
+.tp-area-f .tp-pic.vacia { opacity: 0.45; }
+/* Subcarpetas: corridas a la derecha, con una línea fina del color de la carpeta madre. */
+.tp-pcab.sub { padding-left: 10px; border-left: 2px solid var(--pm, var(--tp-linea2)); }
+.tp-pcuerpo.tp-psub { border-left: 2px solid var(--pm, var(--tp-linea)); padding-left: 16px; }
+/* La nota de la carpeta abierta sola. */
+.tp-pnota { white-space: pre-wrap; background: var(--tp-sup2); border: 1px solid var(--tp-linea); border-left: 3px solid var(--tp-laton); border-radius: 8px; padding: 10px 12px; margin: 4px 0 10px; font-size: 13px; color: var(--tp-texto); cursor: pointer; }
+.tp-pnota.vacia { color: var(--tp-tenue); border-style: dashed; border-left-style: solid; border-left-color: var(--tp-linea2); }
+.tp-pnota:hover { border-color: var(--tp-linea2); }
+.tp-cab-acc { display: inline-flex; gap: 6px; }
+/* Puntito del color de la carpeta en Hoy y Semana. */
+.tp-pdot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
+/* La tarea recién creada: un "pop" con brillo amarillo. */
+.tp-f.nueva { animation: tp-nueva 1.6s cubic-bezier(0.2, 0.8, 0.2, 1); border-radius: 8px; }
+@keyframes tp-nueva {
+  0% { transform: scale(0.94); opacity: 0; background: color-mix(in srgb, var(--tp-laton) 30%, transparent); box-shadow: 0 0 0 0 rgb(211 171 92 / 0.6); }
+  18% { transform: scale(1.02); opacity: 1; box-shadow: 0 0 18px 2px rgb(211 171 92 / 0.45); }
+  35% { transform: none; }
+  100% { background: transparent; box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .tp-f.nueva, .tp-pcab.marca { animation: none; } }
+@media (hover: none) { .tp-pacciones, .tp-area-f .tp-pacc { opacity: 1; } }
