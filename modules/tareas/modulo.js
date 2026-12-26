@@ -202,10 +202,13 @@ export default {
       abrirEditor(ctx, m, d, t);
     },
     // Datos opcionales: titulo, notas, origen { modulo, clave, enlace } (enlace = ruta para volver, ej. a una nota).
-    async 'nueva-tarea'({ fecha = '', titulo = '', notas = '', origen = null } = {}, ctx) {
+    // area: nombre de un área (ej. 'Salud') para que la tarea nueva ya venga en ese sector.
+    async 'nueva-tarea'({ fecha = '', titulo = '', notas = '', origen = null, area = '' } = {}, ctx) {
       cargarEstilos();
       const m = crearModelo(ctx);
-      abrirEditor(ctx, m, await m.cargar(), null, { fecha, titulo, notas, ...(origen ? { origen } : {}) });
+      const d = await m.cargar();
+      const a = area ? d.areas.find(x => String(x.nombre).toLowerCase() === String(area).toLowerCase()) : null;
+      abrirEditor(ctx, m, d, null, { fecha, titulo, notas, ...(a ? { areaId: a.id } : {}), ...(origen ? { origen } : {}) });
     },
 
     // ── Planificador semanal (Calendario) ──

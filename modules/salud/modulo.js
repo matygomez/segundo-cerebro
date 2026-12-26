@@ -502,7 +502,7 @@ export default {
   pestañasCel: true,
   configuracion: configuracionSalud,
 
-  columna() {
+  columna(ctx) {
     const ruta = location.hash.replace(/^#\/salud\/?/, '').split('/')[0] || 'entreno';
     const pest = (id, nombre, icono, href) => ({ id, nombre, icono, href, activa: ruta === id, modo: 'ambos' });
     const X = leerSes();
@@ -514,7 +514,9 @@ export default {
       botones: [{ texto: X ? 'Entrenando' : 'Empezar', icono: 'reloj', alTocar: () => {
         if (X || !hoyR) { location.hash = '#/salud'; if (!X && window.__ctxSalud && D?.rutinas.length) elegirYEmpezar(window.__ctxSalud); return; }
         if (window.__ctxSalud) { location.hash = '#/salud'; empezar(window.__ctxSalud, hoyR); }
-      } }],
+      } },
+      // Turnos, controles y remedios: se guardan en Tareas, ya con el área Salud puesta.
+      { texto: 'Tarea de Salud', signo: '+', icono: 'mas', alTocar: () => ctx.pedir('nueva-tarea', { area: D?.config.area || 'Salud' }).catch(e => ctx.aviso(e.message)) }],
       grupos: [{ titulo: 'Vistas', pestañas: [
         pest('entreno', 'Entrenamiento', 'reloj', '#/salud'),
         pest('medico', 'Médico', 'salud', '#/salud/medico'),
