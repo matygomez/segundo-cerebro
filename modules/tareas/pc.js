@@ -610,16 +610,22 @@ export function crearPC(E) {
       const cuerpo = vacia ? null : h('div', { class: `tp-pcuerpo${pleg ? ' plegado' : ''}${nivel ? ' tp-psub' : ''}`, style: `--pc:${colorCarpeta(p) || 'var(--tp-linea2)'};--pm:${colorMadre || 'var(--tp-linea2)'}` },
         ord(tareas).map(filaA), subs.flatMap(x => carpeta(x, nivel + 1, colorCarpeta(p))));
       const acc = (texto, titulo, alTocar) => h('button', { type: 'button', class: 'tp-pacc', title: titulo, 'aria-label': titulo, onclick: (e) => { e.stopPropagation(); alTocar(); } }, texto);
+      // La flechita pliega y despliega; el resto de la línea abre la carpeta sola.
+      const flecha = vacia ? h('span', { class: 'tp-pflecha-vacia' }) : h('button', {
+        type: 'button', class: 'tp-pflecha', 'aria-expanded': String(!pleg), 'aria-label': `Plegar o desplegar ${p.nombre}`, title: 'Plegar / desplegar',
+        onclick: (e) => { e.stopPropagation(); const x = !cab.classList.contains('plegado'); cab.classList.toggle('plegado', x); cuerpo.classList.toggle('plegado', x); flecha.setAttribute('aria-expanded', String(!x)); E.plegar(clave); },
+      }, ic('flecha'));
       const cab = h('div', {
-        class: `tp-pcab${pleg ? ' plegado' : ''}${vacia ? ' vacia' : ''}${nivel ? ' sub' : ''}`, role: 'button', tabindex: '0', 'aria-expanded': vacia ? null : String(!pleg), 'data-carpeta': p.id, style: nivel ? `--pm:${colorMadre || 'var(--tp-linea2)'}` : null,
-        onclick: () => { if (vacia) return; const x = !cab.classList.contains('plegado'); cab.classList.toggle('plegado', x); cuerpo.classList.toggle('plegado', x); cab.setAttribute('aria-expanded', String(!x)); E.plegar(clave); },
-        onkeydown: (e) => { if (e.key === 'Enter' && e.target === cab) cab.click(); },
-      }, vacia ? h('span', { class: 'tp-pflecha-vacia' }) : ic('flecha'), icCarpeta(p, !vacia), h('b', {}, p.nombre),
+        class: `tp-pcab${pleg ? ' plegado' : ''}${vacia ? ' vacia' : ''}${nivel ? ' sub' : ''}`, role: 'button', tabindex: '0', title: `Abrir ${p.nombre}`, 'data-carpeta': p.id, style: nivel ? `--pm:${colorMadre || 'var(--tp-linea2)'}` : null,
+        onclick: () => abrirSola(p),
+        onkeydown: (e) => { if (e.key === 'Enter' && e.target === cab) abrirSola(p); },
+      }, flecha, icCarpeta(p, !vacia), h('b', {}, p.nombre),
       h('span', { class: `tp-mini${vencDe(p.id) ? ' tp-rojo' : ''}` }, vacia ? 'vacía' : String(n)),
-      h('span', { class: 'tp-pacciones' }, acc('↗', 'Abrir la carpeta sola', () => { VER.proy[id] = p.id; E.redibujar(); }), acc('···', 'Opciones de la carpeta', () => E.opcionesCarpeta(p))));
+      h('span', { class: 'tp-pacciones' }, acc('···', 'Opciones de la carpeta', () => E.opcionesCarpeta(p))));
       if (conMouse) arrastrarCarpeta(cab, p);
       return [...destino([cab], p.id), ...(cuerpo ? destino([cuerpo], p.id) : [])];
     }
+    const abrirSola = (p) => { VER.proy[id] = p.id; E.redibujar(); };
     // Arrastrar una carpeta y soltarla sobre otra la mete adentro (con Deshacer).
     function arrastrarCarpeta(cab, p) {
       cab.draggable = true;
@@ -674,15 +680,16 @@ export function crearPC(E) {
       ['Lo próximo', prox ? (cuando(prox)?.[0] || '—') : '—', prox ? prox.titulo : 'sin fechas'],
       ['Hechas', String(delMes.length), 'este mes'],
     ]);
-    // Índice en árbol: tocar una carpeta baja la lista hasta ella; ↗ la abre sola.
-    const ir = (p) => {
-      if (pf) { VER.proy[id] = ''; E.redibujar(); }
-      requestAnimationFrame(() => { const el = document.querySelector(`.tp-pcab[data-carpeta="${p.id}"]`); el?.scrollIntoView({ block: 'start', behavior: 'smooth' }); el?.classList.add('marca'); setTimeout(() => el?.classList.remove('marca'), 1200); });
+    // Índice en árbol: tocar una carpeta la abre sola; la flechita muestra u oculta sus subcarpetas (se recuerda).
+    const filaIndice = (p, nivel) => {
+      const subs = hijasDe(p.id), clave = `area:${id}:i:${p.id}`, pleg = subs.length && E.plegado(clave);
+      const flecha = subs.length ? h('button', { type: 'button', class: `tp-pflecha${pleg ? ' plegado' : ''}`, 'aria-expanded': String(!pleg), 'aria-label': `Mostrar u ocultar las carpetas de ${p.nombre}`,
+        onclick: (e) => { e.stopPropagation(); E.plegar(clave); E.redibujar(); } }, ic('flecha')) : h('span', { class: 'tp-pflecha-vacia' });
+      return [destino([h('div', { class: `tp-f tp-area-f tp-indice${pf === p.id ? ' sel' : ''}`, style: `padding-left:${nivel * 16}px`, role: 'button', tabindex: '0', title: `Abrir ${p.nombre}`,
+        onclick: () => abrirSola(p), onkeydown: (e) => { if (e.key === 'Enter' && e.target.classList.contains('tp-indice')) abrirSola(p); } },
+      flecha, icCarpeta(p, totalDe(p.id) > 0), h('span', { class: 'tp-tx' }, p.nombre), vencDe(p.id) ? tag('vencidas', 'r') : null, h('span', { class: 'tp-der' }, String(totalDe(p.id) || '')))], p.id)[0],
+      ...(pleg ? [] : subs.flatMap(x => filaIndice(x, nivel + 1)))];
     };
-    const filaIndice = (p, nivel) => [destino([h('div', { class: `tp-f tp-area-f${pf === p.id ? ' sel' : ''}`, style: `padding-left:${nivel * 14}px`, role: 'button', tabindex: '0', onclick: () => ir(p) },
-      icCarpeta(p, totalDe(p.id) > 0), h('span', { class: 'tp-tx' }, p.nombre), vencDe(p.id) ? tag('vencidas', 'r') : null, h('span', { class: 'tp-der' }, String(totalDe(p.id) || '')),
-      h('button', { type: 'button', class: 'tp-pacc', title: 'Abrir sola', 'aria-label': `Abrir ${p.nombre} sola`, onclick: (e) => { e.stopPropagation(); VER.proy[id] = p.id; E.redibujar(); } }, '↗'))], p.id)[0],
-    ...hijasDe(p.id).flatMap(x => filaIndice(x, nivel + 1))];
     const indice = proys.length ? raices.flatMap(p => filaIndice(p, 0)) : mini('Todavía no hay carpetas. Tocá + para crear una.');
     const nuevaC = boton('+', () => E.nuevaCarpeta(id, pf), pf ? 'Nueva carpeta adentro' : 'Nueva carpeta');
     const hb = bloqueHechas(todas, proys);
@@ -697,7 +704,7 @@ export function crearPC(E) {
           btn(VER.ordenFecha ? 'Por fecha ✓' : 'Ordenar por fecha', () => { VER.ordenFecha = !VER.ordenFecha; E.redibujar(); }, { icono: 'semana', clase: VER.ordenFecha ? 'on' : '', titulo: 'Ordena por fecha dentro de cada carpeta; las carpetas se mantienen' }), plegarTodo), chipsFiltro()],
         cuerpo: lista }),
       card({ c: 4, r: 1, titulo: `Cómo vas en ${a.nombre}`, cuerpo: como, clase: 'tp-cvc tp-comp' }),
-      card({ c: 4, r: 3, titulo: 'Carpetas', sub: 'Tocá una para ir; ↗ la abre sola', clase: 'tp-comp', link: nuevaC, cuerpo: indice }),
+      card({ c: 4, r: 3, titulo: 'Carpetas', sub: 'Tocá una para abrirla sola', clase: 'tp-comp', link: nuevaC, cuerpo: indice }),
       card({ c: 4, r: 4, titulo: 'Hechas', sub: hb.sub, extra: hb.chips, cuerpo: hb.cuerpo }),
     ]);
   }

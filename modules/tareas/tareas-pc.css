@@ -399,3 +399,11 @@
 }
 @media (prefers-reduced-motion: reduce) { .tp-f.nueva, .tp-pcab.marca { animation: none; } }
 @media (hover: none) { .tp-pacciones, .tp-area-f .tp-pacc { opacity: 1; } }
+/* Flechita de plegar (carpetas en la lista y en el índice): solo ella pliega; el resto abre la carpeta sola. */
+.tp-pflecha { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-left: -4px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--tp-suave); cursor: pointer; }
+.tp-pflecha:hover { background: var(--tp-sup2); color: var(--tp-texto); }
+.tp-pflecha .icono { width: 14px; height: 14px; transition: transform 0.2s; transform: rotate(90deg); }
+.tp-pcab.plegado .tp-pflecha .icono, .tp-pflecha.plegado .icono { transform: none; }
+.tp-pflecha-vacia { width: 18px; }
+.tp-indice { gap: 6px; }
+.tp-pcab:hover b { color: var(--tp-laton); }
