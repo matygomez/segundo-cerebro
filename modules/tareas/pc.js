@@ -599,7 +599,9 @@ export function crearPC(E) {
     const pf = enArea.has(VER.proy[id]) ? VER.proy[id] : '';
     const carpetaAbierta = d.proyecto(pf);
     const ord = (ts) => (VER.ordenFecha ? ordenar(ts) : ordenarManual(ts));
-    const todas = principales(d.tareas.filter(t => t.areaId === id));
+    // Sin los bloqueos fijos de Tu base (dormir, cena, trabajo de 14 días): llenaban la lista del área.
+    // Se siguen viendo donde importan: Hoy, Semana y Mi día.
+    const todas = principales(d.tareas.filter(t => t.areaId === id && !esFijo(t)));
     const pend = todas.filter(t => !hecha(t));
     const pendDe = (pid) => conFiltro(pend.filter(t => (t.proyectoId || '') === pid));
     // Pendientes de una carpeta contando sus subcarpetas (para el número y para saber si está vacía).
