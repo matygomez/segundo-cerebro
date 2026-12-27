@@ -19,7 +19,8 @@ export const aISO = (f) => `${f.getFullYear()}-${pad(f.getMonth() + 1)}-${pad(f.
 export const hoyISO = () => aISO(new Date());
 export const deISO = (s) => { const [a, m, d] = String(s).split('-').map(Number); return new Date(a, m - 1, d); };
 export const sumar = (iso, n) => { const f = deISO(iso); f.setDate(f.getDate() + n); return aISO(f); };
-export const lunesDe = (iso = hoyISO()) => sumar(iso, -((deISO(iso).getDay() + 6) % 7));
+// Inicio de la semana: el sábado (0.59, la semana va de sábado a viernes). El nombre quedó del viejo.
+export const lunesDe = (iso = hoyISO()) => sumar(iso, -((deISO(iso).getDay() + 1) % 7));
 export const diaSemana = (iso = hoyISO()) => (deISO(iso).getDay() + 6) % 7;   // 0 = lunes
 export const coma = (x) => String(Math.round(Number(x) * 10) / 10).replace('.', ',');
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];

@@ -9,12 +9,14 @@
 
 import { diasHechos, fueMinima, avanceMeta, diaDificil } from './identidad.js';
 import { abrirArmarSemana } from './armar-semana.js';
-import { base, baseGuardada } from './base.js';
+import { base, baseGuardada, inicioSemana } from './base.js';
 
 const iso = (f) => `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
 const hoyISO = () => iso(new Date());
 const sumar = (s, n) => { const f = new Date(`${s}T12:00`); f.setDate(f.getDate() + n); return iso(f); };
-export const lunesDe = (s = hoyISO()) => { const f = new Date(`${s}T12:00`); return sumar(s, -((f.getDay() + 6) % 7)); };
+// Desde 0.59 la semana va de sábado a viernes: "lunes" (nombre viejo) es el sábado que la empieza.
+export const lunesDe = (s = hoyISO()) => inicioSemana(s);
+const esDe = (r, l) => !!r.lunes && inicioSemana(r.lunes) === l;   // también lee las guardadas con el lunes viejo
 const plata = (n) => `$ ${Math.round(n).toLocaleString('es-AR')}`;
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const fechaLarga = (s) => { const f = new Date(`${s}T12:00`); return `${DIAS[f.getDay()]} ${f.getDate()}`; };
@@ -28,7 +30,7 @@ export function cargarEstilos() {
 export function medirSemana(todas, areas, lunes) {
   const hasta = [0, 1, 2, 3, 4, 5, 6].map(i => sumar(lunes, i)).filter(x => x <= hoyISO());
   const habs = todas.filter(t => t.habito && !t.enPapelera);
-  const las3 = todas.filter(t => t.semana?.lunes === lunes && !t.enPapelera);
+  const las3 = todas.filter(t => t.semana && esDe(t.semana, lunes) && !t.enPapelera);
   const porArea = areas.map(a => {
     const hs = habs.filter(t => t.areaId === a.id), l3 = las3.filter(t => t.areaId === a.id);
     const esperados = hs.length * hasta.length + l3.length;
@@ -43,11 +45,11 @@ export function medirSemana(todas, areas, lunes) {
 
 // ¿Qué revisión toca? La de esta semana desde el viernes; la anterior si quedó sin hacer.
 export function revisionPendiente(revs, hoy = hoyISO()) {
-  const lunes = lunesDe(hoy), viernes = sumar(lunes, 4);
-  const hecha = (l) => revs.some(r => r.lunes === l && (r.hecha || r.noRevisada));
+  const lunes = lunesDe(hoy), viernes = sumar(lunes, 6);
+  const hecha = (l) => revs.some(r => esDe(r, l) && (r.hecha || r.noRevisada));
   if (hoy >= viernes && !hecha(lunes)) return { lunes, desde: viernes, tarde: Math.round((new Date(`${hoy}T12:00`) - new Date(`${viernes}T12:00`)) / 864e5) };
   const ant = sumar(lunes, -7);
-  if (revs.length && !hecha(ant)) return { lunes: ant, desde: sumar(ant, 4), tarde: Math.round((new Date(`${hoy}T12:00`) - new Date(`${sumar(ant, 4)}T12:00`)) / 864e5) };
+  if (revs.length && !hecha(ant)) return { lunes: ant, desde: sumar(ant, 6), tarde: Math.round((new Date(`${hoy}T12:00`) - new Date(`${sumar(ant, 6)}T12:00`)) / 864e5) };
   return null;
 }
 
@@ -68,7 +70,7 @@ export async function ponerAlDia(ctx) {
   const col = ctx.datos('revisiones');
   const revs = await col.listar();
   const lunes = lunesDe(), ant = sumar(lunes, -7);
-  if (hoyISO() >= sumar(lunes, 4) && !revs.some(r => r.lunes === ant) && revs.length) await col.crear({ lunes: ant, noRevisada: true });
+  if (hoyISO() >= sumar(lunes, 6) && !revs.some(r => esDe(r, ant)) && revs.length) await col.crear({ lunes: ant, noRevisada: true });
   return col.listar();
 }
 
@@ -77,7 +79,7 @@ export async function abrirRevision(E, datos, { areas }) {
   const d = () => datos();
   const col = ctx.datos('revisiones');
   const revs = await ponerAlDia(ctx);
-  const pend = revisionPendiente(revs) || { lunes: lunesDe(), desde: sumar(lunesDe(), 4), tarde: 0 };
+  const pend = revisionPendiente(revs) || { lunes: lunesDe(), desde: sumar(lunesDe(), 6), tarde: 0 };
   // Si la de la semana anterior quedó sin hacer y ya es viernes otra vez, queda "no revisada".
   const antes = sumar(pend.lunes, -7);
   const v = ventana(h, 'Revisión de la semana');
@@ -94,7 +96,7 @@ export async function abrirRevision(E, datos, { areas }) {
   const pareja = famSig?.pareja || 'tu pareja';
   const PASOS = ['Mirar la semana', 'Las 3 preguntas', 'Familia', 'Armar la semana', 'Listo'];
   let paso = 1;
-  const ant = revs.find(r => r.lunes === antes);
+  const ant = revs.find(r => esDe(r, antes));
   const metas = (await ctx.datos('metas').listar()).filter(x => !x.archivada);
 
   const pintar = () => {
@@ -159,7 +161,7 @@ export async function abrirRevision(E, datos, { areas }) {
   }
   function p4() {
     const lunesSig = sumar(pend.lunes, 7);
-    const ya = d().todas.filter(t => t.semana?.lunes === lunesSig && !t.enPapelera);
+    const ya = d().todas.filter(t => t.semana?.lunes && inicioSemana(t.semana.lunes) === lunesSig && !t.enPapelera);
     return h('div', { class: 'rv-cuatro' },
       ya.length ? h('div', { class: 'rv-ok' }, `Ya armaste la semana que viene: ${ya.map(t => `${t.semana.principal ? '★ ' : ''}${t.titulo}`).join(' · ')}`) : h('p', {}, 'Falta elegir las 3 de la semana que viene y ubicarlas.'),
       h('button', { type: 'button', class: 'boton primario rv-grande-b', onclick: () => { v.cerrar(); abrirArmarSemana(E, datos, { areas, alTerminar: () => { E.redibujar?.(); } }); } }, ya.length ? 'Cambiar la semana' : '★ Armar la semana'),
@@ -171,7 +173,7 @@ export async function abrirRevision(E, datos, { areas }) {
       h('p', { class: 'rv-nota' }, 'El resumen queda en el Inicio y en Familia (Resumen del viernes). Las anteriores, en Tareas › Hoy › Revisión › Anteriores.'));
   }
   async function guardar() {
-    const existente = revs.find(r => r.lunes === pend.lunes);
+    const existente = revs.find(r => esDe(r, pend.lunes));
     const datosR = { lunes: pend.lunes, hecha: hoyISO(), tarde: pend.tarde, sistema: M.pct, sectores: M.porArea.map(x => [x.a.nombre, x.pct]),
       funciono: R.funciono.trim(), noFunciono: R.noFunciono.trim(), cambio: R.cambio.trim(), noRevisada: false };
     if (existente) await col.actualizar(existente.id, datosR); else await col.crear(datosR);
@@ -184,7 +186,7 @@ export async function abrirRevision(E, datos, { areas }) {
 // Lo que dijiste que ibas a cambiar esta semana (de la última revisión hecha).
 export async function cambioDeLaSemana(ctx) {
   const revs = (await ctx.datos('revisiones').listar()).filter(r => r.hecha && r.cambio).sort((a, b) => b.lunes.localeCompare(a.lunes));
-  return revs[0] && revs[0].lunes >= sumar(lunesDe(), -7) ? revs[0].cambio : '';
+  return revs[0] && inicioSemana(revs[0].lunes) >= sumar(lunesDe(), -7) ? revs[0].cambio : '';
 }
 
 // Historial de revisiones.
@@ -240,8 +242,8 @@ export async function sincronizarTareaRevision(ctx, m) {
     const hora = `${String(Math.max(0, hh - 1)).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
     const lunes = lunesDe(), semanas = [sumar(lunes, -7), lunes];
     // La semana anterior solo si ya venías haciendo revisiones (la primera vez, solo la de esta semana).
-    const tareas = semanas.filter(l => l === lunes || (revs.length && !revs.some(r => r.lunes === l))).map(l => {
-      const viernes = sumar(l, 4), r = revs.find(x => x.lunes === l);
+    const tareas = semanas.filter(l => l === lunes || (revs.length && !revs.some(r => esDe(r, l)))).map(l => {
+      const viernes = sumar(l, 6), r = revs.find(x => esDe(x, l));
       return { clave: `revision:${l}`, titulo: 'Revisión de la semana', fecha: viernes, hora, duracion: 30, destino: 'nombre:Personal', enlace: 'tareas/proximos',
         notas: 'Se hace desde Tareas › Semana › Revisión (o desde el globo del Inicio).', recordatorio: `${viernes}T${hora}`, hecha: !!r?.hecha };
     });

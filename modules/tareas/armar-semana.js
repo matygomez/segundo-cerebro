@@ -6,7 +6,7 @@
 // Las 3 quedan con `semana: { lunes, principal, terminada, estimado }` y se ven con ★.
 // ─────────────────────────────────────────────────────────────
 
-import { bloqueosDelDia, horarioBase } from './base.js';
+import { bloqueosDelDia, horarioBase, inicioSemana } from './base.js';
 
 const aMin = (x) => { const [a, b] = String(x).split(':').map(Number); return a * 60 + (b || 0); };
 const aHora = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -14,7 +14,8 @@ const iso = (f) => `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0
 const sumar = (s, n) => { const f = new Date(`${s}T12:00`); f.setDate(f.getDate() + n); return iso(f); };
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const dur = (m) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}` : `${m} min`);
-export const lunesQueViene = () => { const f = new Date(); f.setHours(12); f.setDate(f.getDate() - ((f.getDay() + 6) % 7) + 7); return iso(f); };
+// El sábado que empieza la semana que viene (si hoy es sábado, el de la otra semana: se arma el viernes).
+export const lunesQueViene = () => sumar(inicioSemana(iso(new Date())), 7);
 
 export function cargarEstilos() {
   if (document.getElementById('estilos-sistema')) return;
@@ -107,7 +108,7 @@ export function abrirArmarSemana(E, datos, { areas, alTerminar }) {
   const nombreArea = (id) => areas.find(a => a.id === id)?.nombre || 'Bandeja';
   const PASOS = ['Ordenar la Bandeja', 'Elegir 3', 'Escribirlas bien', 'Ubicarlas'];
   // ¿Ya armaste esa semana? Se abre con lo que elegiste, para cambiarlo.
-  const yaArmadas = d.todas.filter(t => t.semana?.lunes === lunes && !t.enPapelera && t.estado !== 'hecha');
+  const yaArmadas = d.todas.filter(t => t.semana?.lunes && inicioSemana(t.semana.lunes) === lunes && !t.enPapelera && t.estado !== 'hecha');
   for (const t of yaArmadas.slice(0, 3)) {
     est.elegidas.push(t.id);
     if (t.semana.principal) est.principal = t.id;

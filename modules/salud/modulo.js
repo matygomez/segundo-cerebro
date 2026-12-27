@@ -111,7 +111,8 @@ function vistaEntreno(ctx) {
   const hoyR = S.rutinaDeHoy(D);
   const minR = D.rutina(D.config.minimaId);
   const usar = est.minima && minR ? minR : hoyR;
-  const plan = h('div', { class: 'sa-plan' }, ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'].map((d, i) => {
+  // La semana se muestra de sábado a viernes (0.59); el plan sigue guardado por día de la semana (0 = lunes).
+  const plan = h('div', { class: 'sa-plan' }, [5, 6, 0, 1, 2, 3, 4].map(i => [['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'][i], i]).map(([d, i]) => {
     const r = D.rutina(D.plan[i]);
     return h('button', { type: 'button', class: `${i === S.diaSemana() ? 'hoy' : ''}${r ? '' : ' desc'}`, title: 'Cambiar el plan', onclick: () => editarPlan(ctx) }, h('b', {}, r ? r.nombre.split('·')[0].trim().slice(0, 8) : '—'), d);
   }));
@@ -330,7 +331,7 @@ function editarPlan(ctx) {
   const dias = [...D.plan];
   const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
   abrirDetalle(ctx, 'Plan de la semana', [h('small', { class: 'sa-sub' }, 'Qué rutina toca cada día. Se repite todas las semanas.'),
-    ...DIAS.map((d, i) => h('div', { class: 'sa-hl' }, h('span', { class: 'sa-tx' }, d),
+    ...[5, 6, 0, 1, 2, 3, 4].map(i => [DIAS[i], i]).map(([d, i]) => h('div', { class: 'sa-hl' }, h('span', { class: 'sa-tx' }, d),
       h('select', { class: 'sa-in', onchange: (e) => { dias[i] = e.target.value; } }, h('option', { value: '' }, 'Descanso'), D.rutinas.map(r => h('option', { value: r.id, selected: dias[i] === r.id }, r.nombre))))),
     D.rutinas.length ? null : h('p', { class: 'sa-nota' }, 'Primero armá una rutina.')],
   [boton(h, 'Guardar', async () => { await S.guardarAjuste(ctx, 'plan', { dias }); det.cerrar(); }, 'principal')]);
