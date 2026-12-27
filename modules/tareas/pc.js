@@ -23,7 +23,7 @@
 
 import { hoy, sumarDias, diasEntre, hecha, vencida, deHoy, programada, ordenar, ordenarManual, textoFecha, textoRepeticion } from './modelo.js';
 import { pedirNombre } from './editor.js';
-import { colorCarpeta } from './base.js';
+import { colorCarpeta, habitoDeBloque } from './base.js';
 import { abrirRevision, abrirHistorial, cambioDeLaSemana } from './revision.js';
 import { diaDificil, ponerPocaEnergia, subHabito, abrirDiaDificil, tituloHoy, duracionHoy, enMinima } from './identidad.js';
 // El área de un hábito y su racha/plan B, separados por " · " (lo que esté).
@@ -314,7 +314,7 @@ export function crearPC(E) {
     const esHecha = hecha(t);
     const real = t.copiaRepe ? (d.tarea(t.id) || t) : t;
     const tg = etiqueta !== undefined ? etiqueta : cuando(t, { enHoy });
-    const ck = t.aviso ? h('span', { class: 'tp-ck aviso', title: 'Aviso: no hay que completarlo' }) : h('button', {
+    const ck = t.aviso && !esFijo(t) ? h('span', { class: 'tp-ck aviso', title: 'Aviso: no hay que completarlo' }) : h('button', {
       type: 'button', class: 'tp-ck', 'aria-label': esHecha ? `Reabrir "${t.titulo}"` : `Completar "${t.titulo}"`,
       onclick: (e) => { e.stopPropagation(); tildar(t, el); },
     });
@@ -349,6 +349,11 @@ export function crearPC(E) {
     // Si lo hiciste en versión mínima, queda anotado (después podés decir que hiciste la completa).
     if (!vuelve && t.habito && enMinima(t)) await ctx.datos('tareas').actualizar(t.id, { minimaHechas: [...(t.minimaHechas || []), hoy()].slice(-400) });
     const r = await E.completar(t);
+    // Un bloque fijo (Desayuno, Cena…) puede completar un hábito: se elige en Tu base.
+    if (r !== false && !vuelve && esFijo(t)) {
+      const hab = d.tarea(habitoDeBloque(t.origen.clave));
+      if (hab && !hecha(hab) && hab.fecha && hab.fecha <= hoy()) await E.completar(hab);
+    }
     if (r === false) { caja.classList.remove('saliendo'); caja.style.maxHeight = ''; el.classList.toggle('hecha', vuelve); el.style.maxHeight = ''; el.querySelector('.tp-ck')?.removeAttribute('disabled'); recienHechas.delete(t.id); }
   }
 

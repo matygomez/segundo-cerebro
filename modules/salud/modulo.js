@@ -78,7 +78,7 @@ function grafico(h, pts, meta = null) {
 // ── Hábitos: Salud completa sola la tarea-hábito que elegiste (en Tareas) ──
 // evento: 'empezar' | 'terminar' | 'peso'. Sin elegir nada, "empezar" completa el hábito que se llame "Entren…".
 async function completarHabitos(ctx, evento) {
-  const lista = await pedir(ctx, 'habitos-de-area', { nombre: D.config.area || 'Salud' }, []);
+  const lista = await pedir(ctx, 'habitos-de-area', { nombre: D.config.area || 'Salud', carpetaId: D.config.areaCarpeta || '' }, []);
   const elegidos = Object.keys(D.config.habitos || {}).length;
   const toca = lista.filter(x => (elegidos ? D.config.habitos[x.id] === evento : evento === 'empezar' && /entren/i.test(x.titulo)) && !x.dias?.[6]);
   for (const x of toca) {
@@ -88,6 +88,24 @@ async function completarHabitos(ctx, evento) {
 }
 
 // ── Entrenamiento ──
+// "Calentamiento · Gimnasio (5 ejercicios) · Cinta" (una parte sola: como antes).
+function resumenRutina(r) {
+  const partes = S.partesDe(r);
+  const txt = (p) => D.parteSeries(p) ? `${partes.length > 1 ? `${D.actividad(p.actividadId)?.nombre || ''} ` : ''}(${(p.ejercicios || []).length} ejercicios)`.trim()
+    : `${D.actividad(p.actividadId)?.nombre || ''}${p.minutos ? ` ${p.minutos} min` : ''}${partes.length === 1 && p.objetivo ? ` · ${p.objetivo}` : ''}`;
+  const min = partes.reduce((t, p) => t + (Number(p.minutos) || 0), 0);
+  return `${partes.map(txt).join(' · ')}${min && partes.length > 1 ? ` · unos ${min} min` : partes.length === 1 && D.parteSeries(partes[0]) && min ? ` · unos ${min} min` : ''}`;
+}
+// Enter en un casillero del entrenamiento pasa al siguiente (kg → reps → la serie de abajo → el próximo ejercicio).
+function alSiguiente(ev) {
+  if (ev.key !== 'Enter') return;
+  ev.preventDefault();
+  ev.target.dispatchEvent(new Event('change'));
+  const todos = [...document.querySelectorAll('.sa-paso')];
+  const sig = todos[todos.indexOf(ev.target) + 1];
+  if (sig) { sig.focus(); sig.select?.(); } else ev.target.blur();
+}
+
 function vistaEntreno(ctx) {
   const { h, molde: M } = ctx;
   const hoyR = S.rutinaDeHoy(D);
@@ -98,7 +116,7 @@ function vistaEntreno(ctx) {
     return h('button', { type: 'button', class: `${i === S.diaSemana() ? 'hoy' : ''}${r ? '' : ' desc'}`, title: 'Cambiar el plan', onclick: () => editarPlan(ctx) }, h('b', {}, r ? r.nombre.split('·')[0].trim().slice(0, 8) : '—'), d);
   }));
   const habTxt = Object.values(D.config.habitos || {}).includes('empezar') || !Object.keys(D.config.habitos || {}).length
-    ? 'Al tocar Empezar se completa sola la tarea “Entrenar” de hoy (en Tareas › Salud)' : 'Elegí en Configuración › Salud qué hábito completa un entrenamiento';
+    ? 'Al tocar Empezar se completa sola la tarea “Entrenar” de hoy en Tareas' : 'Elegí en Configuración › Salud qué hábito completa un entrenamiento';
   const p1 = M.panel({ titulo: 'Hoy te toca', sub: D.plan.some(Boolean) ? `Plan de la semana: ${D.plan.filter(Boolean).length} entrenamientos` : 'Todavía no armaste el plan', enlace: { texto: 'Plan', alTocar: () => editarPlan(ctx) }, ancho: 4, alto: 2,
     cuerpo: [h('div', { class: 'sa-hoy' }, h('small', {}, usar ? (est.minima ? 'Día difícil: la versión mínima' : `${D.esSeries(usar) ? `${(usar.ejercicios || []).length} ejercicios` : D.actividad(usar.actividadId)?.nombre || ''}${usar.minutos ? ` · unos ${usar.minutos} min` : ''}`) : 'Hoy no hay nada en el plan'),
       h('b', {}, usar ? usar.nombre : 'Descanso')),
@@ -122,7 +140,7 @@ function vistaEntreno(ctx) {
 
   const p4 = M.panel({ titulo: 'Rutinas', sub: 'Con las actividades de Configuración › Salud', ancho: 4, alto: 2,
     cuerpo: [...D.rutinas.map(r => fila(h, { izq: h('span', { class: 'sa-ic' }, ctx.icono(D.esSeries(r) ? 'habitos' : 'reloj')), tit: r.nombre,
-      sub: D.esSeries(r) ? `${(r.ejercicios || []).length} ejercicios${r.minutos ? ` · unos ${r.minutos} min` : ''}` : `${D.actividad(r.actividadId)?.nombre || ''}${r.objetivo ? ` · ${r.objetivo}` : ''}`,
+      sub: resumenRutina(r),
       der: h('span', { class: 'sa-der' }, '›'), alTocar: () => editarRutina(ctx, r) })),
     h('button', { type: 'button', class: 'sa-mas', onclick: () => editarRutina(ctx, null) }, '+ Nueva rutina')] });
 
@@ -186,9 +204,14 @@ function arrancarReloj(ctx) {
     const X = leerSes(); if (!X || X.fin) { clearInterval(reloj); return; }
     document.querySelectorAll('.sa-reloj').forEach(n => { n.textContent = S.fmtReloj(segundos(X)); });
     const q = descansoQueda(X), b = document.querySelector('.sa-desc');
-    if (b) { b.hidden = !q; b.querySelector('b').textContent = S.fmtReloj(q); b.querySelector('i').style.width = `${q / (D?.config.descanso || 90) * 100}%`; }
+    if (b) { b.hidden = !q; b.querySelector('b').textContent = S.fmtReloj(q); b.querySelector('i').style.width = `${q / (X.descansoTotal || D?.config.descanso || 90) * 100}%`; }
     if (X.descansoHasta && !q && !X.avisado) { X.avisado = true; guardarSes(X); sonar(); ctx.aviso('¡Fin del descanso!'); }
   }, 1000);
+}
+// Los ejercicios de un entrenamiento: los de cada parte con series (clave "parte-ejercicio") y los que sumaste en el momento.
+function listaEjercicios(partes, X) {
+  return [...partes.flatMap((p, pi) => (D.parteSeries(p) ? (p.ejercicios || []).map((e, i) => ({ e, k: partes.length > 1 ? `${pi}.${i}` : String(i), parte: pi })) : [])),
+    ...X.extras.map((e, i) => ({ e, k: `x${i}`, parte: 99 }))];
 }
 function vistaSesion(ctx) {
   const { h, molde: M } = ctx;
@@ -214,33 +237,46 @@ function vistaSesion(ctx) {
   const desc = D.config.descanso || 90;
   const top = M.panel({ ancho: 'todo', clase: 'sa-top', cuerpo: h('div', { class: 'sa-top-in' },
     h('span', { class: 'sa-reloj' }, S.fmtReloj(segundos(X))), h('div', { class: 'sa-tx' }, h('b', {}, X.nombre), h('small', {}, X.minima ? 'Versión mínima' : `${hechas} series hechas`)),
-    h('div', { class: 'sa-desc', hidden: !descansoQueda(X) }, 'Descanso ', h('b', {}, S.fmtReloj(descansoQueda(X))), h('span', { class: 'sa-barra' }, h('i', { style: `width:${descansoQueda(X) / desc * 100}%` })),
+    h('div', { class: 'sa-desc', hidden: !descansoQueda(X) }, 'Descanso ', h('b', {}, S.fmtReloj(descansoQueda(X))), h('span', { class: 'sa-barra' }, h('i', { style: `width:${descansoQueda(X) / (X.descansoTotal || desc) * 100}%` })),
       h('button', { type: 'button', class: 'boton', onclick: () => { X.descansoHasta = 0; guardar(); repintar(); } }, 'Saltar')),
     h('div', { class: 'sa-botones' },
       h('button', { type: 'button', class: 'boton', onclick: () => { if (X.pausaDesde) { X.pausado += Date.now() - X.pausaDesde; X.pausaDesde = 0; } else X.pausaDesde = Date.now(); guardar(); repintar(); } }, X.pausaDesde ? 'Seguir' : 'Pausa'),
       h('button', { type: 'button', class: 'boton principal', onclick: () => { X.fin = true; X.pausaDesde = X.pausaDesde || Date.now(); guardar(); refrescarColumna(); repintar(); } }, 'Terminar'))) });
-  const ejercicios = [...(D.esSeries(r) ? r.ejercicios || [] : []), ...X.extras];
-  const paneles = ejercicios.map((e, i) => {
+  // Una rutina puede tener partes de distintas actividades: los ejercicios de las partes con series, y un cuadro por cada parte de cardio.
+  const partes = S.partesDe(r);
+  const ejercicios = listaEjercicios(partes, X);
+  const paneles = ejercicios.map(({ e, k: i }) => {
+    const dsc = Number(e.descanso) || desc;
     const u = S.ultimaVez(D, e.n), sug = S.sugerido(D, e);
-    return M.panel({ titulo: e.n, sub: `${e.series} × ${e.reps}`, ancho: 4, alto: 1,
+    return M.panel({ titulo: e.n, sub: `${e.series} × ${e.reps}${e.descanso ? ` · descanso ${S.fmtReloj(Number(e.descanso))}` : ''}`, ancho: 4, alto: 1,
       cuerpo: [h('p', { class: 'sa-ant' }, u ? `La vez anterior: ${S.textoSeries(u.series)}` : 'Primera vez', sug ? h('b', {}, ` · probá ${S.coma(sug)} kg`) : null),
         h('div', { class: 'sa-serie cab' }, h('span', {}, '#'), h('span', {}, 'kg'), h('span', {}, 'reps'), h('span', {})),
         ...Array.from({ length: Number(e.series) || 1 }, (_, k) => {
           const id = `${i}-${k}`, on = X.ok[id], val = X.valores[id] || { kg: sug || e.kg || '', reps: e.reps || '' };
           return h('div', { class: `sa-serie${on ? ' hecha' : ''}` }, h('span', { class: 'n' }, String(k + 1)),
-            h('input', { class: 'sa-in', inputmode: 'decimal', value: String(val.kg).replace('.', ','), 'aria-label': 'kg', onchange: (ev) => { X.valores[id] = { ...val, kg: Number(String(ev.target.value).replace(',', '.')) || 0 }; guardar(); } }),
-            h('input', { class: 'sa-in', inputmode: 'numeric', value: String(val.reps), 'aria-label': 'repeticiones', onchange: (ev) => { X.valores[id] = { ...(X.valores[id] || val), reps: Number(ev.target.value) || 0 }; guardar(); } }),
-            h('button', { type: 'button', class: 'sa-ck', 'aria-label': 'Serie hecha', onclick: () => { X.valores[id] = X.valores[id] || val; X.ok[id] = !on; if (!on) { X.descansoHasta = Date.now() + desc * 1000; X.avisado = false; } guardar(); repintar(); } }));
+            h('input', { class: 'sa-in sa-paso', inputmode: 'decimal', enterkeyhint: 'next', onkeydown: alSiguiente, value: String(val.kg).replace('.', ','), 'aria-label': 'kg', onchange: (ev) => { X.valores[id] = { ...val, kg: Number(String(ev.target.value).replace(',', '.')) || 0 }; guardar(); } }),
+            h('input', { class: 'sa-in sa-paso', inputmode: 'numeric', enterkeyhint: 'next', onkeydown: alSiguiente, value: String(val.reps), 'aria-label': 'repeticiones', onchange: (ev) => { X.valores[id] = { ...(X.valores[id] || val), reps: Number(ev.target.value) || 0 }; guardar(); } }),
+            h('button', { type: 'button', class: 'sa-ck', 'aria-label': 'Serie hecha', onclick: () => { X.valores[id] = X.valores[id] || val; X.ok[id] = !on; if (!on) { X.descansoHasta = Date.now() + dsc * 1000; X.descansoTotal = dsc; X.avisado = false; } guardar(); repintar(); } }));
         })] });
   });
-  // Actividades sin series (cinta, natación…): los campos que elegiste para esa actividad.
-  const otros = (act?.campos || []).filter(c => c !== 'series' && c !== 'tiempo');
-  if (!D.esSeries(r)) {
-    paneles.unshift(M.panel({ titulo: act?.nombre || 'Actividad', sub: r.objetivo || 'Anotá cómo te fue', ancho: 4, alto: 1,
-      cuerpo: [(act?.campos || []).includes('tiempo') ? h('p', { class: 'sa-ant' }, 'El tiempo lo toma el cronómetro.') : null,
-        ...otros.map(c => h('label', { class: 'sa-hl' }, h('span', { class: 'sa-tx' }, S.nombreCampo(c)),
-          h(c === 'notas' ? 'textarea' : 'input', { class: `sa-in${c === 'notas' ? '' : ' corto'}`, inputmode: c === 'notas' ? null : 'decimal', value: X.medidas[c] || '', oninput: (ev) => { X.medidas[c] = ev.target.value; guardar(); } }, c === 'notas' ? X.medidas[c] || '' : null)))] }));
-  }
+  // Partes sin series (calentamiento, cinta, natación…): los campos que elegiste para esa actividad.
+  // Con una sola parte el tiempo lo toma el cronómetro; con varias se anotan los minutos de cada una.
+  partes.forEach((p, pi) => {
+    if (D.parteSeries(p)) return;
+    const act = D.actividad(p.actividadId), campos = act?.campos || [];
+    const conMin = campos.includes('tiempo') && partes.length > 1;
+    const otros = [...(conMin ? ['tiempo'] : []), ...campos.filter(c => c !== 'series' && c !== 'tiempo')];
+    const clave = (c) => (partes.length > 1 ? `${pi}:${c}` : c);
+    const panel = M.panel({ titulo: act?.nombre || 'Actividad', sub: p.objetivo || (p.minutos ? `Unos ${p.minutos} min` : 'Anotá cómo te fue'), ancho: 4, alto: 1,
+      cuerpo: [campos.includes('tiempo') && !conMin ? h('p', { class: 'sa-ant' }, 'El tiempo lo toma el cronómetro.') : null,
+        ...otros.map(c => h('label', { class: 'sa-hl' }, h('span', { class: 'sa-tx' }, c === 'tiempo' ? 'Minutos' : S.nombreCampo(c)),
+          h(c === 'notas' ? 'textarea' : 'input', { class: `sa-in sa-paso${c === 'notas' ? '' : ' corto'}`, inputmode: c === 'notas' ? null : 'decimal', enterkeyhint: 'next', onkeydown: c === 'notas' ? null : alSiguiente,
+            value: X.medidas[clave(c)] ?? (c === 'tiempo' ? p.minutos || '' : ''), oninput: (ev) => { X.medidas[clave(c)] = ev.target.value; guardar(); } }, c === 'notas' ? X.medidas[clave(c)] || '' : null)))] });
+    // En el orden de la rutina: el calentamiento antes de los ejercicios, la cinta del final después.
+    const antes = ejercicios.filter(x => x.parte < pi).length + paneles.filter(x => x.dataset?.parte !== undefined && Number(x.dataset.parte) < pi).length;
+    panel.dataset.parte = String(pi);
+    paneles.splice(antes, 0, panel);
+  });
   const mas = M.panel({ ancho: 4, alto: 1, clase: 'mo-agregar', cuerpo: h('button', { type: 'button', class: 'mo-agregar-b', onclick: async () => {
     const v = await ctx.formulario({ titulo: 'Sumar un ejercicio', campos: [{ id: 'n', etiqueta: 'Ejercicio', requerido: true }, { id: 'series', etiqueta: 'Series', tipo: 'numero', valor: 3 }, { id: 'reps', etiqueta: 'Repeticiones', tipo: 'numero', valor: 10 }, { id: 'kg', etiqueta: 'Peso (kg)', tipo: 'numero', valor: '' }] });
     if (v?.n) { X.extras.push({ n: v.n.trim(), series: Number(v.series) || 3, reps: Number(v.reps) || 10, kg: Number(v.kg) || 0 }); guardar(); repintar(); }
@@ -249,13 +285,18 @@ function vistaSesion(ctx) {
 }
 async function guardarSesion(ctx, X) {
   const r = D.rutina(X.rutinaId);
-  const ejercicios = [...(D.esSeries(r) ? r?.ejercicios || [] : []), ...X.extras];
+  const partes = S.partesDe(r || { actividadId: X.actividadId });
   const series = [];
-  ejercicios.forEach((e, i) => { for (let k = 0; k < (Number(e.series) || 1); k++) { const id = `${i}-${k}`; if (X.ok[id]) series.push({ ej: e.n, kg: Number(X.valores[id]?.kg) || 0, reps: Number(X.valores[id]?.reps) || 0 }); } });
-  const medidas = { ...X.medidas };
-  const act = D.actividad(X.actividadId);
-  if ((act?.campos || []).includes('tiempo')) medidas.tiempo = Math.round(segundos(X) / 60);
-  for (const c of ['distancia', 'velocidad', 'inclinacion', 'calorias', 'pulsaciones']) if (medidas[c] !== undefined) medidas[c] = Number(String(medidas[c]).replace(',', '.')) || 0;
+  listaEjercicios(partes, X).forEach(({ e, k: i }) => { for (let k = 0; k < (Number(e.series) || 1); k++) { const id = `${i}-${k}`; if (X.ok[id]) series.push({ ej: e.n, kg: Number(X.valores[id]?.kg) || 0, reps: Number(X.valores[id]?.reps) || 0 }); } });
+  // Lo de cada parte sin series (con varias partes, las claves vienen como "parte:campo").
+  const num = (m) => { for (const c of ['tiempo', 'distancia', 'velocidad', 'inclinacion', 'calorias', 'pulsaciones']) if (m[c] !== undefined && m[c] !== '') m[c] = Number(String(m[c]).replace(',', '.')) || 0; return m; };
+  const cardio = partes.map((p, pi) => ({ p, pi })).filter(({ p }) => !D.parteSeries(p)).map(({ p, pi }) => {
+    const m = {};
+    if (partes.length > 1) { for (const [k, v] of Object.entries(X.medidas)) if (k.startsWith(`${pi}:`)) m[k.slice(k.indexOf(':') + 1)] = v; if (m.tiempo === undefined && p.minutos && (D.actividad(p.actividadId)?.campos || []).includes('tiempo')) m.tiempo = p.minutos; }
+    else { Object.assign(m, X.medidas); if ((D.actividad(p.actividadId)?.campos || []).includes('tiempo')) m.tiempo = Math.round(segundos(X) / 60); }
+    return { actividadId: p.actividadId, medidas: num(m) };
+  });
+  const medidas = cardio[0]?.medidas || {};
   let temaId = X.temaId || '';
   const molestia = (X.molestia || '').trim();
   if (molestia && temaId) {
@@ -265,7 +306,7 @@ async function guardarSesion(ctx, X) {
   }
   const d = new Date(X.inicioMs);
   await ctx.datos('sesiones').crear({ fecha: S.aISO(d), inicio: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, rutinaId: X.rutinaId, nombre: X.nombre, actividadId: X.actividadId,
-    segundos: segundos(X), series, medidas, esfuerzo: X.esfuerzo || 0, molestia, temaId: molestia && temaId ? temaId : '', minima: !!X.minima });
+    segundos: segundos(X), series, medidas, partes: cardio, esfuerzo: X.esfuerzo || 0, molestia, temaId: molestia && temaId ? temaId : '', minima: !!X.minima });
   guardarSes(null); clearInterval(reloj);
   est.minima = false;
   await completarHabitos(ctx, 'terminar');
@@ -297,31 +338,55 @@ function editarPlan(ctx) {
 
 function editarRutina(ctx, r) {
   const { h } = ctx;
-  const x = r ? JSON.parse(JSON.stringify(r)) : { nombre: '', actividadId: D.actividades[0]?.id || '', ejercicios: [], objetivo: '', minutos: '' };
+  // Una rutina tiene partes, cada una de una actividad (ej. Calentamiento 10 min → Gimnasio con ejercicios → Cinta 20 min).
+  const nuevaParte = (actividadId = D.actividades.find(a => (a.campos || []).includes('series'))?.id || D.actividades[0]?.id || '') => ({ actividadId, ejercicios: [], objetivo: '', minutos: '' });
+  const x = r ? { nombre: r.nombre, partes: JSON.parse(JSON.stringify(S.partesDe(r))) } : { nombre: '', partes: [nuevaParte()] };
+  let foco = null;   // dónde poner el cursor después de redibujar (al tocar Enter en un ejercicio)
   const pintar = () => {
-    const series = (D.actividad(x.actividadId)?.campos || []).includes('series');
+    const bloque = (p, pi) => {
+      const series = D.parteSeries(p);
+      // Enter en un ejercicio: pasa al de abajo; en el último, suma uno nuevo.
+      const enter = (i) => (ev) => {
+        if (ev.key !== 'Enter') return;
+        ev.preventDefault();
+        if (i === p.ejercicios.length - 1) p.ejercicios.push({ n: '', series: 3, reps: 10, kg: 0, descanso: '' });
+        foco = `${pi}-${i + 1}`; pintar();
+      };
+      return h('div', { class: 'sa-parte' },
+        h('div', { class: 'sa-parte-cab' },
+          h('select', { class: 'sa-in', 'aria-label': 'Actividad', onchange: (e) => { p.actividadId = e.target.value; pintar(); } }, D.actividades.map(a => h('option', { value: a.id, selected: a.id === p.actividadId }, a.nombre))),
+          h('input', { class: 'sa-in corto', inputmode: 'numeric', value: p.minutos || '', placeholder: 'min', title: 'Minutos (más o menos)', oninput: (e) => { p.minutos = Number(e.target.value) || ''; } }),
+          x.partes.length > 1 ? h('button', { type: 'button', class: 'sa-x', title: 'Subir la parte', onclick: () => { if (pi) { [x.partes[pi - 1], x.partes[pi]] = [x.partes[pi], x.partes[pi - 1]]; pintar(); } } }, '↑') : null,
+          x.partes.length > 1 ? h('button', { type: 'button', class: 'sa-x', title: 'Sacar la parte', onclick: () => { x.partes.splice(pi, 1); pintar(); } }, '✕') : null),
+        series ? null : h('input', { class: 'sa-in', value: p.objetivo || '', placeholder: 'Objetivo, ej.: 30 min a 8,5 km/h con 2 % de inclinación', oninput: (e) => { p.objetivo = e.target.value; } }),
+        ...(series ? p.ejercicios.map((e, i) => h('div', { class: 'sa-ejfila' },
+          h('input', { class: 'sa-in', value: e.n, placeholder: 'Ejercicio', 'data-foco': `${pi}-${i}`, enterkeyhint: 'next', onkeydown: enter(i), oninput: (ev) => { e.n = ev.target.value; } }),
+          h('input', { class: 'sa-in', inputmode: 'numeric', value: e.series, title: 'Series', onkeydown: enter(i), oninput: (ev) => { e.series = Number(ev.target.value) || 1; } }),
+          h('span', {}, '×'),
+          h('input', { class: 'sa-in', inputmode: 'numeric', value: e.reps, title: 'Repeticiones', onkeydown: enter(i), oninput: (ev) => { e.reps = Number(ev.target.value) || 1; } }),
+          h('input', { class: 'sa-in', inputmode: 'decimal', value: e.kg ? String(e.kg).replace('.', ',') : '', placeholder: 'kg', title: 'Peso inicial (kg)', onkeydown: enter(i), oninput: (ev) => { e.kg = Number(String(ev.target.value).replace(',', '.')) || 0; } }),
+          h('input', { class: 'sa-in', inputmode: 'numeric', value: e.descanso || '', placeholder: 'desc.', title: `Descanso en segundos (vacío = ${D.config.descanso || 90} s, el general)`, onkeydown: enter(i), oninput: (ev) => { e.descanso = Number(ev.target.value) || ''; } }),
+          h('button', { type: 'button', class: 'sa-x', title: 'Subir', onclick: () => { if (i) { [p.ejercicios[i - 1], p.ejercicios[i]] = [p.ejercicios[i], p.ejercicios[i - 1]]; pintar(); } } }, '↑'),
+          h('button', { type: 'button', class: 'sa-x', title: 'Sacar', onclick: () => { p.ejercicios.splice(i, 1); pintar(); } }, '✕'))) : []),
+        series ? h('button', { type: 'button', class: 'sa-mas', onclick: () => { p.ejercicios.push({ n: '', series: 3, reps: 10, kg: 0, descanso: '' }); foco = `${pi}-${p.ejercicios.length - 1}`; pintar(); } }, '+ Ejercicio') : null);
+    };
     abrirDetalle(ctx, r ? 'Rutina' : 'Nueva rutina', [
       h('label', { class: 'sa-campo' }, 'Nombre', h('input', { class: 'sa-in', value: x.nombre, placeholder: 'Ej.: Día A · Empuje', oninput: (e) => { x.nombre = e.target.value; } })),
-      h('label', { class: 'sa-campo' }, 'Actividad', h('select', { class: 'sa-in', onchange: (e) => { x.actividadId = e.target.value; pintar(); } }, D.actividades.map(a => h('option', { value: a.id, selected: a.id === x.actividadId }, a.nombre)))),
-      h('label', { class: 'sa-campo' }, 'Minutos (más o menos)', h('input', { class: 'sa-in corto', inputmode: 'numeric', value: x.minutos || '', oninput: (e) => { x.minutos = Number(e.target.value) || ''; } })),
-      series ? h('h4', {}, 'Ejercicios') : h('label', { class: 'sa-campo' }, 'Objetivo', h('input', { class: 'sa-in', value: x.objetivo || '', placeholder: 'Ej.: 30 min a 8,5 km/h con 2 % de inclinación', oninput: (e) => { x.objetivo = e.target.value; } })),
-      ...(series ? x.ejercicios.map((e, i) => h('div', { class: 'sa-ejfila' },
-        h('input', { class: 'sa-in', value: e.n, placeholder: 'Ejercicio', oninput: (ev) => { e.n = ev.target.value; } }),
-        h('input', { class: 'sa-in', inputmode: 'numeric', value: e.series, title: 'Series', oninput: (ev) => { e.series = Number(ev.target.value) || 1; } }),
-        h('span', {}, '×'),
-        h('input', { class: 'sa-in', inputmode: 'numeric', value: e.reps, title: 'Repeticiones', oninput: (ev) => { e.reps = Number(ev.target.value) || 1; } }),
-        h('input', { class: 'sa-in', inputmode: 'decimal', value: e.kg ? String(e.kg).replace('.', ',') : '', placeholder: 'kg', title: 'Peso inicial (kg)', oninput: (ev) => { e.kg = Number(String(ev.target.value).replace(',', '.')) || 0; } }),
-        h('button', { type: 'button', class: 'sa-x', title: 'Subir', onclick: () => { if (i) { [x.ejercicios[i - 1], x.ejercicios[i]] = [x.ejercicios[i], x.ejercicios[i - 1]]; pintar(); } } }, '↑'),
-        h('button', { type: 'button', class: 'sa-x', title: 'Sacar', onclick: () => { x.ejercicios.splice(i, 1); pintar(); } }, '✕'))) : []),
-      series ? h('button', { type: 'button', class: 'sa-mas', onclick: () => { x.ejercicios.push({ n: '', series: 3, reps: 10, kg: 0 }); pintar(); } }, '+ Ejercicio') : null,
-      series ? h('p', { class: 'sa-nota' }, 'Series × repeticiones y el peso con el que arrancás. Después la app recuerda lo de la vez anterior.') : null,
+      h('h4', {}, 'Partes'),
+      ...x.partes.map(bloque),
+      h('button', { type: 'button', class: 'sa-mas', onclick: () => { x.partes.push(nuevaParte(D.actividades.find(a => !(a.campos || []).includes('series'))?.id)); pintar(); } }, '+ Parte (calentamiento, cinta…)'),
+      h('p', { class: 'sa-nota' }, 'Ejercicios: series × repeticiones, el peso con el que arrancás y el descanso en segundos (vacío = el general). Enter pasa al de abajo. Después la app recuerda lo de la vez anterior.'),
     ], [r ? boton(h, 'Borrar', async () => { if (await ctx.confirmar(`¿Borrar la rutina “${r.nombre}”? Los entrenamientos hechos quedan.`, { si: 'Borrar', peligro: true })) { await ctx.datos('rutinas').borrar(r.id); det.cerrar(); } }, 'peligro') : null,
       boton(h, 'Guardar', async () => {
         if (!x.nombre.trim()) { ctx.aviso('Ponele un nombre'); return; }
-        const datos = { nombre: x.nombre.trim(), actividadId: x.actividadId, ejercicios: x.ejercicios.filter(e => e.n.trim()).map(e => ({ ...e, n: e.n.trim() })), objetivo: x.objetivo || '', minutos: x.minutos || '' };
+        const partes = x.partes.map(p => ({ actividadId: p.actividadId, ejercicios: D.parteSeries(p) ? p.ejercicios.filter(e => e.n.trim()).map(e => ({ ...e, n: e.n.trim() })) : [], objetivo: D.parteSeries(p) ? '' : p.objetivo || '', minutos: p.minutos || '' }));
+        // Se copian también en la forma vieja (primera parte + todos los ejercicios) para lo que todavía la lee.
+        const datos = { nombre: x.nombre.trim(), partes, actividadId: partes[0]?.actividadId || '', ejercicios: partes.flatMap(p => p.ejercicios), objetivo: partes.find(p => p.objetivo)?.objetivo || '',
+          minutos: partes.reduce((t, p) => t + (Number(p.minutos) || 0), 0) || '' };
         if (r) await ctx.datos('rutinas').actualizar(r.id, datos); else await ctx.datos('rutinas').crear({ ...datos, orden: D.rutinas.length + 1 });
         det.cerrar();
       }, 'principal')]);
+    if (foco) { const el = document.querySelector(`[data-foco="${foco}"]`); foco = null; el?.focus(); }
   };
   pintar();
 }
@@ -450,6 +515,13 @@ async function tocarFoto(ctx, f) {
   [fotos.length === 1 ? boton(h, 'Borrar', async () => { if (await ctx.confirmar('¿Borrar esta foto? También se borra de Drive.', { si: 'Borrar', peligro: true })) { try { await ctx.archivos.borrar(fotos[0].adj); } catch { /* ya no estaba */ } await ctx.datos('fotos').borrar(fotos[0].id); est.compara = []; det.cerrar(); } }, 'peligro') : null]);
 }
 
+// "el área Salud" o "Personal › Salud" (para los textos de Configuración).
+function lugarTexto(C, areas) {
+  const a = areas.find(x => x.nombre.toLowerCase() === String(C.area || 'Salud').toLowerCase());
+  const camino = [];
+  for (let c = a?.carpetas.find(x => x.id === C.areaCarpeta); c; c = a.carpetas.find(x => x.id === c.padreId)) camino.unshift(c.nombre);
+  return camino.length ? `${a.nombre} › ${camino.join(' › ')}` : `“${C.area || 'Salud'}”`;
+}
 // ── Configuración › Salud ──
 async function configuracionSalud(contenedor, ctx) {
   cargarEstilos();
@@ -457,18 +529,30 @@ async function configuracionSalud(contenedor, ctx) {
   const pintar = async () => {
     D = await S.cargar(ctx);
     const C = D.config;
-    const habitos = await pedir(ctx, 'habitos-de-area', { nombre: C.area || 'Salud' }, []);
+    const habitos = await pedir(ctx, 'habitos-de-area', { nombre: C.area || 'Salud', carpetaId: C.areaCarpeta || '' }, []);
+    const areas = await pedir(ctx, 'areas-y-carpetas', {}, []);
+    const lugar = lugarTexto(C, areas);
     const carpetas = await pedir(ctx, 'metas-carpetas', {}, []);
     const guardar = async (cambios) => { await S.guardarAjuste(ctx, 'config', { ...C, ...cambios }); pintar(); };
     const EV = [['', 'Nada (la tildo en Tareas)'], ['empezar', 'Empezar un entrenamiento'], ['terminar', 'Terminar un entrenamiento'], ['peso', 'Anotar el peso']];
     contenedor.replaceChildren(M.pantalla([
-      M.panel({ titulo: 'Qué completa cada hábito', sub: `Los hábitos del área “${C.area || 'Salud'}” (tareas que se repiten con “Es un hábito”)`, cuerpo: [
+      M.panel({ titulo: 'Qué completa cada hábito', sub: `Los hábitos de ${lugar} (tareas que se repiten con “Es un hábito”)`, cuerpo: [
         ...(habitos.length ? habitos.map(x => h('div', { class: 'sa-hl' }, h('span', { class: 'sa-tx' }, x.titulo, h('small', {}, `racha ${x.racha || 0}`)),
           h('select', { class: 'sa-in', onchange: (e) => { const hb = { ...(C.habitos || {}) }; if (e.target.value) hb[x.id] = e.target.value; else delete hb[x.id]; guardar({ habitos: hb }); } },
             EV.map(([v, t]) => h('option', { value: v, selected: (C.habitos?.[x.id] || (!Object.keys(C.habitos || {}).length && /entren/i.test(x.titulo) ? 'empezar' : '')) === v }, t)))))
-          : [h('p', { class: 'sa-nota' }, `Todavía no hay hábitos en el área “${C.area || 'Salud'}”. Creá en Tareas el área Salud y una tarea que se repita (ej. “Entrenar”) con “Es un hábito”.`)]),
-        h('div', { class: 'sa-hl' }, h('span', { class: 'sa-tx' }, 'Área de Tareas', h('small', {}, 'Cómo se llama tu sector de salud en Tareas')),
-          h('input', { class: 'sa-in corto', value: C.area || 'Salud', onchange: (e) => guardar({ area: e.target.value.trim() || 'Salud' }) })),
+          : [h('p', { class: 'sa-nota' }, `Todavía no hay hábitos en ${lugar}. Creá ahí en Tareas una tarea que se repita (ej. “Entrenar”) con “Es un hábito”.`)]),
+        // Dónde vive Salud en Tareas: un área y, si querés, una carpeta o subcarpeta (ej. Personal › Salud).
+        h('div', { class: 'sa-hl' }, h('span', { class: 'sa-tx' }, 'Área de Tareas', h('small', {}, 'Dónde están tus tareas y hábitos de salud')),
+          h('select', { class: 'sa-in', onchange: (e) => guardar({ area: e.target.value, areaCarpeta: '' }) },
+            areas.some(a => a.nombre.toLowerCase() === String(C.area || 'Salud').toLowerCase()) ? null : h('option', { value: C.area || 'Salud', selected: true }, `${C.area || 'Salud'} (no existe)`),
+            areas.map(a => h('option', { value: a.nombre, selected: a.nombre.toLowerCase() === String(C.area || 'Salud').toLowerCase() }, a.nombre)))),
+        (() => {
+          const a = areas.find(x => x.nombre.toLowerCase() === String(C.area || 'Salud').toLowerCase());
+          if (!a?.carpetas.length) return null;
+          const arbol = (padre, nivel) => a.carpetas.filter(c => c.padreId === padre).flatMap(c => [h('option', { value: c.id, selected: C.areaCarpeta === c.id }, `${'— '.repeat(nivel)}${c.nombre}`), ...arbol(c.id, nivel + 1)]);
+          return h('div', { class: 'sa-hl' }, h('span', { class: 'sa-tx' }, 'Carpeta', h('small', {}, 'Opcional: carpeta o subcarpeta dentro del área')),
+            h('select', { class: 'sa-in', onchange: (e) => guardar({ areaCarpeta: e.target.value }) }, h('option', { value: '' }, 'Toda el área'), arbol('', 0)));
+        })(),
         h('p', { class: 'sa-nota' }, 'Cuando pasa, la tarea de hoy queda completada en Tareas y suma a la racha y a la revisión del viernes.')] }),
       M.panel({ titulo: 'Actividades', sub: 'Cada una anota lo que elijas', cuerpo: [
         ...D.actividades.map(a => h('button', { type: 'button', class: 'sa-act', onclick: () => editarActividad(ctx, a, pintar) }, h('b', {}, a.nombre), h('div', { class: 'sa-campos' }, (a.campos || []).map(c => h('i', {}, S.nombreCampo(c)))))),
@@ -516,7 +600,7 @@ export default {
         if (window.__ctxSalud) { location.hash = '#/salud'; empezar(window.__ctxSalud, hoyR); }
       } },
       // Turnos, controles y remedios: se guardan en Tareas, ya con el área Salud puesta.
-      { texto: 'Tarea de Salud', signo: '+', icono: 'mas', alTocar: () => ctx.pedir('nueva-tarea', { area: D?.config.area || 'Salud' }).catch(e => ctx.aviso(e.message)) }],
+      { texto: 'Tarea de Salud', signo: '+', icono: 'mas', alTocar: () => ctx.pedir('nueva-tarea', { area: D?.config.area || 'Salud', carpetaId: D?.config.areaCarpeta || '' }).catch(e => ctx.aviso(e.message)) }],
       grupos: [{ titulo: 'Vistas', pestañas: [
         pest('entreno', 'Entrenamiento', 'reloj', '#/salud'),
         pest('medico', 'Médico', 'salud', '#/salud/medico'),

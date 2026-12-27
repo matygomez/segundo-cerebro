@@ -3,9 +3,11 @@
 //
 // Colecciones (ctx.datos):
 //   actividades { nombre, campos: ['series','reps','kg'] | ['tiempo','distancia',…], orden }
-//   rutinas     { nombre, actividadId, ejercicios: [{ n, series, reps, kg }], objetivo, minutos, orden }
+//   rutinas     { nombre, partes: [{ actividadId, ejercicios: [{ n, series, reps, kg, descanso }], objetivo, minutos }], orden }
+//               (0.58: una rutina junta partes de distintas actividades; actividadId/ejercicios/objetivo/minutos
+//               quedan copiados de la primera parte y todos los ejercicios, para lo que lee la forma vieja)
 //   sesiones    { fecha, inicio, rutinaId, nombre, actividadId, segundos, series: [{ ej, kg, reps }],
-//                 medidas: { distancia, velocidad, … }, esfuerzo, molestia, minima }
+//                 medidas: { distancia, velocidad, … }, partes: [{ actividadId, medidas }], esfuerzo, molestia, minima }
 //   numeros     { tipo, fecha, valor, origen: 'mano'|'analisis', notaId }
 //   temas       { nombre, abierto, desde, historia: [{ fecha, texto }], indicaciones }
 //   fotos       { fecha, adj }
@@ -32,7 +34,7 @@ export const CAMPOS = [
 export const nombreCampo = (c) => (CAMPOS.find(x => x[0] === c) || [c, c])[1];
 export const TIPOS_NUM = [['Peso', 'kg'], ['Presión', 'mmHg'], ['Cintura', 'cm'], ['Brazo', 'cm'], ['Colesterol', 'mg/dl'], ['Glucemia', 'mg/dl']];
 
-const CONFIG = { area: 'Salud', habitos: {}, descanso: 90, minimaId: '', carpetaId: '', records: [] };
+const CONFIG = { area: 'Salud', areaCarpeta: '', habitos: {}, descanso: 90, minimaId: '', carpetaId: '', records: [] };
 
 export async function cargar(ctx) {
   const [actividades, rutinas, sesiones, numeros, temas, fotos, ajustes] = await Promise.all(
@@ -45,6 +47,16 @@ export async function cargar(ctx) {
     }
     await ctx.datos('ajustes').crear({ clave: 'config', ...CONFIG });
     ajustes.push({ clave: 'config', ...CONFIG });
+  }
+  // 0.58: Calentamiento como actividad (para usarla como primera parte de una rutina). Una sola vez: si la borrás, no vuelve.
+  if (!ajustes.some(a => a.clave === 'calentamiento')) {
+    if (!actividades.some(a => /calentamiento/i.test(a.nombre))) {
+      const x = { nombre: 'Calentamiento', campos: ['tiempo', 'notas'], orden: actividades.length + 1 };
+      x.id = await ctx.datos('actividades').crear(x);
+      actividades.push(x);
+    }
+    await ctx.datos('ajustes').crear({ clave: 'calentamiento', hecho: true });
+    ajustes.push({ clave: 'calentamiento', hecho: true });
   }
   const aj = (clave) => ajustes.find(a => a.clave === clave);
   const D = {
@@ -61,9 +73,16 @@ export async function cargar(ctx) {
   };
   D.actividad = (id) => D.actividades.find(a => a.id === id) || null;
   D.rutina = (id) => D.rutinas.find(r => r.id === id) || null;
-  D.esSeries = (r) => (D.actividad(r?.actividadId)?.campos || []).includes('series');
+  D.parteSeries = (p) => (D.actividad(p?.actividadId)?.campos || []).includes('series');
+  D.esSeries = (r) => partesDe(r).some(D.parteSeries);
   return D;
 }
+
+// Las partes de una rutina (las viejas, sin partes, son una sola parte).
+export const partesDe = (r) => (r?.partes?.length ? r.partes
+  : [{ actividadId: r?.actividadId || '', ejercicios: r?.ejercicios || [], objetivo: r?.objetivo || '', minutos: r?.minutos || '' }]);
+// Lo de cardio de un entrenamiento, por actividad (los viejos tienen una sola).
+export const cardioDe = (s) => (s.partes?.length ? s.partes : [{ actividadId: s.actividadId, medidas: s.medidas || {} }]);
 
 // Guarda un ajuste por clave (crea o actualiza).
 export async function guardarAjuste(ctx, clave, datos) {
@@ -106,8 +125,8 @@ export function progreso(D, ej) {
   for (const s of [...D.sesiones].reverse()) {
     if (ej.startsWith('@')) {
       const act = ej.slice(1);
-      const v = Number(s.medidas?.distancia) || 0;
-      if (s.actividadId === act && v) pts.push([s.fecha, v]);
+      const v = cardioDe(s).filter(p => p.actividadId === act).reduce((t, p) => t + (Number(p.medidas?.distancia) || 0), 0);
+      if (v) pts.push([s.fecha, v]);
     } else {
       const ss = (s.series || []).filter(x => x.ej === ej);
       if (ss.length) pts.push([s.fecha, Math.max(...ss.map(x => Number(x.kg) || 0))]);
@@ -120,7 +139,7 @@ export function seriesGraficables(D) {
   const ej = new Map();
   for (const s of D.sesiones) {
     for (const x of s.series || []) ej.set(x.ej, (ej.get(x.ej) || 0) + 1);
-    if (Number(s.medidas?.distancia)) ej.set(`@${s.actividadId}`, (ej.get(`@${s.actividadId}`) || 0) + 1);
+    for (const p of cardioDe(s)) if (Number(p.medidas?.distancia)) ej.set(`@${p.actividadId}`, (ej.get(`@${p.actividadId}`) || 0) + 1);
   }
   return [...ej.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
 }
@@ -131,8 +150,10 @@ export function record(D, k) {
   let mejor = null;
   for (const s of D.sesiones) {
     if (k.startsWith('@')) {
-      const v = Number(s.medidas?.distancia) || 0;
-      if (s.actividadId === k.slice(1) && v && (!mejor || v > mejor.v)) mejor = { v, texto: `${coma(v)} km${s.medidas?.tiempo ? ` en ${s.medidas.tiempo} min` : ''}`, fecha: s.fecha };
+      for (const p of cardioDe(s).filter(x => x.actividadId === k.slice(1))) {
+        const v = Number(p.medidas?.distancia) || 0;
+        if (v && (!mejor || v > mejor.v)) mejor = { v, texto: `${coma(v)} km${p.medidas?.tiempo ? ` en ${p.medidas.tiempo} min` : ''}`, fecha: s.fecha };
+      }
     } else {
       for (const x of (s.series || []).filter(y => y.ej === k)) {
         const kg = Number(x.kg) || 0, r = Number(x.reps) || 0;

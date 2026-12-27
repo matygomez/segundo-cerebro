@@ -27,6 +27,8 @@ const INICIAL = {
     { id: 'cena', n: 'Cena', hora: '21:00', min: 45, bloquea: true, aviso: 15 },
   ],
   trabajo: { n: 'Muchtek', area: 'Muchtek', dias: [0, 1, 2, 3, 4], desde: '09:00', hasta: '18:00', traslado: 30, aviso: 15 },
+  cierre: '',     // id de la tarea "Cierre del día" (la crea Tu base si la prendés; los pasos se editan en Tareas)
+  vinculos: {},   // { dormir|desayuno|…|trabajo: id de la tarea-hábito que se completa al tildar ese bloque }
 };
 
 // Lo último leído: así lo pueden usar al dibujar (Semana, Armar la semana) sin esperar.
@@ -34,6 +36,8 @@ let B = structuredClone(INICIAL);
 let guardada = false;   // hasta que guardes Tu base no se crea ningún bloqueo (ni la tarea de la revisión)
 export const base = () => B;
 export const baseGuardada = () => guardada;
+// El hábito que completa un bloque fijo al tildarlo (clave de la tarea: base:<bloque>:<fecha>).
+export const habitoDeBloque = (clave) => B.vinculos?.[String(clave || '').split(':')[1]] || '';
 
 // Ajustes de Tareas por clave (un registro por clave).
 export async function leerAjuste(ctx, clave) {
@@ -65,6 +69,7 @@ const guardarBase = (ctx) => (guardando = guardarAjuste(ctx, 'base', { base: B }
 
 const acostarse = () => aHora(aMin(B.levantarse) - B.horas * 60);
 export const horarioBase = () => ({ levantarse: B.levantarse, acostarse: acostarse() });
+const horaCierre = () => aHora(aMin(acostarse()) - 30);   // media hora antes de dormir
 
 // Los bloqueos de un día (0 = lunes): [{ id, n, desde, min, aviso, area, nota }]
 export function bloqueosDelDia(i) {
@@ -99,7 +104,13 @@ let espera = 0;
 export function sincronizarBase(ctx, m) {
   clearTimeout(espera);
   espera = setTimeout(async () => {
-    try { await leerBase(ctx); if (!guardada) return; await m.sincronizarSistema({ modulo: 'tareas', prefijo: 'base:', tareas: bloqueosBase(14, await feriados(m)) }); } catch (e) { console.warn('Tu base', e); }
+    try {
+      await leerBase(ctx); if (!guardada) return;
+      await m.sincronizarSistema({ modulo: 'tareas', prefijo: 'base:', tareas: bloqueosBase(14, await feriados(m)) });
+      // El Cierre del día sigue a la hora de dormir.
+      const c = B.cierre ? await ctx.datos('tareas').obtener?.(B.cierre) || (await ctx.datos('tareas').listar()).find(t => t.id === B.cierre) : null;
+      if (c && !c.enPapelera && c.hora !== horaCierre()) await ctx.datos('tareas').actualizar(c.id, { hora: horaCierre() });
+    } catch (e) { console.warn('Tu base', e); }
   }, 400);
 }
 
@@ -126,8 +137,30 @@ export async function configuracionBase(contenedor, ctx, m) {
   const sw = (on, alCambiar) => h('button', { type: 'button', role: 'switch', 'aria-checked': String(on), class: `tb-switch${on ? ' on' : ''}`, onclick: () => alCambiar(!on) });
   const cambio = (fn) => async (...a) => { fn(...a); pintar(); await guardarBase(ctx); sincronizarBase(ctx, m); };
   const fila = (...hijos) => h('div', { class: 'tb-fila' }, ...hijos);
+  // Tildar un bloque puede completar un hábito (ej. Desayuno → "Desayunar"): así suma a la racha.
+  const habitos = (await m.cargar()).todas.filter(t => t.habito && !t.padreId).sort((a, b) => a.titulo.localeCompare(b.titulo));
+  const vinc = (id) => habitos.length ? h('div', { class: 'tb-fila chica' }, tx('', 'Al tildarlo completa'),
+    h('select', { class: 'tb-in', onchange: cambio(e => { B.vinculos = { ...(B.vinculos || {}) }; if (e.target.value) B.vinculos[id] = e.target.value; else delete B.vinculos[id]; }) },
+      h('option', { value: '' }, 'Ningún hábito'), habitos.map(t => h('option', { value: t.id, selected: B.vinculos?.[id] === t.id }, t.titulo)))) : null;
   const tx = (t, sub) => h('span', { class: 'tb-tx' }, t, sub ? h('small', {}, sub) : null);
 
+  // Cierre del día: una tarea de Personal que se repite todos los días, con sus pasos (subtareas) y "Es un hábito".
+  async function cambiarCierre(on) {
+    const d = await m.cargar();
+    if (on) {
+      const area = d.areas.find(a => /^personal$/i.test(a.nombre)) || d.areas.find(a => !a.sistema);
+      const id = await m.crearTarea({ titulo: 'Cierre del día', fecha: iso(new Date()), hora: horaCierre(), duracion: 15, areaId: area?.id || '',
+        repeticion: { tipo: 'diaria', cada: 1 }, habito: { minima: 'Cerrar el día', minMin: 5 } });
+      const madre = { id, areaId: area?.id || '' };
+      for (const paso of ['Cerrar el día: lo que quedó, a mañana o a la semana que viene', 'Vaciar la cabeza en la Bandeja', 'Mirar mañana: quién lleva a Axel y qué se come', 'Dejar listo lo de mañana']) await m.crearSubtarea(madre, paso);
+      B.cierre = id;
+      ctx.aviso('Listo: "Cierre del día" está en Tareas › Personal (los pasos los cambiás ahí)');
+    } else {
+      if (B.cierre && d.tarea(B.cierre)) await m.eliminar('tareas', B.cierre);
+      B.cierre = '';
+    }
+    pintar(); await guardarBase(ctx);
+  }
   function pintar() {
     const w = B.trabajo;
     const pDormir = M.panel({ titulo: 'Dormir', sub: 'La primera pregunta: cuánto querés dormir',
@@ -136,11 +169,13 @@ export async function configuracionBase(contenedor, ctx, m) {
         fila(tx('¿Cuántas horas querés dormir?'), num(B.horas, cambio(d => { B.horas = Math.min(10, Math.max(5, B.horas + d)); }), 0.5, ' h')),
         h('div', { class: 'tb-res' }, 'Te acostás a las ', h('b', {}, acostarse()), '. Bloqueo de ', acostarse(), ' a ', B.levantarse, '.'),
         fila(tx('Aviso para ir a dormir'), aviso(B.avisoDormir, cambio(v => { B.avisoDormir = v; }))),
+        vinc('dormir'),
+        fila(sw(!!B.cierre, (on) => cambiarCierre(on)), tx('Cierre del día', `${horaCierre()} · lo que no hiciste va a mañana o a la semana que viene, vaciás la cabeza y mirás mañana`)),
       ] });
     const pComidas = M.panel({ titulo: 'Comidas', sub: 'Las que tienen el interruptor prendido bloquean ese rato',
       cuerpo: B.comidas.map(c => h('div', { class: `tb-comida${c.bloquea ? '' : ' apagada'}` },
         fila(sw(c.bloquea, cambio(v => { c.bloquea = v; })), tx(c.n), hora(c.hora, cambio(v => { c.hora = v; }))),
-        c.bloquea ? h('div', { class: 'tb-fila chica' }, tx('', 'Dura'), num(c.min, cambio(d => { c.min = Math.max(10, c.min + d); }), 5, ' min'), aviso(c.aviso, cambio(v => { c.aviso = v; }))) : null)) });
+        c.bloquea ? h('div', { class: 'tb-fila chica' }, tx('', 'Dura'), num(c.min, cambio(d => { c.min = Math.max(10, c.min + d); }), 5, ' min'), aviso(c.aviso, cambio(v => { c.aviso = v; }))) : null, c.bloquea ? vinc(c.id) : null)) });
     const pTrabajo = M.panel({ titulo: 'Trabajo',
       cuerpo: [
         fila(tx('Nombre'), h('input', { class: 'tb-in', value: w.n, onchange: cambio(e => { w.n = e.target.value.trim() || 'Trabajo'; }) })),
@@ -151,6 +186,7 @@ export async function configuracionBase(contenedor, ctx, m) {
         fila(tx('Viaje (cada tramo)'), num(w.traslado, cambio(d => { w.traslado = Math.max(0, w.traslado + d); }), 5, ' min')),
         h('div', { class: 'tb-res' }, 'Bloqueo de ', h('b', {}, aHora(aMin(w.desde) - w.traslado)), ' a ', h('b', {}, aHora(aMin(w.hasta) + w.traslado)), ', con el viaje.'),
         fila(tx('Aviso para salir'), aviso(w.aviso, cambio(v => { w.aviso = v; }))),
+        vinc('trabajo'),
       ] });
     // Cómo queda un día de semana y uno de fin de semana, con las horas libres.
     const linea = (i) => {
@@ -168,7 +204,7 @@ export async function configuracionBase(contenedor, ctx, m) {
     const aviso1 = guardada ? null : h('div', { class: 'tb-res tb-primera' }, h('span', {}, 'Todavía no guardaste tu base: revisá los valores y tocá "Usar así". Desde ahí se crean los bloqueos en Tareas.'),
       h('button', { type: 'button', class: 'boton primario', onclick: async () => { await guardarBase(ctx); sincronizarBase(ctx, m); pintar(); ctx.aviso('Listo: tus bloqueos fijos ya están en Tareas'); } }, 'Usar así'));
     const pDia = M.panel({ titulo: 'Así queda tu día', sub: 'Lo gris es libre: ahí van las tareas que elijas para la semana', ancho: 3,
-      cuerpo: [aviso1, linea(0), linea(5), h('p', { class: 'nota' }, 'En Tareas los bloqueos se ven con su hora y no hay que tildarlos; te llega el aviso antes de cada uno. Lo que se repite (inglés, fútbol) o es puntual (una reunión) se carga como tarea con hora.')] });
+      cuerpo: [aviso1, linea(0), linea(5), h('p', { class: 'nota' }, 'En Tareas los bloqueos se ven con su hora y te llega el aviso antes de cada uno; si los tildás, desaparecen de Hoy (y completan el hábito que elijas). Lo que se repite (inglés, fútbol) o es puntual (una reunión) se carga como tarea con hora.')] });
     const paneles = guardada ? [pDormir, pComidas, pTrabajo, pDia] : [pDia, pDormir, pComidas, pTrabajo];
     contenedor.replaceChildren(M.pantalla(paneles, { columnas: 3, clase: 'tb', animar: false }));
   }
