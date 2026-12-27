@@ -1,23 +1,36 @@
 // ─────────────────────────────────────────────────────────────
-// Módulo Familia (0.51).
+// Módulo Familia (0.51; rehecho en 0.59 en partes).
 //
-// Acá se carga lo de la familia: horarios de trabajo de la pareja, el jardín
-// (horario, días sin clase), las comidas de la semana y las personas de
-// confianza. Con eso decide quién deja y quién retira al bebé, quién come
-// afuera, y le manda a Tareas lo que te toca (sistema-sincronizar, prefijo
-// familia:) junto con la tarea diaria del mensaje de WhatsApp. Vos mirás Tareas.
+// Lo de la familia: horarios de trabajo (Paula y vos), el cuidado de Axel (jardín, feriados,
+// días sin clase, períodos como vacaciones, personas de confianza), su salud, las comidas de
+// la semana (desayuno, almuerzo y cena: plato principal + guarniciones), las tareas para Paula,
+// los gastos y las revisiones. Con eso decide quién deja, retira o cuida a Axel, quién come
+// afuera, y le manda a Tareas lo que te toca (sistema-sincronizar, prefijo familia:) junto con
+// la tarea diaria del mensaje de WhatsApp. Vos mirás Tareas.
 //
-// Datos: config (uno), semanas { lunes, turnos[7], yo[7], menu[7][2], manual, especiales },
-//        sinclase { fecha, motivo }, semanas.asignado { día: { deja|retira|cuida: 'vos'|'pareja'|'esp:Nombre' } } (elegido a mano),
-//        semanas.sale { día: { deja|retira: 'HH:MM' } } (el que lo lleva/busca entra más tarde / sale antes del trabajo), comidas { n, momento: m|n|a, comodin, antes: [{ t, dia, hora }] }.
-// Pide: base-horario (Tareas: tu trabajo y comidas), calendario-items (feriados),
-//       revision-ultima y habitos-de-area (Tareas), gastos-por-persona (Finanzas).
-// Da:   familia-semana { lunes } y familia-guardar-semana (la revisión del viernes).
-// Rutas: #/familia (semana, con las comidas adentro; #/familia/comidas lleva a lo mismo)
+// La semana va de SÁBADO a VIERNES (el viernes se cierra y se planifica la que viene).
+// Los días de la semana de la configuración (jardín, tu trabajo) siguen siendo 0 = lunes.
+//
+// Datos (0.59, todo por fecha):
+//   config   { pareja, bebe, tel, jardin { dias, entrada, salida, viaje }, siLosDos, personas [{ n, parentesco, tel }],
+//              mensaje { hora, jardin, comida, trabajo, tareas, gastos }, avisos { dejar, cuidar },
+//              salud { pediatra, telPediatra, obra, afiliado, sangre, alergias, notas }, migrado59 }
+//   dias     { fecha, turno { desde, hasta } ({} = no trabaja; sin turno = sin cargar), yo { desde, hasta, home } | { no },
+//              comidas { d|a|c: { p, g: [] } }, manual { 'a-vos': 'casa'|'afuera' }, asignado { deja|retira|cuida }, sale { deja|retira }, especial }
+//   periodos { desde, hasta, motivo, cuida }        (vacaciones del jardín, etc.)
+//   sinclase { fecha, motivo, borrado }
+//   comidas  { n, tipo: principal|guarnicion|desayuno, momento: m|n|a (los principales), comodin, antes [{ t, dia, hora }], borrado }
+//   salud    { tipo: control|vacuna|nota, fecha, titulo, nota, borrado }  (salud de Axel; los que vienen van a Tareas)
+//   semanas  (lo viejo, por lunes: se pasa a `dias` una vez y queda como respaldo)
+// Pide: base-horario, calendario-items (feriados), revisiones / revision-ultima, habitos-de-area, tareas-para,
+//       tareas-de-area, tarea-completar, nueva-tarea, abrir-tarea (Tareas); gastos-por-persona, gastos-lista (Finanzas).
+// Da:   familia-semana { lunes }, familia-guardar-semana, familia-pareja.
+// Rutas: #/familia (Resumen), #/familia/comidas, #/familia/axel, #/familia/tareas, #/familia/gastos, #/familia/resumenes
 // ─────────────────────────────────────────────────────────────
 
-const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];                     // por día de la semana (0 = lunes)
 const DIAS_LARGO = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+const MOMENTOS = [['d', 'Desayuno'], ['a', 'Almuerzo'], ['c', 'Cena']];
 
 function cargarEstilos() {
   if (document.getElementById('estilos-familia')) return;
@@ -31,22 +44,30 @@ const corta = (h) => String(h).replace(/^0/, '').replace(':00', '');
 const iso = (f) => `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
 const sumar = (s, n) => { const f = new Date(`${s}T12:00`); f.setDate(f.getDate() + n); return iso(f); };
 const hoyISO = () => iso(new Date());
-const lunesDe = (s = hoyISO()) => { const f = new Date(`${s}T12:00`); return sumar(s, -((f.getDay() + 6) % 7)); };
+const diaSem = (s) => (new Date(`${s}T12:00`).getDay() + 6) % 7;                // 0 = lunes
+const inicioSemana = (s = hoyISO()) => sumar(s, -((new Date(`${s}T12:00`).getDay() + 1) % 7));   // el sábado
 const plata = (n) => `$ ${Math.round(n || 0).toLocaleString('es-AR')}`;
 const horaOk = (x) => /^\d{1,2}:\d{2}$/.test(String(x).trim());
 const normHora = (x) => String(x).trim().padStart(5, '0');
+const fechaLarga = (s) => new Date(`${s}T12:00`).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+const fechaCorta = (s) => `${DIAS[diaSem(s)]} ${Number(s.slice(8))}`;
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const fechaMes = (s) => `${Number(s.slice(8))} ${MESES[Number(s.slice(5, 7)) - 1]}`;
+const rango = (a, b) => (a === b ? fechaMes(a) : `${fechaMes(a)} al ${fechaMes(b)}`);
+const horaTxt = (x) => (corta(x).includes(':') ? corta(x) : `${corta(x)} h`);
 
 const CONFIG_INICIAL = {
   pareja: 'Paula', bebe: 'Axel', tel: '',
   jardin: { dias: [0, 1, 2, 3, 4], entrada: '08:00', salida: '17:00', viaje: 15 },
   siLosDos: 'pareja', personas: [],
-  mensaje: { hora: '07:00', jardin: true, comida: true, trabajo: true, gastos: true },
+  mensaje: { hora: '07:00', jardin: true, comida: true, trabajo: true, tareas: true, gastos: true },
   avisos: { dejar: 20, cuidar: 30 },
+  salud: {},
 };
 const COMODINES = ['Fideos con manteca y queso', 'Huevos revueltos con tostadas', 'Tarta comprada'];
 
-// ── Estado de la pantalla (lo cargado y la semana que se mira) ──
-const S = { lunes: lunesDe(), cfg: structuredClone(CONFIG_INICIAL), cfgId: null, semanas: [], sinclase: [], comidas: [], base: null, feriados: {} };
+// ── Estado (lo cargado y la semana que se mira) ──
+const S = { inicio: inicioSemana(), cfg: structuredClone(CONFIG_INICIAL), cfgId: null, dias: [], periodos: [], sinclase: [], comidas: [], salud: [], base: null, feriados: {}, paraPaula: [] };
 let repintar = () => {};
 let det = null;
 
@@ -55,159 +76,211 @@ async function pedir(ctx, accion, datos, sino = null) {
 }
 
 async function cargar(ctx) {
-  const [cfgs, semanas, sinclase, comidas] = await Promise.all(['config', 'semanas', 'sinclase', 'comidas'].map(n => ctx.datos(n).listar()));
+  const [cfgs, semanas, dias, periodos, sinclase, comidas, salud] = await Promise.all(['config', 'semanas', 'dias', 'periodos', 'sinclase', 'comidas', 'salud'].map(n => ctx.datos(n).listar()));
   const c = cfgs[0];
-  S.cfg = { ...structuredClone(CONFIG_INICIAL), ...(c || {}), jardin: { ...CONFIG_INICIAL.jardin, ...(c?.jardin || {}) }, mensaje: { ...CONFIG_INICIAL.mensaje, ...(c?.mensaje || {}) }, avisos: { ...CONFIG_INICIAL.avisos, ...(c?.avisos || {}) } };
+  S.cfg = { ...structuredClone(CONFIG_INICIAL), ...(c || {}), jardin: { ...CONFIG_INICIAL.jardin, ...(c?.jardin || {}) }, mensaje: { ...CONFIG_INICIAL.mensaje, ...(c?.mensaje || {}) },
+    avisos: { ...CONFIG_INICIAL.avisos, ...(c?.avisos || {}) }, salud: { ...(c?.salud || {}) }, personas: (c?.personas || []).map(p => ({ parentesco: '', tel: '', ...p })) };
   S.cfgId = c?.id || null;
-  S.semanas = semanas; S.sinclase = sinclase.filter(x => !x.borrado); S.comidas = comidas.filter(x => !x.borrado);
+  S.dias = dias; S.periodos = periodos.filter(x => !x.borrado); S.sinclase = sinclase.filter(x => !x.borrado);
+  S.comidas = comidas.filter(x => !x.borrado).map(x => ({ tipo: 'principal', ...x })); S.salud = salud.filter(x => !x.borrado);
+  if (!S.cfg.migrado59 && semanas.length) await migrar(ctx, semanas);
   S.base = await pedir(ctx, 'base-horario', {}, null);
   // Feriados de las semanas que se miran (vienen de Google Calendar, por Tareas).
-  const desde = sumar(lunesDe(), -7), hasta = sumar(lunesDe(), 27);
+  const desde = sumar(inicioSemana(), -14), hasta = sumar(inicioSemana(), 41);
   const items = (await pedir(ctx, 'calendario-items', { desde, hasta, repetidas: false }, [])) || [];
   S.feriados = {};
   for (const x of items) if (x.tipo === 'fer') S.feriados[x.fecha] = x.titulo;
+  S.paraPaula = (await pedir(ctx, 'tareas-para', { quien: 'pareja' }, [])) || [];
 }
+
+// Lo viejo (una ficha por semana de lunes a domingo, con listas por posición) pasa a una ficha por día. Una sola vez.
+async function migrar(ctx, semanas) {
+  const porFecha = new Map(S.dias.map(d => [d.fecha, d]));
+  for (const s of semanas) {
+    for (let i = 0; i < 7; i++) {
+      const fecha = sumar(s.lunes, i);
+      if (porFecha.has(fecha)) continue;
+      const manual = {};
+      for (const [k, v] of Object.entries(s.manual || {})) { const [di, kk, q] = k.split('-'); if (Number(di) === i) manual[`${Number(kk) ? 'c' : 'a'}-${q}`] = v; }
+      const m = s.menu?.[i] || ['', ''];
+      const d = {
+        fecha, ...(s.turnos && s.turnos[i] ? { turno: s.turnos[i] } : {}), yo: s.yo?.[i] || null,
+        comidas: { d: { p: '', g: [] }, a: { p: m[0] || '', g: [] }, c: { p: m[1] || '', g: [] } },
+        manual, asignado: s.asignado?.[i] || {}, sale: s.sale?.[i] || {}, especial: s.especiales?.[i] || '',
+      };
+      const algo = d.turno?.desde || d.yo || m[0] || m[1] || Object.keys(manual).length || Object.keys(d.asignado).length || Object.keys(d.sale).length || d.especial;
+      if (!algo) continue;
+      d.id = await ctx.datos('dias').crear(d);
+      S.dias.push(d); porFecha.set(fecha, d);
+    }
+  }
+  await guardarConfig(ctx, { migrado59: true });
+}
+
 async function guardarConfig(ctx, cambios) {
   Object.assign(S.cfg, cambios);
   if (S.cfgId) await ctx.datos('config').actualizar(S.cfgId, cambios);
   else S.cfgId = await ctx.datos('config').crear({ ...S.cfg, ...cambios });
 }
-const semanaDe = (lunes) => S.semanas.find(x => x.lunes === lunes) || null;
-async function guardarSemana(ctx, lunes, cambios) {
-  const s = semanaDe(lunes);
-  if (s) { Object.assign(s, cambios); await ctx.datos('semanas').actualizar(s.id, cambios); return; }
-  const nueva = { lunes, turnos: Array.from({ length: 7 }, () => ({})), yo: Array.from({ length: 7 }, () => null), menu: Array.from({ length: 7 }, () => ['', '']), manual: {}, especiales: {}, ...cambios };
-  nueva.id = await ctx.datos('semanas').crear(nueva);
-  S.semanas.push(nueva);
+const fichaDe = (fecha) => S.dias.find(x => x.fecha === fecha) || null;
+async function guardarDia(ctx, fecha, cambios) {
+  const s = fichaDe(fecha);
+  if (s) { Object.assign(s, cambios); await ctx.datos('dias').actualizar(s.id, cambios); return; }
+  const nueva = { fecha, yo: null, comidas: { d: { p: '', g: [] }, a: { p: '', g: [] }, c: { p: '', g: [] } }, manual: {}, asignado: {}, sale: {}, especial: '', ...cambios };
+  nueva.id = await ctx.datos('dias').crear(nueva);
+  S.dias.push(nueva);
 }
 
 // ── La lógica: quién puede a qué hora ──
 const pareja = () => S.cfg.pareja || 'Tu pareja';
 const bebe = () => S.cfg.bebe || 'el bebé';
 const traslado = () => Number(S.base?.trabajo?.traslado) || 30;
-function trabajoYo(lunes, i) {
+function trabajoYo(fecha) {
   const w = S.base?.trabajo;
-  const o = semanaDe(lunes)?.yo?.[i] || null;
+  const o = fichaDe(fecha)?.yo || null;
   if (o?.no) return {};
-  const base = w && w.dias.includes(i) ? { desde: w.desde, hasta: w.hasta } : {};
+  const base = w && w.dias.includes(diaSem(fecha)) && !S.feriados[fecha] ? { desde: w.desde, hasta: w.hasta } : {};
   const r = { ...base, ...(o?.desde ? { desde: o.desde, hasta: o.hasta } : {}) };
   return r.desde ? { ...r, home: !!o?.home } : {};
 }
-const turnoPareja = (lunes, i) => semanaDe(lunes)?.turnos?.[i] || {};
-const ocupadaPareja = (lunes, i, min) => { const t = turnoPareja(lunes, i); return !!t.desde && min >= aMin(t.desde) - 30 && min <= aMin(t.hasta) + 30; };
-const ocupadoVos = (lunes, i, min) => { const w = trabajoYo(lunes, i); return !!w.desde && !w.home && min >= aMin(w.desde) - traslado() && min <= aMin(w.hasta) + traslado(); };
-function quien(lunes, i, min) {
-  const p = !ocupadaPareja(lunes, i, min), v = !ocupadoVos(lunes, i, min);
-  const esp = semanaDe(lunes)?.especiales?.[i];
-  if (p && v) return S.cfg.siLosDos === 'vos' ? 'vos' : S.cfg.siLosDos === 'alternar' ? (i % 2 ? 'vos' : 'pareja') : 'pareja';
+const turnoPareja = (fecha) => fichaDe(fecha)?.turno || {};
+const ocupadaPareja = (fecha, min) => { const t = turnoPareja(fecha); return !!t.desde && min >= aMin(t.desde) - 30 && min <= aMin(t.hasta) + 30; };
+const ocupadoVos = (fecha, min) => { const w = trabajoYo(fecha); return !!w.desde && !w.home && min >= aMin(w.desde) - traslado() && min <= aMin(w.hasta) + traslado(); };
+const ocupadoEn = (q, fecha, min) => (q === 'vos' ? ocupadoVos(fecha, min) : q === 'pareja' ? ocupadaPareja(fecha, min) : false);
+function quien(fecha, min) {
+  const p = !ocupadaPareja(fecha, min), v = !ocupadoVos(fecha, min);
+  const esp = fichaDe(fecha)?.especial;
+  if (p && v) return S.cfg.siLosDos === 'vos' ? 'vos' : S.cfg.siLosDos === 'alternar' ? (diaSem(fecha) % 2 ? 'vos' : 'pareja') : 'pareja';
   if (p) return 'pareja';
   if (v) return 'vos';
   return esp ? `esp:${esp}` : 'nadie';
 }
-const horaComida = (k) => (S.base?.comidas?.find(c => c.id === (k ? 'cena' : 'almuerzo'))?.hora) || (k ? '21:00' : '13:00');
-function comeAfuera(lunes, i, k, q) {
-  const m = semanaDe(lunes)?.manual?.[`${i}-${k}-${q}`];
+const horaComida = (k) => (S.base?.comidas?.find(c => c.id === (k === 'd' ? 'desayuno' : k === 'c' ? 'cena' : 'almuerzo'))?.hora) || ({ d: '07:00', a: '13:00', c: '21:00' }[k]);
+function comeAfuera(fecha, k, q) {
+  if (k === 'd') return false;   // el desayuno es en casa
+  const m = fichaDe(fecha)?.manual?.[`${k}-${q}`];
   if (m) return m === 'afuera';
-  const w = q === 'vos' ? trabajoYo(lunes, i) : turnoPareja(lunes, i);
+  const w = q === 'vos' ? trabajoYo(fecha) : turnoPareja(fecha);
   if (!w.desde || w.home) return false;
   const x = aMin(horaComida(k));
   return x >= aMin(w.desde) && x < aMin(w.hasta);
 }
-// La semana armada: un objeto por día con todo lo que se ve.
-function semana(lunes = S.lunes) {
-  const J = S.cfg.jardin;
-  return DIAS.map((nombre, i) => {
-    const fecha = sumar(lunes, i);
-    const feriado = S.feriados[fecha] || '';
-    const sinClase = S.sinclase.find(x => x.fecha === fecha)?.motivo || '';
-    const hayJardin = J.dias.includes(i) && !feriado && !sinClase;
-    const sem = semanaDe(lunes);
-    const d = { i, nombre, num: Number(fecha.slice(8)), fecha, lunes, feriado, sinClase, hayJardin, turno: turnoPareja(lunes, i), yo: trabajoYo(lunes, i),
-      menu: sem?.menu?.[i] || ['', ''], afuera: [0, 1].map(k => ['vos', 'pareja'].filter(q => comeAfuera(lunes, i, k, q))), cargada: !!sem };
-    if (hayJardin) {
-      d.deja = quien(lunes, i, aMin(J.entrada) - J.viaje);
-      d.retira = quien(lunes, i, aMin(J.salida) - J.viaje);
-    } else if (J.dias.includes(i)) {
-      const libreP = !ocupadaPareja(lunes, i, aMin(J.entrada)) && !ocupadaPareja(lunes, i, aMin(J.salida));
-      const libreV = !ocupadoVos(lunes, i, aMin(J.entrada)) && !ocupadoVos(lunes, i, aMin(J.salida));
-      const esp = sem?.especiales?.[i];
-      d.cuida = libreP ? 'pareja' : libreV ? 'vos' : (esp ? `esp:${esp}` : 'nadie');
-    }
-    // Lo elegido a mano en el detalle del día manda sobre lo calculado.
-    d.auto = { deja: d.deja, retira: d.retira, cuida: d.cuida };
-    const asg = sem?.asignado?.[i] || {};
-    for (const r of ['deja', 'retira', 'cuida']) if (d[r] && asg[r]) d[r] = asg[r];
-    d.sale = sem?.sale?.[i] || {};
-    return d;
-  });
+const periodoDe = (fecha) => S.periodos.find(p => p.desde <= fecha && fecha <= (p.hasta || p.desde)) || null;
+
+// Un día con todo lo que se ve. `cuida` aparece cualquier día sin jardín (feriado, sin clase, vacaciones, fin de semana)
+// si alguien tiene que quedarse con Axel; en los días de jardín, `deja` y `retira`.
+function diaDe(fecha) {
+  const J = S.cfg.jardin, wd = diaSem(fecha);
+  const feriado = S.feriados[fecha] || '';
+  const sinClase = S.sinclase.find(x => x.fecha === fecha)?.motivo || '';
+  const periodo = periodoDe(fecha);
+  const esDiaJardin = J.dias.includes(wd);
+  const hayJardin = esDiaJardin && !feriado && !sinClase && !periodo;
+  const f = fichaDe(fecha);
+  const d = {
+    fecha, wd, nombre: DIAS[wd], num: Number(fecha.slice(8)), feriado, sinClase, periodo, esDiaJardin, hayJardin,
+    turno: turnoPareja(fecha), yo: trabajoYo(fecha), cargada: !!f && 'turno' in f,
+    comidas: Object.fromEntries(MOMENTOS.map(([k]) => [k, { p: f?.comidas?.[k]?.p || '', g: [...(f?.comidas?.[k]?.g || [])] }])),
+    afuera: Object.fromEntries(MOMENTOS.map(([k]) => [k, ['vos', 'pareja'].filter(q => comeAfuera(fecha, k, q))])),
+    paula: S.paraPaula.filter(t => !t.hecha && (t.fecha === fecha || (!t.fecha && fecha === hoyISO()))),
+  };
+  if (hayJardin) {
+    d.deja = quien(fecha, aMin(J.entrada) - J.viaje);
+    d.retira = quien(fecha, aMin(J.salida) - J.viaje);
+  } else {
+    const libreP = !ocupadaPareja(fecha, aMin(J.entrada)) && !ocupadaPareja(fecha, aMin(J.salida));
+    const libreV = !ocupadoVos(fecha, aMin(J.entrada)) && !ocupadoVos(fecha, aMin(J.salida));
+    const esp = f?.especial;
+    if (periodo?.cuida) d.cuida = periodo.cuida;
+    else if (esDiaJardin) d.cuida = libreP ? 'pareja' : libreV ? 'vos' : (esp ? `esp:${esp}` : 'nadie');
+    else if (!(libreP && libreV)) d.cuida = libreP ? 'pareja' : libreV ? 'vos' : (esp ? `esp:${esp}` : 'nadie');   // fin de semana: solo si alguno trabaja
+  }
+  // Lo elegido a mano en el detalle del día manda sobre lo calculado.
+  d.auto = { deja: d.deja, retira: d.retira, cuida: d.cuida };
+  const asg = f?.asignado || {};
+  for (const r of ['deja', 'retira']) if (d[r] && asg[r]) d[r] = asg[r];
+  if (!hayJardin && asg.cuida) d.cuida = asg.cuida;
+  d.sale = f?.sale || {};
+  return d;
 }
-// A qué hora sale de casa para dejarlo o retirarlo.
+const semana = (inicio = S.inicio) => Array.from({ length: 7 }, (_, i) => diaDe(sumar(inicio, i)));
+
 const momentoDe = (rol) => rol === 'deja' ? aMin(S.cfg.jardin.entrada) - S.cfg.jardin.viaje : aMin(S.cfg.jardin.salida) - S.cfg.jardin.viaje;
-const ocupadoEn = (q, lunes, i, min) => q === 'vos' ? ocupadoVos(lunes, i, min) : q === 'pareja' ? ocupadaPareja(lunes, i, min) : false;
-// Si el que lo deja/retira trabaja a esa hora: deja → entra más tarde; retira → sale antes. Hora sugerida.
 function horaSugerida(rol, q) {
   const margen = q === 'vos' ? traslado() : 30;
   return rol === 'deja' ? aHora(aMin(S.cfg.jardin.entrada) + margen) : aHora(momentoDe('retira') - margen);
 }
 const textoSale = (d, rol) => d.sale?.[rol] && (d[rol] === 'vos' || d[rol] === 'pareja') ? `${rol === 'deja' ? 'entra' : 'sale'} ${corta(d.sale[rol])}` : '';
-const nombreDe = (x) => x === 'vos' ? 'Vos' : x === 'pareja' ? pareja() : x === 'nadie' ? 'Nadie puede' : String(x).slice(4);
+const nombreDe = (x) => x === 'vos' ? 'Vos' : x === 'pareja' ? pareja() : x === 'nadie' ? 'Nadie puede' : String(x || '').slice(4);
 const claseDe = (x) => x === 'vos' ? 'a' : x === 'nadie' ? 'r' : String(x).startsWith('esp:') ? 'v' : 'g';
+const porQue = (d) => d.feriado ? `feriado: ${d.feriado}` : d.periodo ? (d.periodo.motivo || 'vacaciones') : d.sinClase ? `sin clase: ${d.sinClase}` : d.esDiaJardin ? 'sin jardín' : 'fin de semana';
+const textoComida = (c) => c.p ? `${c.p}${c.g.length ? ` con ${c.g.join(' y ')}` : ''}` : '';
 
-// Lo que este módulo manda a Tareas: de hoy en adelante, esta semana y la que viene (si está cargada).
+// ── Lo que este módulo manda a Tareas: de hoy al viernes; la semana que viene si ya cargaste algo de ella ──
 function tareasDeFamilia() {
   const out = [];
   const hoy = hoyISO();
   const A = S.cfg.avisos, J = S.cfg.jardin;
   const conAviso = (fecha, hora, min) => (hora && min ? `${fecha}T${aHora(aMin(hora) - min)}` : '');
-  for (const lunes of [lunesDe(), sumar(lunesDe(), 7)]) {
-    if (lunes !== lunesDe() && !semanaDe(lunes)) continue;
-    const sem = semana(lunes);
-    for (const d of sem) {
-      if (d.fecha < hoy) continue;
-      if (S.cfg.mensaje.hora) out.push({ clave: `familia:msj:${d.fecha}`, titulo: `Mandarle el resumen del día a ${pareja()}`, fecha: d.fecha, hora: S.cfg.mensaje.hora, duracion: 5, notas: mensaje(d), enlace: 'familia' });
-      if (d.deja === 'vos') { const h = aHora(aMin(J.entrada) - J.viaje); out.push({ clave: `familia:deja:${d.fecha}`, titulo: `Dejar a ${bebe()} en el jardín`, fecha: d.fecha, hora: h, duracion: 30, recordatorio: conAviso(d.fecha, h, A.dejar) }); }
-      if (d.retira === 'vos') { const h = aHora(aMin(J.salida) - J.viaje); out.push({ clave: `familia:retira:${d.fecha}`, titulo: `Retirar a ${bebe()} del jardín`, fecha: d.fecha, hora: h, duracion: 30, recordatorio: conAviso(d.fecha, h, A.dejar) }); }
-      if (d.deja === 'vos' && d.sale.deja) out.push({ clave: `familia:entra:${d.fecha}`, titulo: `Entrar más tarde al trabajo (${corta(d.sale.deja)}): dejás a ${bebe()}`, fecha: d.fecha, hora: '', duracion: 5 });
-      if (d.retira === 'vos' && d.sale.retira) out.push({ clave: `familia:sale:${d.fecha}`, titulo: `Salir antes del trabajo para retirar a ${bebe()}`, fecha: d.fecha, hora: d.sale.retira, duracion: 5, aviso: true, recordatorio: conAviso(d.fecha, d.sale.retira, 15) });
-      if (d.cuida === 'vos') out.push({ clave: `familia:cuida:${d.fecha}`, titulo: `Cuidar a ${bebe()} (no hay jardín)`, fecha: d.fecha, hora: J.entrada, duracion: aMin(J.salida) - aMin(J.entrada), aviso: true, recordatorio: conAviso(d.fecha, J.entrada, A.cuidar) });
-      const esp = [d.deja, d.retira, d.cuida].find(x => String(x).startsWith('esp:'));
-      if (esp) out.push({ clave: `familia:confirmar:${d.fecha}`, titulo: `Confirmar con ${esp.slice(4)}: ${d.cuida ? 'cuida' : 'retira'} a ${bebe()} el ${DIAS_LARGO[d.i]}`, fecha: d.fecha > hoy ? sumar(d.fecha, -1) < hoy ? hoy : sumar(d.fecha, -1) : hoy, hora: '', duracion: 5 });
-      // Comidas: lo que hay que hacer antes (si alguien come en casa).
-      d.menu.forEach((plato, k) => {
-        if (!plato || d.afuera[k].length >= 2) return;
-        const r = S.comidas.find(x => x.n === plato);
+  const ini = inicioSemana(), sig = sumar(ini, 7);
+  const haySig = S.dias.some(x => x.fecha >= sig && x.fecha <= sumar(sig, 6));
+  const dias = [...semana(ini), ...(haySig ? semana(sig) : [])].filter(d => d.fecha >= hoy);
+  for (const d of dias) {
+    if (S.cfg.mensaje.hora) out.push({ clave: `familia:msj:${d.fecha}`, titulo: `Mandarle el resumen del día a ${pareja()}`, fecha: d.fecha, hora: S.cfg.mensaje.hora, duracion: 5, notas: mensaje(d), enlace: 'familia' });
+    if (d.deja === 'vos') { const h = aHora(aMin(J.entrada) - J.viaje); out.push({ clave: `familia:deja:${d.fecha}`, titulo: `Dejar a ${bebe()} en el jardín`, fecha: d.fecha, hora: h, duracion: 30, recordatorio: conAviso(d.fecha, h, A.dejar) }); }
+    if (d.retira === 'vos') { const h = aHora(aMin(J.salida) - J.viaje); out.push({ clave: `familia:retira:${d.fecha}`, titulo: `Retirar a ${bebe()} del jardín`, fecha: d.fecha, hora: h, duracion: 30, recordatorio: conAviso(d.fecha, h, A.dejar) }); }
+    if (d.deja === 'vos' && d.sale.deja) out.push({ clave: `familia:entra:${d.fecha}`, titulo: `Entrar más tarde al trabajo (${corta(d.sale.deja)}): dejás a ${bebe()}`, fecha: d.fecha, hora: '', duracion: 5 });
+    if (d.retira === 'vos' && d.sale.retira) out.push({ clave: `familia:sale:${d.fecha}`, titulo: `Salir antes del trabajo para retirar a ${bebe()}`, fecha: d.fecha, hora: d.sale.retira, duracion: 5, aviso: true, recordatorio: conAviso(d.fecha, d.sale.retira, 15) });
+    if (d.cuida === 'vos') out.push({ clave: `familia:cuida:${d.fecha}`, titulo: `Cuidar a ${bebe()} (${porQue(d)})`, fecha: d.fecha, hora: J.entrada, duracion: aMin(J.salida) - aMin(J.entrada), aviso: true, recordatorio: conAviso(d.fecha, J.entrada, A.cuidar) });
+    const esp = [d.deja, d.retira, d.cuida].find(x => String(x).startsWith('esp:'));
+    if (esp) out.push({ clave: `familia:confirmar:${d.fecha}`, titulo: `Confirmar con ${esp.slice(4)}: ${d.cuida ? 'cuida' : 'retira'} a ${bebe()} el ${DIAS_LARGO[d.wd]}`, fecha: d.fecha > hoy ? (sumar(d.fecha, -1) < hoy ? hoy : sumar(d.fecha, -1)) : hoy, hora: '', duracion: 5 });
+    // Comidas: lo que hay que hacer antes del principal y de cada guarnición (si alguien come en casa).
+    for (const [k, nombre] of MOMENTOS) {
+      const c = d.comidas[k];
+      if (!c.p || d.afuera[k].length >= 2) continue;
+      for (const n of [c.p, ...c.g]) {
+        const r = S.comidas.find(x => x.n === n);
         for (const a of r?.antes || []) {
           const f = sumar(d.fecha, Number(a.dia) || 0);
           if (f < hoy) continue;
-          out.push({ clave: `familia:comida:${d.fecha}:${k}:${a.t}`, titulo: `${a.t} (${k ? 'cena' : 'almuerzo'} del ${DIAS_LARGO[d.i]})`, fecha: f, hora: a.hora || '', duracion: 15 });
+          out.push({ clave: `familia:comida:${d.fecha}:${k}:${n}:${a.t}`, titulo: `${a.t} (${nombre.toLowerCase()} del ${DIAS_LARGO[d.wd]})`, fecha: f, hora: a.hora || '', duracion: 15 });
         }
-      });
+      }
     }
   }
-  // Cada tarea queda oculta hasta su día (como "Ocultar hasta ese día"): así no tenés
-  // toda la semana a la vista; antes se ven solo en "programadas".
+  // Salud de Axel: los controles y vacunas que vienen, el día que tocan.
+  for (const x of S.salud.filter(x => ['control', 'vacuna', 'turno'].includes(x.tipo) && x.fecha && x.fecha >= hoy)) {
+    out.push({ clave: `familia:salud:${x.id}`, titulo: `${bebe()}: ${x.titulo || x.tipo}${x.medico ? ` (${x.medico})` : ''}`, fecha: x.fecha, hora: x.hora || '', duracion: 60, notas: x.nota || '' });
+  }
+  // Cada tarea queda oculta hasta su día (como "Ocultar hasta ese día").
   return out.map(t => ({ ...t, inicio: t.fecha }));
 }
 
-// El mensaje del día para la pareja (se manda a mano por WhatsApp).
+// El mensaje del día para Paula (se manda a mano por WhatsApp).
 function mensaje(d) {
   const M = S.cfg.mensaje, J = S.cfg.jardin;
   const yo = (x) => (x === 'vos' ? 'yo' : x === 'pareja' ? 'vos' : nombreDe(x));
-  const L = [`¡Hola! Resumen de hoy (${DIAS_LARGO[d.i]} ${d.num}):`];
+  const L = [`¡Hola! Resumen de hoy (${DIAS_LARGO[d.wd]} ${d.num}):`];
   if (M.jardin) {
     const ext = (rol) => { if (!textoSale(d, rol)) return ''; const yoMismo = d[rol] === 'vos'; return rol === 'deja' ? ` (${yoMismo ? 'entro' : 'entrás'} ${corta(d.sale.deja)} al trabajo)` : ` (${yoMismo ? 'salgo' : 'salís'} ${corta(d.sale.retira)} del trabajo)`; };
     if (d.hayJardin) L.push(`• Jardín ${corta(J.entrada)} a ${corta(J.salida)}. Lo deja: ${yo(d.deja)}${ext('deja')}. Lo retira: ${yo(d.retira)}${ext('retira')}.`);
-    else if (d.cuida) L.push(`• Hoy no hay jardín (${d.feriado || d.sinClase}). Lo cuida: ${yo(d.cuida)}.`);
+    else if (d.cuida) L.push(`• Hoy no hay jardín (${porQue(d)}). A ${bebe()} lo cuida: ${yo(d.cuida)}.`);
   }
-  if (M.comida && (d.menu[0] || d.menu[1])) {
-    const plato = (k) => { const a = d.afuera[k]; if (a.length >= 2) return 'comemos afuera'; const p = (d.menu[k] || 'a definir').toLowerCase(); return a.length ? `${p} (${a[0] === 'vos' ? 'yo como afuera' : 'vos comés afuera'})` : p; };
-    L.push(`• Almuerzo: ${plato(0)}. Cena: ${plato(1)}.`);
+  if (M.comida) {
+    const plato = (k) => { const a = d.afuera[k], c = d.comidas[k]; if (a.length >= 2) return 'comemos afuera'; const p = (textoComida(c) || 'a definir').toLowerCase(); return a.length ? `${p} (${a[0] === 'vos' ? 'yo como afuera' : 'vos comés afuera'})` : p; };
+    const hay = MOMENTOS.filter(([k]) => d.comidas[k].p);
+    if (hay.length) L.push(`• ${hay.map(([k, n]) => `${n}: ${plato(k)}`).join('. ')}.`);
   }
   if (M.trabajo && d.yo.desde) L.push(d.yo.home ? `• Hoy hago home office (${corta(d.yo.desde)} a ${corta(d.yo.hasta)}): estoy en casa.` : `• Yo trabajo de ${corta(d.yo.desde)} a ${corta(d.yo.hasta)}.`);
+  if (M.tareas !== false) {
+    // Sus tareas: las sin fecha siempre, las que tienen fecha u hora solo el día que tocan.
+    const suyas = S.paraPaula.filter(t => !t.hecha && (!t.fecha || t.fecha === d.fecha));
+    if (suyas.length) L.push(`• Tus tareas: ${suyas.map(t => `${t.titulo}${t.hora && t.fecha === d.fecha ? ` (${horaTxt(t.hora)})` : ''}`).join('; ')}.`);
+  }
   if (M.gastos) L.push('• Si gastás algo, pasame cuánto y en qué así lo anoto.');
   return L.join('\n');
 }
-const linkWhatsApp = (texto) => `https://wa.me/${String(S.cfg.tel || '').replace(/\D/g, '')}?text=${encodeURIComponent(texto)}`;
+const linkWhatsApp = (texto, tel = S.cfg.tel) => `https://wa.me/${String(tel || '').replace(/\D/g, '')}?text=${encodeURIComponent(texto)}`;
 
 // ── Piezas chicas ──
 const fila = (h, { izq = null, tit, sub = '', der = null, alTocar = null, clase = '' }) =>
@@ -215,55 +288,76 @@ const fila = (h, { izq = null, tit, sub = '', der = null, alTocar = null, clase 
     izq, h('span', { class: 'fa-tx' }, tit, sub ? h('small', {}, sub) : null), der);
 const tag = (h, t, c = 'g') => h('span', { class: `fa-tag ${c}` }, t);
 const quienTag = (h, x) => tag(h, nombreDe(x), claseDe(x));
-const fechaLarga = (s) => new Date(`${s}T12:00`).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+const nota = (h, t) => h('p', { class: 'fa-nota' }, t);
+const cargando = (h) => h('div', {}, nota(h, 'Cargando…'));
 
-function abrirDetalle(ctx, titulo, contenido) {
+// El detalle de al costado. `quieto`: se está redibujando lo mismo (no se cierra ni salta el desplazamiento).
+function abrirDetalle(ctx, titulo, contenido, { quieto = false } = {}) {
   const { h } = ctx;
   if (!det) det = ctx.molde.detalle({ clave: 'familia', titulo: '', etiqueta: 'Detalle' });
+  const y = quieto ? det.cuerpo.scrollTop : 0;
   det.ponerTitulo(titulo);
   det.cuerpo.replaceChildren(h('div', { class: 'fa-det' }, contenido));
   det.abrir(document.querySelector('#pantalla > .mo'));
+  det.cuerpo.scrollTop = y;
 }
 
-// ── Semana ──
-function textoPlato(h, d, k) {
-  const a = d.afuera[k];
-  if (a.length >= 2) return h('span', {}, h('i', { class: 'fa-afuera' }, 'Los dos comen afuera'));
-  if (!d.menu[k]) return h('span', { class: 'suave' }, '—');
-  const r = S.comidas.find(x => x.n === d.menu[k]);
-  return h('span', {}, r?.comodin ? h('b', { class: 'fa-comodin' }, '★ ') : null, d.menu[k], a.length ? h('em', { class: 'fa-afuera' }, ` · ${a[0] === 'vos' ? 'Matías' : pareja()} afuera`) : null);
-}
+// ─────────────────────────────────────────────────────────────
+// Resumen: la semana (sábado a viernes) para mirar; tocar un día abre su detalle.
+// ─────────────────────────────────────────────────────────────
 function tarjetaDia(ctx, d) {
   const { h } = ctx;
   const hoy = d.fecha === hoyISO();
   const t = d.turno;
-  const sinJ = !d.hayJardin && S.cfg.jardin.dias.includes(d.i);
   const falta = [d.deja, d.retira, d.cuida].some(x => x === 'nadie');
   const par = (et, cont) => h('div', { class: 'fa-par' }, h('small', {}, et), cont);
-  return h('div', { class: `fa-dia${hoy ? ' fa-hoy' : ''}${sinJ ? ' fa-sinj' : ''}${falta ? ' fa-falta' : ''}`, role: 'button', tabindex: '0', title: 'Horarios y mensaje del día', onclick: () => verDia(ctx, d) },
+  return h('div', { class: `fa-dia${hoy ? ' fa-hoy' : ''}${!d.hayJardin && d.esDiaJardin ? ' fa-sinj' : ''}${falta ? ' fa-falta' : ''}`, role: 'button', tabindex: '0', title: 'Abrir el día', onclick: () => verDia(ctx, d) },
     h('div', { class: 'fa-dia-cab' }, h('b', {}, d.nombre), h('span', {}, String(d.num)), hoy ? tag(h, 'hoy', 'a') : null),
     par(`Trabajo ${pareja()}`, h('span', { class: t.desde ? '' : 'suave' }, t.desde ? `${corta(t.desde)} a ${corta(t.hasta)}` : (d.cargada ? 'No trabaja' : 'Sin cargar'))),
     par('Trabajo Matías', h('span', { class: d.yo.desde ? '' : 'suave' }, d.yo.desde ? `${corta(d.yo.desde)} a ${corta(d.yo.hasta)}` : 'No trabaja', d.yo.home ? h('em', { class: 'fa-home' }, ' · home office') : null)),
-    sinJ ? par('Jardín', h('span', { class: 'fa-sinj-tx' }, d.feriado ? `Feriado · ${d.feriado}` : `Sin clase · ${d.sinClase}`)) : null,
     d.hayJardin ? par(`Deja ${bebe()}`, h('span', { class: 'fa-quien' }, quienTag(h, d.deja), textoSale(d, 'deja') ? h('small', {}, textoSale(d, 'deja')) : null)) : null,
     d.hayJardin ? par(`Retira ${bebe()}`, h('span', { class: 'fa-quien' }, quienTag(h, d.retira), textoSale(d, 'retira') ? h('small', {}, textoSale(d, 'retira')) : null)) : null,
-    d.cuida ? par(`Cuida a ${bebe()}`, quienTag(h, d.cuida)) : null,
-    // Almuerzo y cena abajo de todo, alineados entre los 7 días; se eligen tocándolos.
-    h('div', { class: 'fa-dia-comidas' }, [0, 1].map(k => h('button', { type: 'button', class: 'fa-par fa-plato-dia', title: `Elegir ${k ? 'la cena' : 'el almuerzo'}`,
-      onclick: (e) => { e.stopPropagation(); elegirPlato(ctx, d, k, opcionesComida(k)); } }, h('small', {}, k ? 'Cena' : 'Almuerzo'), textoPlato(h, d, k)))));
+    !d.hayJardin && d.cuida ? par(`Cuida a ${bebe()}`, h('span', { class: 'fa-quien' }, quienTag(h, d.cuida), h('small', {}, porQue(d)))) : null,
+    !d.hayJardin && !d.cuida && d.esDiaJardin ? par(bebe(), h('span', { class: 'fa-sinj-tx' }, porQue(d))) : null,
+    d.paula.length ? h('div', { class: 'fa-dia-paula' }, `${d.paula.length} tarea${d.paula.length > 1 ? 's' : ''} de ${pareja()}`) : null,
+    h('div', { class: 'fa-dia-comidas' }, MOMENTOS.map(([k, n]) => par(n, d.afuera[k].length >= 2 ? h('i', { class: 'fa-afuera' }, 'Afuera') : h('span', { class: d.comidas[k].p ? '' : 'suave' }, textoComida(d.comidas[k]) || '—')))));
 }
 
-// Horario de trabajo de un día: solo las horas (o "no trabaja"); el tuyo también con home office.
+function vistaResumen(ctx) {
+  const { h, molde: M } = ctx;
+  const sem = semana();
+  const esta = S.inicio === inicioSemana();
+  const p1 = M.panel({ titulo: esta ? 'Esta semana' : `Semana del ${fechaCorta(S.inicio)}`, sub: `Sábado ${sem[0].num} a viernes ${sem[6].num} · tocá un día para cambiar sus horarios, comidas y quién cuida a ${bebe()}`, ancho: 8, alto: 4,
+    extra: h('span', { class: 'fa-ley' }, tag(h, 'Vos', 'a'), tag(h, pareja(), 'g'), tag(h, 'Otra persona', 'v'), tag(h, 'Falta alguien', 'r')),
+    cuerpo: h('div', { class: 'fa-semana' }, sem.map(x => tarjetaDia(ctx, x))), claseCuerpo: 'fa-llena' });
+  const hoy = diaDe(hoyISO());
+  const pHoy = M.panel({ titulo: 'Hoy', ancho: 4, alto: 1, enlace: { texto: 'Mensaje', alTocar: () => verDia(ctx, hoy) },
+    cuerpo: [hoy.hayJardin ? fila(h, { tit: `Deja ${nombreDe(hoy.deja)} · retira ${nombreDe(hoy.retira)}`, sub: `Jardín ${corta(S.cfg.jardin.entrada)} a ${corta(S.cfg.jardin.salida)}`, clase: 'chica' })
+      : fila(h, { tit: hoy.cuida ? `A ${bebe()} lo cuida ${nombreDe(hoy.cuida)}` : 'Hoy no hay jardín', sub: porQue(hoy), clase: 'chica' }),
+    ...MOMENTOS.filter(([k]) => hoy.comidas[k].p).map(([k, n]) => fila(h, { tit: textoComida(hoy.comidas[k]), sub: n, clase: 'chica' }))] });
+  const pend = S.paraPaula.filter(t => !t.hecha);
+  const pPaula = M.panel({ titulo: `Tareas de ${pareja()}`, sub: `${pend.length} pendiente${pend.length === 1 ? '' : 's'}`, enlace: { texto: 'Ver', href: '#/familia/tareas' }, ancho: 4, alto: 1,
+    cuerpo: pend.length ? pend.slice(0, 4).map(t => fila(h, { tit: t.titulo, sub: t.fecha ? fechaCorta(t.fecha) : 'sin fecha', clase: 'chica' })) : [nota(h, 'Ninguna. Se cargan en Tareas con Destinatario o en Familia › Tareas.')] });
+  const cGas = cargando(h);
+  pedir(ctx, 'gastos-por-persona', { desde: S.inicio, hasta: sumar(S.inicio, 6) }).then(G => cGas.replaceChildren(...totalesGastos(h, G)));
+  const pGas = M.panel({ titulo: 'Gastos de la semana', enlace: { texto: 'Ver', href: '#/familia/gastos' }, ancho: 4, alto: 1, cuerpo: cGas });
+  const prox = S.salud.filter(x => ['control', 'vacuna', 'turno'].includes(x.tipo) && x.fecha >= hoyISO()).sort((a, b) => a.fecha.localeCompare(b.fecha))[0];
+  const per = S.periodos.filter(p => (p.hasta || p.desde) >= hoyISO()).sort((a, b) => a.desde.localeCompare(b.desde))[0];
+  const pAxel = M.panel({ titulo: bebe(), enlace: { texto: 'Ver', href: '#/familia/cuidado' }, ancho: 4, alto: 1,
+    cuerpo: [prox ? fila(h, { tit: prox.titulo || prox.tipo, sub: `${fechaLarga(prox.fecha)}${prox.hora ? ` · ${corta(prox.hora)}` : ''}`, der: tag(h, prox.tipo), clase: 'chica' }) : null,
+      per ? fila(h, { tit: per.motivo || 'Vacaciones', sub: `${rango(per.desde, per.hasta || per.desde)}${per.cuida ? ` · lo cuida ${nombreDe(per.cuida)}` : ''}`, clase: 'chica' }) : null,
+      !prox && !per ? nota(h, 'Sin controles ni vacaciones a la vista.') : null].filter(Boolean) });
+  return { paneles: [p1, pHoy, pPaula, pGas, pAxel], filas: 4 };
+}
+
+// ── El detalle de un día: todo lo de la tarjeta se cambia acá (y no se cierra al cambiar) ──
+async function cambioDia(ctx, fecha) { sincronizar(ctx); await repintar(); verDelDetalle(ctx, diaDe(fecha), true); }
+
 function horasDe(ctx, d, quienEs) {
   const { h } = ctx;
   const esYo = quienEs === 'yo';
   const w = esYo ? d.yo : d.turno;
-  const guardar = async (nuevo) => {
-    const sem = semanaDe(d.lunes);
-    if (esYo) { const yo = [...(sem?.yo || Array.from({ length: 7 }, () => null))]; yo[d.i] = nuevo; await guardarSemana(ctx, d.lunes, { yo }); }
-    else { const turnos = [...(sem?.turnos || Array.from({ length: 7 }, () => ({})))]; turnos[d.i] = nuevo; await guardarSemana(ctx, d.lunes, { turnos }); }
-    await cambioDia(ctx, d);
-  };
+  const guardar = async (nuevo) => { await guardarDia(ctx, d.fecha, esYo ? { yo: nuevo } : { turno: nuevo }); await cambioDia(ctx, d.fecha); };
   const hora = (v, alCambiar) => h('input', { class: 'fa-in fa-in-hora', value: v, inputmode: 'numeric', maxlength: 5,
     onchange: (e) => { if (horaOk(e.target.value)) alCambiar(normHora(e.target.value)); else { e.target.value = v; ctx.aviso('Escribí la hora así: 07:30'); } } });
   const sw = (on, alCambiar, texto) => h('label', { class: 'fa-sw' }, h('button', { type: 'button', role: 'switch', 'aria-checked': String(on), class: `fa-switch${on ? ' on' : ''}`, onclick: alCambiar }), texto);
@@ -275,147 +369,357 @@ function horasDe(ctx, d, quienEs) {
       sw(!w.desde, () => guardar(w.desde ? (esYo ? { no: true } : {}) : (esYo ? null : { ...porDefecto })), 'No trabaja'),
       esYo && w.desde ? sw(!!w.home, () => guardar({ desde: w.desde, hasta: w.hasta, home: !w.home }), 'Home office') : null));
 }
-async function cambioDia(ctx, d) { sincronizar(ctx); await repintar(); verDia(ctx, semana(d.lunes)[d.i]); }
 
-// Quién deja / retira / cuida ese día: Automático, Matías, Paula o una persona de confianza.
+// Quién deja / retira / cuida: Automático, Matías, Paula o una persona de confianza.
 // Si el elegido trabaja a esa hora, entra más tarde (deja) o sale antes (retira), con hora editable.
 function quienDe(ctx, d, rol) {
   const { h } = ctx;
-  const sem = semanaDe(d.lunes);
-  const manual = sem?.asignado?.[d.i]?.[rol] || '';
-  const titulo = { deja: `Deja a ${bebe()}`, retira: `Retira a ${bebe()}`, cuida: `Cuida a ${bebe()} (no hay jardín)` }[rol];
+  const f = fichaDe(d.fecha);
+  const manual = f?.asignado?.[rol] || '';
+  const titulo = { deja: `Deja a ${bebe()}`, retira: `Retira a ${bebe()}`, cuida: `Quién cuida a ${bebe()} (${porQue(d)})` }[rol];
   const guardar = async (q, hora) => {
-    const asignado = { ...(sem?.asignado || {}) }; asignado[d.i] = { ...(asignado[d.i] || {}) };
-    const sale = { ...(sem?.sale || {}) }; sale[d.i] = { ...(sale[d.i] || {}) };
-    if (q) asignado[d.i][rol] = q; else delete asignado[d.i][rol];
-    if (hora) sale[d.i][rol] = hora; else delete sale[d.i][rol];
-    await guardarSemana(ctx, d.lunes, { asignado, sale });
-    await cambioDia(ctx, d);
+    const asignado = { ...(f?.asignado || {}) }, sale = { ...(f?.sale || {}) };
+    if (q) asignado[rol] = q; else delete asignado[rol];
+    if (hora) sale[rol] = hora; else delete sale[rol];
+    await guardarDia(ctx, d.fecha, { asignado, sale });
+    await cambioDia(ctx, d.fecha);
   };
   const elegir = (q) => {
     if (rol === 'cuida' || !(q === 'vos' || q === 'pareja')) return guardar(q, '');
-    // Trabaja a esa hora → propone la hora de salida (o de entrada) y se puede cambiar.
-    return guardar(q, ocupadoEn(q, d.lunes, d.i, momentoDe(rol)) ? horaSugerida(rol, q) : '');
+    return guardar(q, ocupadoEn(q, d.fecha, momentoDe(rol)) ? horaSugerida(rol, q) : '');
   };
-  const opciones = [['', `Automático (${nombreDe(d.auto[rol])})`], ['vos', 'Matías'], ['pareja', pareja()], ...S.cfg.personas.map(p => [`esp:${p.n}`, p.n])];
+  const auto = d.auto[rol] ? nombreDe(d.auto[rol]) : 'no hace falta';
+  const opciones = [['', `Automático (${auto})`], ['vos', 'Matías'], ['pareja', pareja()], ...S.cfg.personas.map(p => [`esp:${p.n}`, `${p.n}${p.parentesco ? ` (${p.parentesco})` : ''}`])];
   const q = d[rol];
-  const choca = !!d.sale?.[rol];
   const hora = (v) => h('input', { class: 'fa-in fa-in-hora', value: v, inputmode: 'numeric', maxlength: 5,
     onchange: (e) => { if (horaOk(e.target.value)) guardar(manual || q, normHora(e.target.value)); else { e.target.value = v; ctx.aviso('Escribí la hora así: 16:30'); } } });
   return h('div', { class: 'fa-trab' }, h('h4', { class: 'fa-h4' }, titulo),
     h('div', { class: 'fa-chips' }, opciones.map(([v, t]) => h('button', { type: 'button', class: `fa-chip${manual === v ? ' on' : ''}`, onclick: () => elegir(v) }, t))),
-    q === 'nadie' ? h('p', { class: 'fa-nota fa-rojo' }, `Ninguno de los dos está libre a esa hora. Elegí quién: si es Matías o ${pareja()}, ${rol === 'deja' ? 'entra más tarde al trabajo' : 'sale antes del trabajo'}.`) : null,
-    choca && (q === 'vos' || q === 'pareja') ? h('div', { class: 'fa-turno-ed' }, h('span', {}, `${q === 'vos' ? 'Matías' : pareja()} ${rol === 'deja' ? 'entra al trabajo a las' : 'sale del trabajo a las'}`), hora(d.sale[rol]),
+    q === 'nadie' ? h('p', { class: 'fa-nota fa-rojo' }, `Ninguno de los dos está libre. Elegí quién: un familiar, o si es Matías o ${pareja()}, ${rol === 'deja' ? 'entra más tarde al trabajo' : rol === 'retira' ? 'sale antes del trabajo' : 'se organiza ese día'}.`) : null,
+    rol !== 'cuida' && d.sale?.[rol] && (q === 'vos' || q === 'pareja') ? h('div', { class: 'fa-turno-ed' }, h('span', {}, `${q === 'vos' ? 'Matías' : pareja()} ${rol === 'deja' ? 'entra al trabajo a las' : 'sale del trabajo a las'}`), hora(d.sale[rol]),
       h('button', { type: 'button', class: 'fa-quitar', title: 'No hace falta', onclick: () => guardar(manual || q, '') }, '×')) : null,
-    q && String(q).startsWith('esp:') ? h('p', { class: 'fa-nota' }, `Se te crea la tarea "Confirmar con ${String(q).slice(4)}".`) : null);
+    q && String(q).startsWith('esp:') ? nota(h, `Se te crea la tarea "Confirmar con ${String(q).slice(4)}".`) : null);
 }
 
-// Almuerzo o cena del día: qué se come y quién come en casa.
-function comidaDe(ctx, d, k) {
+// Una comida del día: plato principal + guarniciones, y quién come en casa.
+function comidaDe(ctx, d, k, n) {
   const { h } = ctx;
-  const lista = opcionesComida(k);
-  const elegir = async (n) => {
-    const menu = (semanaDe(d.lunes)?.menu || Array.from({ length: 7 }, () => ['', ''])).map(x => [...x]);
-    menu[d.i][k] = n;
-    await guardarSemana(ctx, d.lunes, { menu });
-    await cambioDia(ctx, d);
-  };
-  const sel = h('select', { class: 'fa-in', onchange: (e) => elegir(e.target.value) },
-    h('option', { value: '' }, '— Sin elegir —'),
-    lista.filter(r => r.comodin).map(r => h('option', { value: r.n, selected: r.n === d.menu[k] }, `★ ${r.n}`)),
-    lista.filter(r => !r.comodin).map(r => h('option', { value: r.n, selected: r.n === d.menu[k] }, r.n)));
-  return h('div', { class: 'fa-trab' }, h('h4', { class: 'fa-h4' }, k ? 'Cena' : 'Almuerzo'), sel,
-    ...[['vos', 'Matías'], ['pareja', pareja()]].map(([q, n]) => {
-      const afuera = comeAfuera(d.lunes, d.i, k, q), clave = `${d.i}-${k}-${q}`;
-      return h('div', { class: 'fa-fila chica' }, h('span', { class: 'fa-tx' }, n),
+  const c = d.comidas[k];
+  const guardar = async (nuevo) => { await guardarDia(ctx, d.fecha, { comidas: { ...(fichaDe(d.fecha)?.comidas || {}), [k]: nuevo } }); await cambioDia(ctx, d.fecha); };
+  const principales = platos(k === 'd' ? 'desayuno' : 'principal', k);
+  const guarn = platos('guarnicion');
+  return h('div', { class: 'fa-trab' }, h('h4', { class: 'fa-h4' }, n),
+    h('select', { class: 'fa-in', 'aria-label': `${n}: plato`, onchange: (e) => guardar({ p: e.target.value, g: e.target.value ? c.g : [] }) },
+      h('option', { value: '' }, '— Sin elegir —'),
+      principales.filter(r => r.comodin).map(r => h('option', { value: r.n, selected: r.n === c.p }, `★ ${r.n}`)),
+      principales.filter(r => !r.comodin).map(r => h('option', { value: r.n, selected: r.n === c.p }, r.n))),
+    k !== 'd' && c.p && guarn.length ? h('div', { class: 'fa-chips fa-guarn' }, h('small', {}, 'Con:'), guarn.map(r => h('button', { type: 'button', class: `fa-chip${c.g.includes(r.n) ? ' on' : ''}`,
+      onclick: () => guardar({ p: c.p, g: c.g.includes(r.n) ? c.g.filter(x => x !== r.n) : [...c.g, r.n] }) }, r.n))) : null,
+    k === 'd' ? null : h('div', { class: 'fa-casa' }, [['vos', 'Matías'], ['pareja', pareja()]].map(([q, nm]) => {
+      const afuera = comeAfuera(d.fecha, k, q);
+      return h('div', { class: 'fa-fila chica' }, h('span', { class: 'fa-tx' }, nm),
         h('span', { class: 'seg-vis fa-seg' }, [['casa', 'Casa'], ['afuera', 'Afuera']].map(([v, t]) => h('button', { type: 'button', class: (v === 'afuera') === afuera ? 'activo' : '',
-          onclick: async () => { await guardarSemana(ctx, d.lunes, { manual: { ...(semanaDe(d.lunes)?.manual || {}), [clave]: v } }); await cambioDia(ctx, d); } }, t))));
-    }),
-    d.afuera[k].length >= 2 ? h('p', { class: 'fa-nota' }, 'Nadie come en casa: no se prepara nada.') : null);
+          onclick: async () => { await guardarDia(ctx, d.fecha, { manual: { ...(fichaDe(d.fecha)?.manual || {}), [`${k}-${q}`]: v } }); await cambioDia(ctx, d.fecha); } }, t))));
+    })),
+    d.afuera[k].length >= 2 ? nota(h, 'Nadie come en casa: no se prepara nada.') : null);
 }
 
-// ¿Hay jardín ese día? (los feriados vienen solos; un día sin clase se marca acá o en "Días sin jardín").
+// ¿Hay jardín ese día? (los feriados vienen solos; un día sin clase se marca acá; las vacaciones, en Axel › Períodos).
 function jardinDe(ctx, d) {
   const { h } = ctx;
-  if (!S.cfg.jardin.dias.includes(d.i)) return null;
-  if (d.feriado) return h('div', { class: 'fa-trab' }, h('h4', { class: 'fa-h4' }, 'Jardín'), h('p', { class: 'fa-nota' }, `Feriado: ${d.feriado}. No hay jardín.`));
+  if (!d.esDiaJardin) return null;
+  if (d.feriado) return h('div', { class: 'fa-trab' }, h('h4', { class: 'fa-h4' }, 'Jardín'), nota(h, `Feriado: ${d.feriado}. No hay jardín.`));
+  if (d.periodo) return h('div', { class: 'fa-trab' }, h('h4', { class: 'fa-h4' }, 'Jardín'), nota(h, `${d.periodo.motivo || 'Vacaciones'} (${rango(d.periodo.desde, d.periodo.hasta || d.periodo.desde)}). Se cambia en Cuidado › Períodos.`));
   const sc = S.sinclase.find(x => x.fecha === d.fecha);
   const cambiar = async () => {
     if (sc) await ctx.datos('sinclase').actualizar(sc.id, { borrado: true });
     else await ctx.datos('sinclase').crear({ fecha: d.fecha, motivo: 'Sin clase' });
-    await recargar(ctx); sincronizar(ctx); verDia(ctx, semana(d.lunes)[d.i]);
+    await cargar(ctx); await cambioDia(ctx, d.fecha);
   };
   return h('div', { class: 'fa-trab' }, h('h4', { class: 'fa-h4' }, 'Jardín'),
     h('label', { class: 'fa-sw' }, h('button', { type: 'button', role: 'switch', 'aria-checked': String(!!sc), class: `fa-switch${sc ? ' on' : ''}`, onclick: cambiar }), sc && sc.motivo !== 'Sin clase' ? `No hay clase (${sc.motivo})` : 'No hay clase ese día'));
 }
 
-// Ventana de un día: todo lo que se ve en la tarjeta se cambia acá, más el mensaje para la pareja.
-function verDia(ctx, d) {
+function verDia(ctx, d, quieto = false) {
+  verDelDetalle = verDia;
   const { h } = ctx;
   const msj = mensaje(d);
-  abrirDetalle(ctx, `${DIAS_LARGO[d.i][0].toUpperCase()}${DIAS_LARGO[d.i].slice(1)} ${d.num}`, [
+  const suyas = S.paraPaula.filter(t => !t.hecha && t.fecha === d.fecha);
+  abrirDetalle(ctx, `${DIAS_LARGO[d.wd][0].toUpperCase()}${DIAS_LARGO[d.wd].slice(1)} ${d.num}`, [
     horasDe(ctx, d, 'pareja'),
     horasDe(ctx, d, 'yo'),
     jardinDe(ctx, d),
     d.hayJardin ? quienDe(ctx, d, 'deja') : null,
     d.hayJardin ? quienDe(ctx, d, 'retira') : null,
-    d.cuida ? quienDe(ctx, d, 'cuida') : null,
-    comidaDe(ctx, d, 0),
-    comidaDe(ctx, d, 1),
+    d.hayJardin ? null : quienDe(ctx, d, 'cuida'),
+    ...MOMENTOS.map(([k, n]) => comidaDe(ctx, d, k, n)),
+    suyas.length ? h('div', { class: 'fa-trab' }, h('h4', { class: 'fa-h4' }, `Tareas de ${pareja()} este día`), ...suyas.map(t => fila(h, { tit: t.titulo, sub: t.hora ? corta(t.hora) : '', clase: 'chica' }))) : null,
     h('h4', { class: 'fa-h4' }, `Mensaje para ${pareja()}`),
     h('div', { class: 'fa-wa' }, msj),
     h('a', { class: 'fa-boton-wa', href: linkWhatsApp(msj), target: '_blank', rel: 'noopener' }, ctx.icono('mensaje'), 'Abrir WhatsApp con el mensaje'),
-    h('p', { class: 'fa-nota' }, S.cfg.tel ? `Se abre el chat con ${pareja()}: lo mandás vos.` : `Cargá el WhatsApp de ${pareja()} en Configuración › Familia para que se abra su chat directo.`),
+    nota(h, S.cfg.tel ? `Se abre el chat con ${pareja()}: lo mandás vos.` : `Cargá el WhatsApp de ${pareja()} en Configuración › Familia para que se abra su chat directo.`),
+  ].filter(Boolean), { quieto });
+}
+
+// ─────────────────────────────────────────────────────────────
+// Comidas: la semana (desayuno, almuerzo y cena) y los platos (principales, guarniciones, desayunos).
+// ─────────────────────────────────────────────────────────────
+const platos = (tipo, k = '') => S.comidas.filter(r => r.tipo === tipo && (tipo !== 'principal' || !k || r.momento === 'a' || r.momento === (k === 'c' ? 'n' : 'm')))
+  .sort((a, b) => a.n.localeCompare(b.n));
+let tipoPlatos = 'principal';
+function vistaComidas(ctx) {
+  const { h, molde: M } = ctx;
+  const sem = semana();
+  const repetir = async () => {
+    const ant = semana(sumar(S.inicio, -7));
+    if (!ant.some(d => MOMENTOS.some(([k]) => d.comidas[k].p))) { ctx.aviso('La semana pasada no tiene comidas cargadas'); return; }
+    for (let i = 0; i < 7; i++) await guardarDia(ctx, sumar(S.inicio, i), { comidas: structuredClone(ant[i].comidas) });
+    sincronizar(ctx); repintar(); ctx.aviso('Mismas comidas que la semana pasada');
+  };
+  const celda = (d, k, n) => h('button', { type: 'button', class: `fa-celda${d.fecha === hoyISO() ? ' hoy' : ''}`, title: `${n} del ${DIAS_LARGO[d.wd]}`, onclick: () => verDia(ctx, d) },
+    d.afuera[k].length >= 2 ? h('i', { class: 'fa-afuera' }, 'Afuera') : d.comidas[k].p ? [h('b', {}, `${S.comidas.find(r => r.n === d.comidas[k].p)?.comodin ? '★ ' : ''}${d.comidas[k].p}`), d.comidas[k].g.length ? h('small', {}, `con ${d.comidas[k].g.join(', ')}`) : null] : h('span', { class: 'suave' }, '+'));
+  const grilla = h('div', { class: 'fa-grilla' },
+    h('span'), ...sem.map(d => h('span', { class: `fa-gcab${d.fecha === hoyISO() ? ' hoy' : ''}` }, d.nombre, h('b', {}, String(d.num)))),
+    ...MOMENTOS.flatMap(([k, n]) => [h('span', { class: 'fa-gfila' }, n), ...sem.map(d => celda(d, k, n))]));
+  const p1 = M.panel({ titulo: 'Comidas de la semana', sub: 'Tocá una para elegir el plato, las guarniciones y quién come en casa', ancho: 8, alto: 4,
+    arriba: h('div', { class: 'fa-chips' }, h('button', { type: 'button', class: 'fa-chip', onclick: repetir }, '↻ Repetir las de la semana pasada')), cuerpo: grilla, claseCuerpo: 'fa-llena' });
+  const TIPOS = [['principal', 'Principales'], ['guarnicion', 'Guarniciones'], ['desayuno', 'Desayunos']];
+  const lista = platos(tipoPlatos);
+  const MOM = { m: 'almuerzo', n: 'cena', a: 'almuerzo o cena' };
+  const p2 = M.panel({ titulo: 'Platos', sub: 'Tocá uno para editarlo', enlace: { texto: 'Nuevo', alTocar: () => editarComida(ctx, null) }, ancho: 4, alto: 4,
+    arriba: h('div', { class: 'fa-chips' }, h('span', { class: 'seg-vis fa-seg' }, TIPOS.map(([v, t]) => h('button', { type: 'button', class: tipoPlatos === v ? 'activo' : '', onclick: () => { tipoPlatos = v; repintar(); } }, t))),
+      tipoPlatos === 'principal' && !S.comidas.some(r => r.comodin) ? h('button', { type: 'button', class: 'fa-chip', onclick: async () => { for (const n of COMODINES) await ctx.datos('comidas').crear({ n, tipo: 'principal', momento: 'a', comodin: true, antes: [] }); await recargar(ctx); } }, '+ Comodines sugeridos') : null),
+    cuerpo: lista.length ? lista.map(r => fila(h, { tit: r.n, sub: r.antes?.length ? r.antes.map(a => `${a.t} (${Number(a.dia) ? 'el día anterior' : 'el mismo día'}${a.hora ? `, ${a.hora}` : ''})`).join(' · ') : 'Nada para hacer antes',
+      der: r.comodin ? tag(h, '★ comodín', 'a') : r.tipo === 'principal' ? tag(h, MOM[r.momento] || '') : null, alTocar: () => editarComida(ctx, r), clase: 'chica' }))
+      : [nota(h, `Cargá tus ${TIPOS.find(x => x[0] === tipoPlatos)[1].toLowerCase()} con "Nuevo".`)] });
+  return { paneles: [p1, p2], filas: 4 };
+}
+
+function editarComida(ctx, r) {
+  const { h } = ctx;
+  const x = r ? structuredClone(r) : { n: '', tipo: tipoPlatos, momento: 'a', comodin: false, antes: [] };
+  const pintar = () => {
+    abrirDetalle(ctx, r ? 'Editar plato' : 'Nuevo plato', [
+      h('label', { class: 'fa-campo' }, h('small', {}, 'Nombre'), h('input', { class: 'fa-in', value: x.n, placeholder: x.tipo === 'guarnicion' ? 'Ej.: puré' : x.tipo === 'desayuno' ? 'Ej.: tostadas con queso' : 'Ej.: milanesas', oninput: (e) => { x.n = e.target.value; } })),
+      h('label', { class: 'fa-campo' }, h('small', {}, 'Tipo'), h('span', { class: 'seg-vis fa-seg' }, [['principal', 'Principal'], ['guarnicion', 'Guarnición'], ['desayuno', 'Desayuno']].map(([v, t]) => h('button', { type: 'button', class: x.tipo === v ? 'activo' : '', onclick: () => { x.tipo = v; pintar(); } }, t)))),
+      x.tipo === 'principal' ? h('label', { class: 'fa-campo' }, h('small', {}, 'Para'), h('span', { class: 'seg-vis fa-seg' }, [['m', 'Almuerzo'], ['n', 'Cena'], ['a', 'Cualquiera']].map(([v, t]) => h('button', { type: 'button', class: x.momento === v ? 'activo' : '', onclick: () => { x.momento = v; pintar(); } }, t)))) : null,
+      x.tipo === 'principal' ? h('label', { class: 'fa-check' }, h('input', { type: 'checkbox', checked: !!x.comodin, onchange: (e) => { x.comodin = e.target.checked; } }), 'Comodín: fácil y rápido para días complicados') : null,
+      h('h4', { class: 'fa-h4' }, 'Lo que hay que hacer antes'),
+      ...x.antes.map((a, i) => h('div', { class: 'fa-antes' },
+        h('input', { class: 'fa-in', value: a.t, placeholder: 'Ej.: descongelar', oninput: (e) => { a.t = e.target.value; } }),
+        h('select', { class: 'fa-in', onchange: (e) => { a.dia = Number(e.target.value); } }, h('option', { value: -1, selected: Number(a.dia) === -1 }, 'el día anterior'), h('option', { value: 0, selected: !Number(a.dia) }, 'el mismo día')),
+        h('input', { class: 'fa-in fa-in-hora', value: a.hora || '', placeholder: 'hora', onchange: (e) => { a.hora = horaOk(e.target.value) ? normHora(e.target.value) : ''; } }),
+        h('button', { type: 'button', class: 'fa-quitar', 'aria-label': 'Quitar', onclick: () => { x.antes.splice(i, 1); pintar(); } }, '×'))),
+      h('button', { type: 'button', class: 'fa-mas', onclick: () => { x.antes.push({ t: '', dia: -1, hora: '21:30' }); pintar(); } }, '+ Algo para hacer antes'),
+      h('div', { class: 'fa-botones' },
+        r ? h('button', { type: 'button', class: 'boton peligro', onclick: async () => { if (!await ctx.confirmar(`¿Borrar "${r.n}"?`, { si: 'Borrar', peligro: true })) return; await ctx.datos('comidas').actualizar(r.id, { borrado: true }); det?.cerrar(); await recargar(ctx); } }, 'Borrar') : h('span'),
+        h('button', { type: 'button', class: 'boton primario', onclick: async () => {
+          if (!x.n.trim()) { ctx.aviso('Poné el nombre'); return; }
+          const datos = { n: x.n.trim(), tipo: x.tipo, momento: x.tipo === 'principal' ? x.momento : 'a', comodin: x.tipo === 'principal' && !!x.comodin,
+            antes: x.antes.filter(a => a.t.trim()).map(a => ({ t: a.t.trim(), dia: Number(a.dia) || 0, hora: a.hora || '' })) };
+          if (r) {
+            await ctx.datos('comidas').actualizar(r.id, datos);
+            // Si cambió el nombre, los días que lo tenían siguen apuntando al mismo plato.
+            if (r.n !== datos.n) for (const f of S.dias) {
+              const cs = f.comidas || {}; let cambio = false; const nuevo = {};
+              for (const [k, c] of Object.entries(cs)) { nuevo[k] = { p: c.p === r.n ? (cambio = true, datos.n) : c.p, g: (c.g || []).map(g => (g === r.n ? (cambio = true, datos.n) : g)) }; }
+              if (cambio) await guardarDia(ctx, f.fecha, { comidas: nuevo });
+            }
+          } else await ctx.datos('comidas').crear(datos);
+          det?.cerrar(); await recargar(ctx); sincronizar(ctx);
+        } }, 'Guardar')),
+    ].filter(Boolean));
+  };
+  pintar();
+}
+
+// ─────────────────────────────────────────────────────────────
+// Cuidado (Axel): la semana con cómo es cada día (se cambia ahí), el jardín, los períodos,
+// los días sin jardín y las personas de confianza.
+// ─────────────────────────────────────────────────────────────
+function tarjetaCuidado(ctx, d) {
+  const { h } = ctx;
+  const J = S.cfg.jardin;
+  const hoy = d.fecha === hoyISO();
+  const linea = (et, q, hora, extra = '') => h('div', { class: 'fa-par' }, h('small', {}, `${et}${hora ? ` · ${corta(hora)}` : ''}`), h('span', { class: 'fa-quien' }, quienTag(h, q), extra ? h('small', {}, extra) : null));
+  const falta = [d.deja, d.retira, d.cuida].some(x => x === 'nadie');
+  return h('div', { class: `fa-dia${hoy ? ' fa-hoy' : ''}${falta ? ' fa-falta' : ''}${!d.hayJardin && d.esDiaJardin ? ' fa-sinj' : ''}`, role: 'button', tabindex: '0', title: 'Cambiar el cuidado de este día', onclick: () => verCuidado(ctx, d) },
+    h('div', { class: 'fa-dia-cab' }, h('b', {}, d.nombre), h('span', {}, String(d.num)), hoy ? tag(h, 'hoy', 'a') : null),
+    d.hayJardin ? h('div', { class: 'fa-par' }, h('small', {}, 'Jardín'), h('span', {}, `${corta(J.entrada)} a ${corta(J.salida)}`)) : h('div', { class: 'fa-par' }, h('small', {}, 'Sin jardín'), h('span', { class: 'fa-sinj-tx' }, porQue(d))),
+    d.hayJardin ? linea('Lo deja', d.deja, aHora(aMin(J.entrada) - J.viaje), textoSale(d, 'deja')) : null,
+    d.hayJardin ? linea('Lo retira', d.retira, aHora(aMin(J.salida) - J.viaje), textoSale(d, 'retira')) : null,
+    !d.hayJardin && d.cuida ? linea('Lo cuida', d.cuida, d.esDiaJardin || d.periodo ? J.entrada : '') : null,
+    !d.hayJardin && !d.cuida ? h('div', { class: 'fa-par' }, h('small', {}, 'Lo cuidan'), h('span', { class: 'suave' }, 'Están los dos')) : null,
+    h('div', { class: 'fa-dia-comidas' },
+      h('div', { class: 'fa-par' }, h('small', {}, `Trabajo ${pareja()}`), h('span', { class: d.turno.desde ? '' : 'suave' }, d.turno.desde ? `${corta(d.turno.desde)} a ${corta(d.turno.hasta)}` : (d.cargada ? 'No trabaja' : 'Sin cargar'))),
+      h('div', { class: 'fa-par' }, h('small', {}, 'Trabajo Matías'), h('span', { class: d.yo.desde ? '' : 'suave' }, d.yo.desde ? `${corta(d.yo.desde)} a ${corta(d.yo.hasta)}${d.yo.home ? ' · casa' : ''}` : 'No trabaja'))));
+}
+// El detalle de cuidado de un día: solo lo que define quién está con Axel.
+function verCuidado(ctx, d, quieto = false) {
+  verDelDetalle = verCuidado;
+  abrirDetalle(ctx, `Cuidado · ${DIAS_LARGO[d.wd]} ${d.num}`, [
+    jardinDe(ctx, d),
+    d.hayJardin ? quienDe(ctx, d, 'deja') : null,
+    d.hayJardin ? quienDe(ctx, d, 'retira') : null,
+    d.hayJardin ? null : quienDe(ctx, d, 'cuida'),
+    horasDe(ctx, d, 'pareja'),
+    horasDe(ctx, d, 'yo'),
+    nota(ctx.h, 'Quién lo deja o retira sale de los horarios de trabajo; si elegís a alguien a mano, manda eso.'),
+  ].filter(Boolean), { quieto });
+}
+let verDelDetalle = verDia;   // qué detalle se redibuja al cambiar algo (el del día o el de cuidado)
+
+function vistaCuidado(ctx) {
+  const { h, molde: M } = ctx;
+  const J = S.cfg.jardin, C = S.cfg;
+  const hoy = hoyISO();
+  const sem = semana();
+  const pSem = M.panel({ titulo: S.inicio === inicioSemana() ? 'Esta semana' : `Semana del ${fechaCorta(S.inicio)}`, sub: `Cómo es cada día con ${bebe()} · tocá uno para cambiarlo`, ancho: 12, alto: 2,
+    extra: h('span', { class: 'fa-ley' }, tag(h, 'Vos', 'a'), tag(h, pareja(), 'g'), tag(h, 'Otra persona', 'v'), tag(h, 'Falta alguien', 'r')),
+    cuerpo: h('div', { class: 'fa-semana' }, sem.map(x => tarjetaCuidado(ctx, x))), claseCuerpo: 'fa-llena' });
+  const guardar = async (cambios) => { await guardarConfig(ctx, cambios); sincronizar(ctx); repintar(); };
+  const hora = (v, alCambiar) => h('input', { class: 'fa-in fa-in-hora', value: v, inputmode: 'numeric', maxlength: 5, onchange: (e) => { if (horaOk(e.target.value)) alCambiar(normHora(e.target.value)); else { e.target.value = v; ctx.aviso('Escribí la hora así: 07:30'); } } });
+  const pJardin = M.panel({ titulo: 'Jardín', ancho: 3, alto: 2, cuerpo: [
+    h('div', { class: 'fa-chips' }, DIAS.map((x, i) => h('button', { type: 'button', class: `fa-chip${J.dias.includes(i) ? ' on' : ''}`, onclick: () => guardar({ jardin: { ...J, dias: J.dias.includes(i) ? J.dias.filter(z => z !== i) : [...J.dias, i].sort() } }) }, x))),
+    h('div', { class: 'fa-fila chica' }, h('span', { class: 'fa-tx' }, 'Entrada'), hora(J.entrada, (v) => guardar({ jardin: { ...J, entrada: v } }))),
+    h('div', { class: 'fa-fila chica' }, h('span', { class: 'fa-tx' }, 'Salida'), hora(J.salida, (v) => guardar({ jardin: { ...J, salida: v } }))),
+    h('div', { class: 'fa-fila chica' }, h('span', { class: 'fa-tx' }, 'Viaje (min)'), h('input', { class: 'fa-in fa-in-hora', value: String(J.viaje), inputmode: 'numeric', onchange: (e) => guardar({ jardin: { ...J, viaje: Math.max(0, Number(e.target.value) || 0) } }) })),
+    h('label', { class: 'fa-campo' }, h('small', {}, 'Si los dos pueden, lo hace…'), h('span', { class: 'seg-vis fa-seg' }, [['pareja', pareja()], ['vos', 'Vos'], ['alternar', 'Alternan']].map(([v, t]) =>
+      h('button', { type: 'button', class: C.siLosDos === v ? 'activo' : '', onclick: () => guardar({ siLosDos: v }) }, t))))] });
+  const pPer = M.panel({ titulo: 'Períodos', sub: 'Vacaciones, licencias…', enlace: { texto: '+ Período', alTocar: () => editarPeriodo(ctx, null) }, ancho: 3, alto: 2,
+    cuerpo: (() => { const l = S.periodos.filter(p => (p.hasta || p.desde) >= sumar(hoy, -30)).sort((a, b) => a.desde.localeCompare(b.desde));
+      return l.length ? l.map(p => fila(h, { tit: p.motivo || 'Vacaciones', sub: `${rango(p.desde, p.hasta || p.desde)} · ${p.cuida ? `lo cuida ${nombreDe(p.cuida)}` : 'según cada día'}`, alTocar: () => editarPeriodo(ctx, p), clase: 'chica' })) : [nota(h, 'Ninguno cargado.')]; })() });
+  const sinJ = [...Object.entries(S.feriados).map(([f, n]) => ({ f, n, auto: true })), ...S.sinclase.map(x => ({ f: x.fecha, n: x.motivo, auto: false, id: x.id }))]
+    .filter(x => x.f >= hoy).sort((a, b) => a.f.localeCompare(b.f)).slice(0, 8);
+  const pSinJ = M.panel({ titulo: 'Días sin jardín', sub: 'Feriados solos; días sin clase a mano', enlace: { texto: '+ Día', alTocar: () => agregarSinClase(ctx) }, ancho: 3, alto: 2,
+    cuerpo: sinJ.length ? sinJ.map(x => fila(h, { tit: x.n, sub: fechaLarga(x.f), der: x.auto ? tag(h, 'feriado') : h('button', { type: 'button', class: 'fa-quitar', title: 'Quitar', 'aria-label': `Quitar ${x.n}`, onclick: async (e) => { e.stopPropagation(); await ctx.datos('sinclase').actualizar(x.id, { borrado: true }); await recargar(ctx); sincronizar(ctx); } }, '×'), clase: 'chica' }))
+      : [nota(h, 'Ninguno a la vista.')] });
+  const pPersonas = M.panel({ titulo: 'Personas de confianza', sub: 'Para cuando ninguno de los dos puede', enlace: { texto: '+ Persona', alTocar: () => editarPersona(ctx, -1) }, ancho: 3, alto: 2,
+    cuerpo: C.personas.length ? C.personas.map((p, i) => fila(h, { izq: h('span', { class: 'fa-ic' }, ctx.icono('persona')), tit: p.n, sub: [p.parentesco, p.tel].filter(Boolean).join(' · '), alTocar: () => editarPersona(ctx, i), clase: 'chica' }))
+      : [nota(h, 'Abuelos, tíos, la niñera… con nombre, parentesco y teléfono.')] });
+  return { paneles: [pSem, pJardin, pPer, pSinJ, pPersonas], filas: 4 };
+}
+
+// ─────────────────────────────────────────────────────────────
+// Salud (Axel): ficha, lo que viene (controles, vacunas, turnos), visitas médicas, vacunas y crecimiento.
+// salud { tipo: control|vacuna|visita|medida, fecha, hora, titulo, medico, motivo, dijo, indicaciones, remedios, peso, altura, nota }
+// ─────────────────────────────────────────────────────────────
+function graficoCrecimiento(h, pts, unidad) {
+  if (pts.length < 2) return nota(h, pts.length ? `Último: ${String(pts[0][1]).replace('.', ',')} ${unidad}. Con otro dato ya se ve la línea.` : 'Todavía sin datos.');
+  const W = 300, H = 90, xs = pts.map((_, i) => 8 + i * ((W - 16) / (pts.length - 1)));
+  const vs = pts.map(p => p[1]), mn = Math.min(...vs), mx = Math.max(...vs), y = (v) => H - 14 - (mx === mn ? 0.5 : (v - mn) / (mx - mn)) * (H - 28);
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('class', 'fa-graf');
+  const linea = document.createElementNS(ns, 'polyline'); linea.setAttribute('points', pts.map((p, i) => `${xs[i]},${y(p[1])}`).join(' ')); svg.append(linea);
+  pts.forEach((p, i) => { const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', xs[i]); c.setAttribute('cy', y(p[1])); c.setAttribute('r', 3); svg.append(c);
+    if (i === pts.length - 1 || i === 0) { const t = document.createElementNS(ns, 'text'); t.setAttribute('x', xs[i]); t.setAttribute('y', y(p[1]) - 7); t.setAttribute('text-anchor', i ? 'end' : 'start'); t.textContent = `${String(p[1]).replace('.', ',')} ${unidad}`; svg.append(t); } });
+  return h('div', {}, svg, h('small', { class: 'fa-graf-pie' }, `${fechaMes(pts[0][0])} → ${fechaMes(pts.at(-1)[0])}`));
+}
+function vistaSalud(ctx) {
+  const { h, molde: M } = ctx;
+  const hoy = hoyISO();
+  const Sd = S.cfg.salud || {};
+  const pFicha = M.panel({ titulo: 'Ficha', sub: 'Lo que hay que tener a mano', enlace: { texto: 'Editar', alTocar: () => editarFicha(ctx) }, ancho: 3, alto: 2,
+    cuerpo: [['Pediatra', [Sd.pediatra, Sd.telPediatra].filter(Boolean).join(' · ')], ['Obra social', [Sd.obra, Sd.afiliado].filter(Boolean).join(' · ')], ['Grupo sanguíneo', Sd.sangre], ['Alergias', Sd.alergias], ['Notas', Sd.notas]]
+      .map(([t, v]) => fila(h, { tit: v || '—', sub: t, clase: 'chica' })) });
+  const futuros = S.salud.filter(x => ['control', 'vacuna', 'turno'].includes(x.tipo) && x.fecha >= hoy).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const pProx = M.panel({ titulo: 'Lo que viene', sub: 'Controles, vacunas y turnos: te llegan a Tareas el día que tocan', enlace: { texto: '+ Agendar', alTocar: () => editarSalud(ctx, null, 'control') }, ancho: 3, alto: 2,
+    cuerpo: futuros.length ? futuros.map(x => fila(h, { tit: x.titulo || x.tipo, sub: `${fechaLarga(x.fecha)}${x.hora ? ` · ${corta(x.hora)}` : ''}`, der: tag(h, x.tipo, x.tipo === 'vacuna' ? 'v' : 'a'), alTocar: () => editarSalud(ctx, x), clase: 'chica' })) : [nota(h, 'Nada agendado.')] });
+  const visitas = S.salud.filter(x => x.tipo === 'visita' || x.tipo === 'nota' || (x.tipo === 'control' && x.fecha < hoy)).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const pVis = M.panel({ titulo: 'Visitas médicas', sub: 'Qué pasó, qué dijo el médico y qué indicó', enlace: { texto: '+ Visita', alTocar: () => editarSalud(ctx, null, 'visita') }, ancho: 6, alto: 2,
+    cuerpo: visitas.length ? visitas.map(x => fila(h, { tit: `${x.motivo || x.titulo || 'Consulta'}${x.medico ? ` · ${x.medico}` : ''}`, sub: [fechaLarga(x.fecha), x.dijo || x.nota, x.indicaciones, x.remedios ? `Remedios: ${x.remedios}` : ''].filter(Boolean).join(' · '), alTocar: () => editarSalud(ctx, x), clase: 'chica' }))
+      : [nota(h, 'Anotá cada consulta: guardia, pediatra, especialista.')] });
+  const vacunas = S.salud.filter(x => x.tipo === 'vacuna' && x.fecha < hoy).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const pVac = M.panel({ titulo: 'Vacunas aplicadas', enlace: { texto: '+ Vacuna', alTocar: () => editarSalud(ctx, null, 'vacuna') }, ancho: 3, alto: 2,
+    cuerpo: vacunas.length ? vacunas.map(x => fila(h, { tit: x.titulo || 'Vacuna', sub: `${fechaLarga(x.fecha)}${x.nota ? ` · ${x.nota}` : ''}`, alTocar: () => editarSalud(ctx, x), clase: 'chica' })) : [nota(h, 'Ninguna anotada todavía.')] });
+  const medidas = S.salud.filter(x => x.tipo === 'medida' || x.peso || x.altura).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const pes = medidas.filter(x => Number(x.peso)).map(x => [x.fecha, Number(x.peso)]), alt = medidas.filter(x => Number(x.altura)).map(x => [x.fecha, Number(x.altura)]);
+  const pCre = M.panel({ titulo: 'Crecimiento', sub: 'Peso y altura en cada control', enlace: { texto: '+ Medida', alTocar: () => editarSalud(ctx, null, 'medida') }, ancho: 6, alto: 2,
+    cuerpo: h('div', { class: 'fa-crec' }, h('div', {}, h('h4', { class: 'fa-h4' }, 'Peso'), graficoCrecimiento(h, pes, 'kg')), h('div', {}, h('h4', { class: 'fa-h4' }, 'Altura'), graficoCrecimiento(h, alt, 'cm'))) });
+  return { paneles: [pFicha, pProx, pVis, pVac, pCre], filas: 4 };
+}
+
+function editarPeriodo(ctx, p) {
+  const { h } = ctx;
+  const x = p ? { ...p } : { desde: hoyISO(), hasta: sumar(hoyISO(), 14), motivo: 'Vacaciones del jardín', cuida: '' };
+  const opciones = [['', 'Según cada día'], ['vos', 'Matías'], ['pareja', pareja()], ...S.cfg.personas.map(q => [`esp:${q.n}`, q.n])];
+  const sel = h('select', { class: 'fa-in' }, opciones.map(([v, t]) => h('option', { value: v, selected: x.cuida === v }, t)));
+  const de = h('input', { type: 'date', class: 'fa-in', value: x.desde }), a = h('input', { type: 'date', class: 'fa-in', value: x.hasta }), m = h('input', { class: 'fa-in', value: x.motivo, placeholder: 'Ej.: vacaciones de verano' });
+  abrirDetalle(ctx, p ? 'Período' : 'Nuevo período', [
+    nota(h, `En esos días no hay jardín. Si elegís quién cuida a ${bebe()}, vale para todo el período (cada día se puede cambiar igual).`),
+    h('label', { class: 'fa-campo' }, h('small', {}, 'Motivo'), m), h('label', { class: 'fa-campo' }, h('small', {}, 'Desde'), de), h('label', { class: 'fa-campo' }, h('small', {}, 'Hasta'), a),
+    h('label', { class: 'fa-campo' }, h('small', {}, 'Quién lo cuida'), sel),
+    h('div', { class: 'fa-botones' },
+      p ? h('button', { type: 'button', class: 'boton peligro', onclick: async () => { await ctx.datos('periodos').actualizar(p.id, { borrado: true }); det?.cerrar(); await recargar(ctx); sincronizar(ctx); } }, 'Borrar') : h('span'),
+      h('button', { type: 'button', class: 'boton primario', onclick: async () => {
+        if (!de.value) return;
+        const datos = { desde: de.value, hasta: a.value && a.value >= de.value ? a.value : de.value, motivo: m.value.trim() || 'Vacaciones', cuida: sel.value };
+        if (p) await ctx.datos('periodos').actualizar(p.id, datos); else await ctx.datos('periodos').crear(datos);
+        det?.cerrar(); await recargar(ctx); sincronizar(ctx);
+      } }, 'Guardar')),
+  ]);
+}
+
+function editarPersona(ctx, i) {
+  const { h } = ctx;
+  const p = i >= 0 ? S.cfg.personas[i] : { n: '', parentesco: '', tel: '' };
+  const n = h('input', { class: 'fa-in', value: p.n, placeholder: 'Ej.: Marta' }), pa = h('input', { class: 'fa-in', value: p.parentesco || '', placeholder: 'Ej.: abuela' }), t = h('input', { class: 'fa-in', value: p.tel || '', inputmode: 'tel', placeholder: '+54 9 11 …' });
+  abrirDetalle(ctx, i >= 0 ? p.n : 'Nueva persona de confianza', [
+    h('label', { class: 'fa-campo' }, h('small', {}, 'Nombre'), n), h('label', { class: 'fa-campo' }, h('small', {}, 'Parentesco'), pa), h('label', { class: 'fa-campo' }, h('small', {}, 'Teléfono'), t),
+    p.tel ? h('a', { class: 'fa-boton-wa', href: linkWhatsApp('', p.tel), target: '_blank', rel: 'noopener' }, ctx.icono('mensaje'), `Escribirle a ${p.n}`) : null,
+    h('div', { class: 'fa-botones' },
+      i >= 0 ? h('button', { type: 'button', class: 'boton peligro', onclick: async () => { await guardarConfig(ctx, { personas: S.cfg.personas.filter((_, j) => j !== i) }); det?.cerrar(); repintar(); } }, 'Borrar') : h('span'),
+      h('button', { type: 'button', class: 'boton primario', onclick: async () => {
+        if (!n.value.trim()) { ctx.aviso('Poné el nombre'); return; }
+        const nueva = { n: n.value.trim(), parentesco: pa.value.trim(), tel: t.value.trim() };
+        const personas = [...S.cfg.personas]; if (i >= 0) personas[i] = nueva; else personas.push(nueva);
+        await guardarConfig(ctx, { personas }); det?.cerrar(); repintar();
+      } }, 'Guardar')),
   ].filter(Boolean));
 }
 
-async function vistaSemana(ctx) {
-  const { h, molde: M } = ctx;
-  const sem = semana();
-  const J = S.cfg.jardin;
-  const esta = S.lunes === lunesDe();
-  const p1 = M.panel({ titulo: esta ? 'Esta semana' : `Semana del ${sem[0].num}`, sub: `${sem[0].num} al ${sem[6].num} · jardín ${corta(J.entrada)} a ${corta(J.salida)} · tocá un día para sus horarios y su mensaje`, ancho: 8, alto: 3,
-    enlace: { texto: 'Horario del jardín', href: '#/ajustes/familia' },
-    extra: h('span', { class: 'fa-ley' }, tag(h, 'Vos', 'a'), tag(h, pareja(), 'g'), tag(h, 'Caso especial', 'v'), tag(h, 'Falta alguien', 'r')),
-    cuerpo: h('div', { class: 'fa-semana' }, sem.map(x => tarjetaDia(ctx, x))), claseCuerpo: 'fa-llena' });
+function editarFicha(ctx) {
+  const { h } = ctx;
+  const Sd = { ...(S.cfg.salud || {}) };
+  const campos = [['pediatra', 'Pediatra'], ['telPediatra', 'Teléfono del pediatra'], ['obra', 'Obra social'], ['afiliado', 'N.º de afiliado'], ['sangre', 'Grupo sanguíneo'], ['alergias', 'Alergias'], ['notas', 'Notas']];
+  const ins = Object.fromEntries(campos.map(([k]) => [k, h('input', { class: 'fa-in', value: Sd[k] || '' })]));
+  abrirDetalle(ctx, `Salud de ${bebe()}`, [...campos.map(([k, t]) => h('label', { class: 'fa-campo' }, h('small', {}, t), ins[k])),
+    h('div', { class: 'fa-botones' }, h('span'), h('button', { type: 'button', class: 'boton primario', onclick: async () => {
+      await guardarConfig(ctx, { salud: Object.fromEntries(campos.map(([k]) => [k, ins[k].value.trim()])) }); det?.cerrar(); repintar();
+    } }, 'Guardar'))]);
+}
 
-  // Lo que se pide a otros módulos va llegando: cada panel se completa cuando lo tiene.
-  const cRev = h('div', {}, h('p', { class: 'fa-nota' }, 'Cargando…'));
-  const cGas = h('div', {}, h('p', { class: 'fa-nota' }, 'Cargando…'));
-  const cHab = h('div', {}, h('p', { class: 'fa-nota' }, 'Cargando…'));
-  pedir(ctx, 'revision-ultima', {}).then(R => {
-    if (!R) { cRev.replaceChildren(h('p', { class: 'fa-nota' }, 'Todavía no hiciste ninguna revisión. Se hace el viernes desde Tareas › Semana › Revisión.')); return; }
-    cRev.replaceChildren(h('div', { class: 'fa-rev-top' }, h('b', {}, `${R.sistema} %`), h('span', {}, `seguiste el sistema (semana del ${Number(R.lunes.slice(8))})`)),
-      h('div', { class: 'fa-rev-sec' }, (R.sectores || []).map(([n, v]) => h('div', {}, h('small', {}, n), h('span', { class: 'fa-mini' }, h('i', { style: `width:${v || 0}%` })), h('b', {}, `${v ?? '—'} %`)))),
-      ...[['Funcionó', R.funciono, 'v'], ['No funcionó', R.noFunciono, 'r'], ['Esta semana cambiás', R.cambio, 'a']].map(([t, x, c]) => h('div', { class: `fa-rev-q ${c}` }, h('small', {}, t), h('span', {}, x || '—'))));
-  });
-  pedir(ctx, 'gastos-por-persona', { desde: S.lunes, hasta: sumar(S.lunes, 6) }).then(G => {
-    if (!G) { cGas.replaceChildren(h('p', { class: 'fa-nota' }, 'Finanzas no está disponible.')); return; }
-    const tot = (G.vos || 0) + (G.pareja || 0) + (G.familia || 0);
-    cGas.replaceChildren(h('div', { class: 'fa-totales chico' }, [['vos', 'Vos', 'a'], ['pareja', pareja(), 'g'], ['familia', 'Familia', 'v']].map(([k, n, c]) => h('div', { class: `fa-total ${c}` }, h('small', {}, n), h('b', {}, plata(G[k]))))),
-      tot ? h('div', { class: 'fa-barra' }, [['vos', 'a'], ['pareja', 'g'], ['familia', 'v']].map(([k, c]) => h('span', { class: c, style: `flex:${G[k] || 0}` }))) : h('p', { class: 'fa-nota' }, 'Sin gastos esta semana.'));
-  });
-  pedir(ctx, 'habitos-de-area', { nombre: 'Familia' }, []).then(L => {
-    cHab.replaceChildren(...(L?.length ? L.map(x => h('div', { class: 'fa-hab' }, h('span', { class: 'fa-tx' }, x.titulo, h('small', {}, x.racha ? `racha de ${x.racha} día${x.racha > 1 ? 's' : ''}` : 'sin racha')),
-      h('span', { class: 'fa-puntos' }, x.dias.map(v => h('i', { class: v ? 'si' : 'no' })))))
-      : [h('p', { class: 'fa-nota' }, 'Los hábitos de la familia son tareas del área Familia que se repiten, con "Es un hábito" marcado.')]));
-  });
-  const p2 = M.panel({ titulo: 'Resumen del viernes', ancho: 4, alto: 1, cuerpo: cRev });
-  const pCom = panelComidas(ctx, 4, 1);
-  const p3 = M.panel({ titulo: 'Gastos de la semana', sub: 'Se cargan en Finanzas', enlace: { texto: 'Finanzas', href: '#/finanzas' }, ancho: 4, alto: 1, cuerpo: cGas });
-  const p4 = M.panel({ titulo: 'Hábitos de la familia', sub: 'Se marcan solos al completar su tarea', ancho: 4, alto: 1, cuerpo: cHab });
-
-  const hoy = hoyISO();
-  const sinJardin = [...Object.entries(S.feriados).map(([f, n]) => ({ f, n, auto: true })), ...S.sinclase.map(x => ({ f: x.fecha, n: x.motivo, auto: false, id: x.id }))]
-    .filter(x => x.f >= hoy).sort((a, b) => a.f.localeCompare(b.f)).slice(0, 6);
-  const p5 = M.panel({ titulo: 'Días sin jardín', sub: 'Los feriados llegan solos; los días sin clase los cargás vos', enlace: { texto: 'Agregar', alTocar: () => agregarSinClase(ctx) }, ancho: 4, alto: 1,
-    cuerpo: sinJardin.length ? sinJardin.map(x => fila(h, { tit: x.n, sub: fechaLarga(x.f), der: x.auto ? tag(h, 'feriado') : h('button', { type: 'button', class: 'fa-quitar', title: 'Quitar', 'aria-label': `Quitar ${x.n}`, onclick: async (e) => { e.stopPropagation(); await ctx.datos('sinclase').actualizar(x.id, { borrado: true }); await recargar(ctx); } }, '×'), clase: 'chica' }))
-      : [h('p', { class: 'fa-nota' }, 'Ninguno a la vista.')] });
-  const tareas = tareasDeFamilia().filter(x => !x.clave.includes(':msj:') && x.fecha <= sumar(S.lunes, 6) && x.fecha >= S.lunes);
-  const p6 = M.panel({ titulo: 'Ya está en Tareas', sub: `${tareas.length} cosa${tareas.length === 1 ? '' : 's'} te toca${tareas.length === 1 ? '' : 'n'} esta semana, con lo que hay que preparar antes de comer`, enlace: { texto: 'Ver', href: '#/tareas/proximos' }, ancho: 4, alto: 1,
-    cuerpo: tareas.length ? tareas.map(x => fila(h, { tit: x.titulo, sub: `${DIAS[(new Date(`${x.fecha}T12:00`).getDay() + 6) % 7]} ${Number(x.fecha.slice(8))}${x.hora ? ` · ${x.hora}` : ''}`, clase: 'chica' }))
-      : [h('p', { class: 'fa-nota' }, 'Esta semana no te toca nada de la familia.')] });
-  return { paneles: [p1, p2, pCom, p3, p4, p5, p6], filas: 4 };
+function editarSalud(ctx, x, tipoNuevo = 'control') {
+  const { h } = ctx;
+  const v = x ? { ...x, tipo: x.tipo === 'nota' ? 'visita' : x.tipo } : { tipo: tipoNuevo, fecha: hoyISO(), hora: '', titulo: '', medico: '', motivo: '', dijo: '', indicaciones: '', remedios: '', peso: '', altura: '', nota: '' };
+  const TIPOS = [['control', 'Control'], ['turno', 'Turno'], ['vacuna', 'Vacuna'], ['visita', 'Visita médica'], ['medida', 'Peso y altura']];
+  const campo = (et, k, ph = '', tipo = 'input') => h('label', { class: 'fa-campo' }, h('small', {}, et), h(tipo, { class: 'fa-in', value: tipo === 'input' ? v[k] || '' : null, rows: tipo === 'textarea' ? 2 : null, placeholder: ph, oninput: (e) => { v[k] = e.target.value; } }, tipo === 'textarea' ? v[k] || '' : null));
+  const pintar = () => {
+    abrirDetalle(ctx, x ? 'Salud de ' + bebe() : 'Agregar', [
+      h('label', { class: 'fa-campo' }, h('small', {}, 'Qué es'), h('div', { class: 'fa-chips' }, TIPOS.map(([k, t]) => h('button', { type: 'button', class: `fa-chip${v.tipo === k ? ' on' : ''}`, onclick: () => { v.tipo = k; pintar(); } }, t)))),
+      h('label', { class: 'fa-campo' }, h('small', {}, 'Fecha'), h('input', { type: 'date', class: 'fa-in', value: v.fecha, onchange: (e) => { v.fecha = e.target.value; } })),
+      ['control', 'turno', 'vacuna'].includes(v.tipo) ? h('label', { class: 'fa-campo' }, h('small', {}, 'Hora (opcional)'), h('input', { class: 'fa-in fa-in-hora', value: v.hora || '', placeholder: '10:30', onchange: (e) => { v.hora = horaOk(e.target.value) ? normHora(e.target.value) : ''; } })) : null,
+      ['control', 'turno', 'vacuna'].includes(v.tipo) ? campo('Qué', 'titulo', v.tipo === 'vacuna' ? 'Ej.: triple viral' : v.tipo === 'turno' ? 'Ej.: oftalmólogo' : 'Ej.: control de los 18 meses') : null,
+      ['control', 'turno', 'visita'].includes(v.tipo) ? campo('Médico o especialidad', 'medico', 'Ej.: Dra. Gómez (pediatra)') : null,
+      v.tipo === 'visita' ? campo('Motivo', 'motivo', 'Ej.: fiebre, guardia') : null,
+      ['control', 'visita'].includes(v.tipo) ? campo('Qué dijo', 'dijo', 'Diagnóstico o lo que comentó', 'textarea') : null,
+      ['control', 'visita'].includes(v.tipo) ? campo('Indicaciones', 'indicaciones', 'Qué hay que hacer', 'textarea') : null,
+      v.tipo === 'visita' ? campo('Remedios', 'remedios', 'Ej.: ibuprofeno cada 8 h por 3 días') : null,
+      ['control', 'medida'].includes(v.tipo) ? h('div', { class: 'fa-dos' }, campo('Peso (kg)', 'peso', '11,2'), campo('Altura (cm)', 'altura', '82')) : null,
+      v.tipo === 'vacuna' ? campo('Nota', 'nota', 'Ej.: sin fiebre después') : null,
+      h('div', { class: 'fa-botones' },
+        x ? h('button', { type: 'button', class: 'boton peligro', onclick: async () => { await ctx.datos('salud').actualizar(x.id, { borrado: true }); det?.cerrar(); await recargar(ctx); sincronizar(ctx); } }, 'Borrar') : h('span'),
+        h('button', { type: 'button', class: 'boton primario', onclick: async () => {
+          if (!v.fecha) return;
+          const num = (n) => Number(String(n || '').replace(',', '.')) || '';
+          const datos = { tipo: v.tipo, fecha: v.fecha, hora: ['control', 'turno', 'vacuna'].includes(v.tipo) ? v.hora || '' : '', titulo: (v.titulo || '').trim(), medico: (v.medico || '').trim(), motivo: (v.motivo || '').trim(),
+            dijo: (v.dijo || '').trim(), indicaciones: (v.indicaciones || '').trim(), remedios: (v.remedios || '').trim(), peso: num(v.peso), altura: num(v.altura), nota: (v.nota || '').trim() };
+          if (x) await ctx.datos('salud').actualizar(x.id, datos); else await ctx.datos('salud').crear(datos);
+          det?.cerrar(); await recargar(ctx); sincronizar(ctx);
+        } }, 'Guardar')),
+    ].filter(Boolean));
+  };
+  pintar();
 }
 
 function agregarSinClase(ctx) {
@@ -430,79 +734,100 @@ function agregarSinClase(ctx) {
     } }, 'Guardar')]);
 }
 
-const opcionesComida = (k) => S.comidas.filter(r => r.momento === 'a' || r.momento === (k ? 'n' : 'm'));
-// ── Comidas: elegir las de la semana, lo que hay que hacer antes y el listado de todas ──
-function panelComidas(ctx, ancho, alto) {
+// ─────────────────────────────────────────────────────────────
+// Tareas y hábitos: las de Paula (se tildan acá), las tuyas de Familia y los hábitos familiares.
+// ─────────────────────────────────────────────────────────────
+function vistaTareas(ctx) {
   const { h, molde: M } = ctx;
-  const MOM = { m: 'almuerzo', n: 'cena', a: 'cualquiera' };
-  const repetir = async () => { const ant = semanaDe(sumar(S.lunes, -7)); if (!ant?.menu) { ctx.aviso('La semana pasada no tiene comidas cargadas'); return; } await guardarSemana(ctx, S.lunes, { menu: ant.menu.map(x => [...x]) }); sincronizar(ctx); repintar(); ctx.aviso('Mismas comidas que la semana pasada'); };
-  return M.panel({ titulo: 'Todas las comidas', sub: `${S.comidas.length} en el listado · tocá una para editarla`, enlace: { texto: 'Nueva', alTocar: () => editarComida(ctx, null) }, ancho, alto,
-    arriba: h('div', { class: 'fa-chips' },
-      h('button', { type: 'button', class: 'fa-chip', onclick: repetir }, '↻ Repetir las comidas de la semana pasada'),
-      S.comidas.some(r => r.comodin) ? null : h('button', { type: 'button', class: 'fa-chip', onclick: async () => { for (const n of COMODINES) await ctx.datos('comidas').crear({ n, momento: 'a', comodin: true, antes: [] }); await recargar(ctx); } }, '+ Comodines sugeridos')),
-    cuerpo: S.comidas.length ? [...S.comidas].sort((a, b) => Number(!!a.comodin) - Number(!!b.comodin) || a.n.localeCompare(b.n)).map(r => fila(h, { tit: r.n, sub: r.antes?.length ? r.antes.map(a => `${a.t} (${Number(a.dia) ? 'el día anterior' : 'el mismo día'}${a.hora ? `, ${a.hora}` : ''})`).join(' · ') : 'No hay que hacer nada antes',
-      der: r.comodin ? tag(h, '★ comodín', 'a') : tag(h, MOM[r.momento] || 'cualquiera'), alTocar: () => editarComida(ctx, r), clase: 'chica' }))
-      : [h('p', { class: 'fa-nota' }, 'Cargá las comidas que suelen hacer con "Nueva".')] });
+  const nueva = () => pedir(ctx, 'nueva-tarea', { area: 'Familia', para: 'pareja' });
+  const tildar = async (t) => { await pedir(ctx, 'tarea-completar', { id: t.id }); await recargar(ctx); sincronizar(ctx); };
+  const filaP = (t) => h('div', { class: `fa-fila fa-tarea${t.hecha ? ' hecha' : ''}` },
+    h('button', { type: 'button', class: 'fa-ck', 'aria-label': t.hecha ? `Reabrir "${t.titulo}"` : `Completar "${t.titulo}"`, onclick: () => tildar(t) }),
+    h('button', { type: 'button', class: 'fa-tx fa-link', onclick: () => pedir(ctx, 'abrir-tarea', { id: t.id }) }, t.titulo, h('small', {}, t.fecha ? `${fechaLarga(t.fecha)}${t.hora ? ` · ${horaTxt(t.hora)}` : ''}` : 'Sin fecha: sale en todos sus mensajes')));
+  const pend = S.paraPaula.filter(t => !t.hecha), hechas = S.paraPaula.filter(t => t.hecha);
+  const pPaula = M.panel({ titulo: `Tareas de ${pareja()}`, sub: 'No salen en tus listas: van en su mensaje del día (las sin fecha siempre, las con fecha ese día)', enlace: { texto: `+ Tarea para ${pareja()}`, alTocar: nueva }, ancho: 6, alto: 4,
+    cuerpo: [...(pend.length ? pend.map(filaP) : [nota(h, `Nada pendiente. También podés cargarlas en Tareas, eligiendo Destinatario: ${pareja()}.`)]),
+      hechas.length ? h('h4', { class: 'fa-h4' }, 'Hechas hoy') : null, ...hechas.map(filaP)].filter(Boolean) });
+  const cMias = cargando(h), cHab = cargando(h);
+  pedir(ctx, 'tareas-de-area', { nombre: 'Familia' }, []).then(L => cMias.replaceChildren(...(L?.length ? L.slice(0, 12).map(t => fila(h, { tit: t.titulo, sub: [t.carpeta, t.fecha ? fechaCorta(t.fecha) : ''].filter(Boolean).join(' · '), alTocar: () => pedir(ctx, 'abrir-tarea', { id: t.id }), clase: 'chica' })) : [nota(h, 'No tenés tareas de Familia pendientes.')])));
+  pedir(ctx, 'habitos-de-area', { nombre: 'Familia' }, []).then(L => cHab.replaceChildren(...(L?.length ? L.map(x => h('div', { class: 'fa-hab' }, h('span', { class: 'fa-tx' }, x.titulo, h('small', {}, x.racha ? `racha de ${x.racha} día${x.racha > 1 ? 's' : ''}` : 'sin racha')),
+    h('span', { class: 'fa-puntos' }, x.dias.map(v => h('i', { class: v ? 'si' : 'no' })))))
+    : [nota(h, 'Los hábitos de la familia son tareas del área Familia que se repiten, con "Es un hábito" marcado.')])));
+  const pMias = M.panel({ titulo: 'Tus tareas de Familia', enlace: { texto: 'Tareas', href: '#/tareas' }, ancho: 6, alto: 2, cuerpo: cMias });
+  const pHab = M.panel({ titulo: 'Hábitos de la familia', sub: 'Se marcan solos al completar su tarea', ancho: 6, alto: 2, cuerpo: cHab });
+  return { paneles: [pPaula, pMias, pHab], filas: 4 };
 }
 
-function elegirPlato(ctx, d, k, lista) {
-  const { h } = ctx;
-  const elegir = async (n) => {
-    const menu = (semanaDe(d.lunes)?.menu || Array.from({ length: 7 }, () => ['', ''])).map(x => [...x]);
-    menu[d.i][k] = n;
-    await guardarSemana(ctx, d.lunes, { menu });
-    sincronizar(ctx); det?.cerrar(); repintar();
-  };
-  abrirDetalle(ctx, `${k ? 'Cena' : 'Almuerzo'} del ${DIAS_LARGO[d.i]} ${d.num}`, [
-    h('h4', { class: 'fa-h4' }, '¿Quién come en casa?'),
-    ...[['vos', 'Matías'], ['pareja', pareja()]].map(([q, n]) => {
-      const afuera = comeAfuera(d.lunes, d.i, k, q), clave = `${d.i}-${k}-${q}`;
-      const manual = semanaDe(d.lunes)?.manual?.[clave];
-      return h('div', { class: 'fa-fila' }, h('span', { class: 'fa-tx' }, n, h('small', {}, manual ? 'lo cambiaste a mano' : 'según su horario de trabajo')),
-        h('span', { class: 'seg-vis fa-seg' }, [['casa', 'Casa'], ['afuera', 'Afuera']].map(([v, t]) => h('button', { type: 'button', class: (v === 'afuera') === afuera ? 'activo' : '',
-          onclick: async () => { await guardarSemana(ctx, d.lunes, { manual: { ...(semanaDe(d.lunes)?.manual || {}), [clave]: v } }); sincronizar(ctx); await repintar(); elegirPlato(ctx, semana(d.lunes)[d.i], k, lista); } }, t))));
-    }),
-    h('p', { class: 'fa-nota' }, d.afuera[k].length >= 2 ? 'Nadie come en casa: no se prepara nada ni se crean tareas.' : 'Lo que haya que hacer antes se agrega solo a Tareas.'),
-    S.comidas.some(r => r.comodin) ? h('h4', { class: 'fa-h4' }, '¿Día complicado?') : null,
-    h('div', { class: 'fa-comodines' }, S.comidas.filter(r => r.comodin).map(r => h('button', { type: 'button', class: `fa-chip${r.n === d.menu[k] ? ' on' : ''}`, onclick: () => elegir(r.n) }, `★ ${r.n}`))),
-    h('h4', { class: 'fa-h4' }, 'Qué se come'),
-    ...lista.filter(r => !r.comodin).map(r => fila(h, { tit: r.n, sub: r.antes?.length ? r.antes.map(a => a.t).join(' · ') : 'Nada antes', der: r.n === d.menu[k] ? tag(h, 'elegida', 'a') : null, alTocar: () => elegir(r.n) })),
-    d.menu[k] ? h('button', { type: 'button', class: 'fa-mas', onclick: () => elegir('') }, 'Sacar la comida de este día') : null,
-    lista.some(r => !r.comodin) ? null : h('p', { class: 'fa-nota' }, 'Todavía no hay comidas para este momento: cargalas en "Todas las comidas".'),
-  ]);
+// ─────────────────────────────────────────────────────────────
+// Gastos: cuánto gastó cada uno (vos, Paula, la familia) en la semana y en el mes. Se cargan en Finanzas.
+// ─────────────────────────────────────────────────────────────
+function totalesGastos(h, G) {
+  if (!G) return [nota(h, 'Finanzas no está disponible.')];
+  const tot = (G.vos || 0) + (G.pareja || 0) + (G.familia || 0);
+  return [h('div', { class: 'fa-totales chico' }, [['vos', 'Vos', 'a'], ['pareja', pareja(), 'g'], ['familia', 'Familia', 'v']].map(([k, n, c]) => h('div', { class: `fa-total ${c}` }, h('small', {}, n), h('b', {}, plata(G[k]))))),
+    tot ? h('div', { class: 'fa-barra' }, [['vos', 'a'], ['pareja', 'g'], ['familia', 'v']].map(([k, c]) => h('span', { class: c, style: `flex:${G[k] || 0}` }))) : nota(h, 'Sin gastos.')];
+}
+// El análisis sale de la lista de gastos de Finanzas de los últimos 6 meses (vos, Paula y la familia).
+function vistaGastos(ctx) {
+  const { h, molde: M } = ctx;
+  const hoy = hoyISO(), mes = `${hoy.slice(0, 7)}-01`;
+  const mesAnt = (() => { const f = new Date(`${mes}T12:00`); f.setMonth(f.getMonth() - 1); return iso(f); })();
+  const hace6 = (() => { const f = new Date(`${mes}T12:00`); f.setMonth(f.getMonth() - 5); return iso(f); })();
+  const cSem = cargando(h), cMes = cargando(h), c6 = cargando(h), cCat = cargando(h), cTop = cargando(h);
+  pedir(ctx, 'gastos-por-persona', { desde: S.inicio, hasta: sumar(S.inicio, 6) }).then(G => cSem.replaceChildren(...totalesGastos(h, G)));
+  pedir(ctx, 'gastos-por-persona', { desde: mes, hasta: hoy }).then(G => cMes.replaceChildren(...totalesGastos(h, G)));
+  const COL = { vos: 'a', pareja: 'g', familia: 'v' };
+  pedir(ctx, 'gastos-lista', { desde: hace6, hasta: hoy, de: ['vos', 'pareja', 'familia'] }, null).then(L => {
+    if (L === null) { for (const c of [c6, cCat, cTop]) c.replaceChildren(nota(h, 'Finanzas no está disponible.')); return; }
+    // Seis meses: una barra por mes, partida en vos / Paula / familia.
+    const meses = Array.from({ length: 6 }, (_, i) => { const f = new Date(`${hace6}T12:00`); f.setMonth(f.getMonth() + i); return iso(f).slice(0, 7); });
+    const porMes = meses.map(m => { const r = { m, vos: 0, pareja: 0, familia: 0 }; for (const x of L.filter(y => y.fecha.startsWith(m))) r[x.de] += x.importe; r.tot = r.vos + r.pareja + r.familia; return r; });
+    const max = Math.max(1, ...porMes.map(r => r.tot));
+    const prom = porMes.slice(0, 5).filter(r => r.tot).reduce((t, r, _, a) => t + r.tot / a.length, 0);
+    c6.replaceChildren(h('div', { class: 'fa-meses' }, porMes.map(r => h('div', { class: 'fa-mes' },
+      h('small', {}, MESES[Number(r.m.slice(5)) - 1]),
+      h('div', { class: 'fa-mes-barra' }, ['familia', 'pareja', 'vos'].map(k => h('span', { class: COL[k], style: `width:${r[k] / max * 100}%` }))),
+      h('b', {}, plata(r.tot))))),
+      h('p', { class: 'fa-nota' }, prom ? `Promedio de los 5 meses anteriores: ${plata(prom)}. Este mes vas ${plata(porMes[5].tot)}${porMes[5].tot > prom ? ' (más que el promedio)' : ''}.` : 'Todavía no hay meses anteriores para comparar.'),
+      h('span', { class: 'fa-ley' }, tag(h, 'Vos', 'a'), tag(h, pareja(), 'g'), tag(h, 'Familia', 'v')));
+    // Categorías de la familia y de Paula: este mes contra el anterior.
+    const casa = L.filter(x => x.de !== 'vos');
+    const cat = (desde, hasta) => { const r = {}; for (const x of casa.filter(y => y.fecha >= desde && y.fecha <= hasta)) r[x.categoria || 'Sin categoría'] = (r[x.categoria || 'Sin categoría'] || 0) + x.importe; return r; };
+    const este = cat(mes, hoy), ant = cat(mesAnt, sumar(mes, -1));
+    const nombres = [...new Set([...Object.keys(este), ...Object.keys(ant)])].sort((a, b) => (este[b] || 0) - (este[a] || 0)).slice(0, 8);
+    const maxC = Math.max(1, ...nombres.map(n => Math.max(este[n] || 0, ant[n] || 0)));
+    cCat.replaceChildren(...(nombres.length ? nombres.map(n => {
+      const dif = (este[n] || 0) - (ant[n] || 0);
+      return h('div', { class: 'fa-cat' }, h('span', { class: 'fa-tx' }, n, h('small', {}, `mes pasado ${plata(ant[n] || 0)}`)),
+        h('div', { class: 'fa-cat-barras' }, h('span', { class: 'ant', style: `width:${(ant[n] || 0) / maxC * 100}%` }), h('span', { class: 'v', style: `width:${(este[n] || 0) / maxC * 100}%` })),
+        h('b', {}, plata(este[n] || 0), dif ? h('small', { class: dif > 0 ? 'fa-sube' : 'fa-baja' }, ` ${dif > 0 ? '+' : '−'}${plata(Math.abs(dif)).replace('$ ', '$')}`) : null));
+    }) : [nota(h, 'Sin gastos de la familia ni de Paula en estos dos meses.')]));
+    // Los más grandes del mes (familia y Paula).
+    const top = casa.filter(x => x.fecha >= mes).sort((a, b) => b.importe - a.importe).slice(0, 8);
+    cTop.replaceChildren(...(top.length ? top.map(x => fila(h, { tit: x.descripcion || x.categoria || 'Gasto', sub: `${fechaCorta(x.fecha)}${x.categoria && x.descripcion ? ` · ${x.categoria}` : ''}`, der: h('span', { class: 'fa-der' }, tag(h, x.de === 'pareja' ? pareja() : 'Familia', COL[x.de]), h('b', {}, plata(x.importe))), clase: 'chica' }))
+      : [nota(h, `Este mes no hay gastos de la familia ni de ${pareja()}. En Finanzas, al cargar un gasto elegís "¿De quién es?".`)]));
+  });
+  return { paneles: [
+    M.panel({ titulo: 'Últimos 6 meses', sub: 'Todo lo gastado, de quién es', enlace: { texto: 'Finanzas', href: '#/finanzas' }, ancho: 6, alto: 2, cuerpo: c6 }),
+    M.panel({ titulo: 'Esta semana', sub: `Sábado ${Number(S.inicio.slice(8))} a viernes ${Number(sumar(S.inicio, 6).slice(8))}`, ancho: 3, alto: 2, cuerpo: cSem }),
+    M.panel({ titulo: 'Este mes', ancho: 3, alto: 2, cuerpo: cMes }),
+    M.panel({ titulo: 'En qué se va la plata de la casa', sub: `Familia y ${pareja()}: este mes (verde) contra el anterior (gris)`, ancho: 6, alto: 2, cuerpo: cCat }),
+    M.panel({ titulo: 'Los gastos más grandes del mes', sub: `Familia y ${pareja()}`, ancho: 6, alto: 2, cuerpo: cTop }),
+  ], filas: 4 };
 }
 
-function editarComida(ctx, r) {
-  const { h } = ctx;
-  const x = r ? structuredClone(r) : { n: '', momento: 'a', comodin: false, antes: [] };
-  const pintar = () => {
-    const n = h('input', { class: 'fa-in', value: x.n, placeholder: 'Ej.: milanesas con puré', oninput: (e) => { x.n = e.target.value; } });
-    abrirDetalle(ctx, r ? 'Editar comida' : 'Nueva comida', [
-      h('label', { class: 'fa-campo' }, h('small', {}, 'Nombre'), n),
-      h('label', { class: 'fa-campo' }, h('small', {}, 'Para'), h('span', { class: 'seg-vis fa-seg' }, [['m', 'Almuerzo'], ['n', 'Cena'], ['a', 'Cualquiera']].map(([v, t]) => h('button', { type: 'button', class: x.momento === v ? 'activo' : '', onclick: () => { x.momento = v; pintar(); } }, t)))),
-      h('label', { class: 'fa-check' }, h('input', { type: 'checkbox', checked: !!x.comodin, onchange: (e) => { x.comodin = e.target.checked; } }), 'Comodín: comida fácil y rápida para días complicados'),
-      h('h4', { class: 'fa-h4' }, 'Lo que hay que hacer antes'),
-      ...x.antes.map((a, i) => h('div', { class: 'fa-antes' },
-        h('input', { class: 'fa-in', value: a.t, placeholder: 'Ej.: descongelar el pollo', oninput: (e) => { a.t = e.target.value; } }),
-        h('select', { class: 'fa-in', onchange: (e) => { a.dia = Number(e.target.value); } }, h('option', { value: -1, selected: Number(a.dia) === -1 }, 'el día anterior'), h('option', { value: 0, selected: !Number(a.dia) }, 'el mismo día')),
-        h('input', { class: 'fa-in fa-in-hora', value: a.hora || '', placeholder: 'hora', onchange: (e) => { a.hora = horaOk(e.target.value) ? normHora(e.target.value) : ''; } }),
-        h('button', { type: 'button', class: 'fa-quitar', 'aria-label': 'Quitar', onclick: () => { x.antes.splice(i, 1); pintar(); } }, '×'))),
-      h('button', { type: 'button', class: 'fa-mas', onclick: () => { x.antes.push({ t: '', dia: -1, hora: '21:30' }); pintar(); } }, '+ Algo para hacer antes'),
-      h('div', { class: 'fa-botones' },
-        r ? h('button', { type: 'button', class: 'boton peligro', onclick: async () => { if (!await ctx.confirmar(`¿Borrar "${r.n}" del listado?`, { si: 'Borrar', peligro: true })) return; await ctx.datos('comidas').actualizar(r.id, { borrado: true }); det?.cerrar(); await recargar(ctx); } }, 'Borrar') : h('span'),
-        h('button', { type: 'button', class: 'boton primario', onclick: async () => {
-          if (!x.n.trim()) { ctx.aviso('Poné el nombre de la comida'); return; }
-          const datos = { n: x.n.trim(), momento: x.momento, comodin: !!x.comodin, antes: x.antes.filter(a => a.t.trim()).map(a => ({ t: a.t.trim(), dia: Number(a.dia) || 0, hora: a.hora || '' })) };
-          if (r) {
-            await ctx.datos('comidas').actualizar(r.id, datos);
-            // Si cambió el nombre, las semanas que la tenían siguen apuntando a la misma comida.
-            if (r.n !== datos.n) for (const s of S.semanas) if ((s.menu || []).some(p => p.includes(r.n))) await guardarSemana(ctx, s.lunes, { menu: s.menu.map(p => p.map(c => (c === r.n ? datos.n : c))) });
-          } else await ctx.datos('comidas').crear(datos);
-          det?.cerrar(); await recargar(ctx); sincronizar(ctx);
-        } }, 'Guardar')),
-    ]);
-  };
-  pintar();
+// ─────────────────────────────────────────────────────────────
+// Resúmenes: las revisiones de los viernes.
+// ─────────────────────────────────────────────────────────────
+function vistaResumenes(ctx) {
+  const { h, molde: M } = ctx;
+  const c = cargando(h);
+  pedir(ctx, 'revisiones', {}, null).then(L => c.replaceChildren(...(L === null ? [nota(h, 'Tareas no está disponible.')] : L.length ? L.map(R => h('div', { class: 'fa-resumen' },
+    h('div', { class: 'fa-rev-top' }, h('b', {}, `${R.sistema ?? '—'} %`), h('span', {}, `seguiste el sistema · semana del ${fechaLarga(R.lunes)}${R.tarde ? ` · hecha ${R.tarde} día${R.tarde > 1 ? 's' : ''} tarde` : ''}`)),
+    h('div', { class: 'fa-rev-sec' }, (R.sectores || []).map(([n, v]) => h('div', {}, h('small', {}, n), h('span', { class: 'fa-mini' }, h('i', { style: `width:${v || 0}%` })), h('b', {}, `${v ?? '—'} %`)))),
+    ...[['Funcionó', R.funciono, 'v'], ['No funcionó', R.noFunciono, 'r'], ['Cambio', R.cambio, 'a']].map(([t, x, k]) => h('div', { class: `fa-rev-q ${k}` }, h('small', {}, t), h('span', {}, x || '—')))))
+    : [nota(h, 'Todavía no hiciste ninguna revisión. Se hace el viernes desde Tareas › Semana › Revisión.')])));
+  return { paneles: [M.panel({ titulo: 'Revisiones de los viernes', sub: 'La más nueva arriba', ancho: 12, alto: 4, cuerpo: c })], filas: 4 };
 }
 
 // ── Configuración › Familia ──
@@ -518,7 +843,8 @@ async function configuracionFamilia(contenedor, ctx) {
     M.panel({ titulo: 'Quiénes son', cuerpo: [
       campo('Nombre de tu pareja', C.pareja, (v) => guardar({ pareja: v || 'Tu pareja' })),
       campo('Nombre del bebé', C.bebe, (v) => guardar({ bebe: v || 'el bebé' })),
-      campo('WhatsApp de tu pareja (con código de país)', C.tel, (v) => guardar({ tel: v }), '+54 9 11 …')] }),
+      campo('WhatsApp de tu pareja (con código de país)', C.tel, (v) => guardar({ tel: v }), '+54 9 11 …'),
+      nota(h, `Las personas de confianza y los períodos están en Familia › Cuidado; su salud, en Familia › Salud.`)] }),
     M.panel({ titulo: 'Jardín', cuerpo: [
       h('div', { class: 'fa-chips' }, DIAS.map((x, i) => h('button', { type: 'button', class: `fa-chip${J.dias.includes(i) ? ' on' : ''}`, 'aria-pressed': String(J.dias.includes(i)),
         onclick: async () => { const dias = J.dias.includes(i) ? J.dias.filter(z => z !== i) : [...J.dias, i].sort(); await guardar({ jardin: { ...J, dias } }); J.dias = dias; pintar(); } }, x))),
@@ -527,22 +853,15 @@ async function configuracionFamilia(contenedor, ctx) {
       campo('Viaje de casa al jardín (min)', String(J.viaje), (v) => guardar({ jardin: { ...C.jardin, viaje: Math.max(0, Number(v) || 0) } })),
       h('label', { class: 'fa-campo' }, h('small', {}, 'Si los dos pueden, lo hace…'), h('span', { class: 'seg-vis fa-seg' }, [['pareja', C.pareja], ['vos', 'Vos'], ['alternar', 'Alternamos']].map(([v, t]) =>
         h('button', { type: 'button', class: C.siLosDos === v ? 'activo' : '', onclick: async () => { await guardar({ siLosDos: v }); pintar(); } }, t))))] }),
-    M.panel({ titulo: 'Personas de confianza', sub: 'Para elegir cuando ninguno de los dos puede', cuerpo: [
-      ...C.personas.map((p, i) => h('div', { class: 'fa-fila' }, h('span', { class: 'fa-ic' }, ctx.icono('persona')), h('span', { class: 'fa-tx' }, p.n, p.tel ? h('small', {}, p.tel) : null),
-        h('button', { type: 'button', class: 'fa-quitar', 'aria-label': `Quitar ${p.n}`, onclick: async () => { await guardar({ personas: C.personas.filter((_, j) => j !== i) }); pintar(); } }, '×'))),
-      (() => {
-        const n = h('input', { class: 'fa-in', placeholder: 'Nombre (ej.: Abuela)' }), t = h('input', { class: 'fa-in', placeholder: 'Teléfono (opcional)' });
-        return h('div', { class: 'fa-nueva' }, n, t, h('button', { type: 'button', class: 'boton', onclick: async () => { if (!n.value.trim()) return; await guardar({ personas: [...C.personas, { n: n.value.trim(), tel: t.value.trim() }] }); pintar(); } }, '+ Agregar'));
-      })()] }),
     M.panel({ titulo: 'Mensaje diario', sub: 'La tarea con el mensaje para mandar por WhatsApp', cuerpo: [
       campo('Hora de la tarea (vacío = sin tarea)', C.mensaje.hora, (v) => guardar({ mensaje: { ...C.mensaje, hora: horaOk(v) ? normHora(v) : '' } })),
-      ...[['jardin', 'Jardín: quién deja y retira'], ['comida', 'Comidas del día'], ['trabajo', 'Tu horario de trabajo'], ['gastos', 'Recordatorio de pasarte los gastos']].map(([k, t]) =>
-        h('label', { class: 'fa-check' }, h('input', { type: 'checkbox', checked: !!C.mensaje[k], onchange: (e) => guardar({ mensaje: { ...C.mensaje, [k]: e.target.checked } }) }), t))] }),
+      ...[['jardin', 'Quién deja, retira o cuida'], ['comida', 'Comidas del día'], ['trabajo', 'Tu horario de trabajo'], ['tareas', `Las tareas de ${C.pareja || 'tu pareja'}`], ['gastos', 'Recordatorio de pasarte los gastos']].map(([k, t]) =>
+        h('label', { class: 'fa-check' }, h('input', { type: 'checkbox', checked: C.mensaje[k] !== false, onchange: (e) => guardar({ mensaje: { ...C.mensaje, [k]: e.target.checked } }) }), t))] }),
     M.panel({ titulo: 'Avisos', cuerpo: [
       campo('Dejar y retirar: avisar antes (min)', String(C.avisos.dejar), (v) => guardar({ avisos: { ...C.avisos, dejar: Math.max(0, Number(v) || 0) } })),
       campo('Cuidarlo sin jardín: avisar antes (min)', String(C.avisos.cuidar), (v) => guardar({ avisos: { ...C.avisos, cuidar: Math.max(0, Number(v) || 0) } })),
-      h('p', { class: 'fa-nota' }, 'Tu horario de trabajo se carga en Configuración › Tareas › Tu base.')] }),
-  ], { columnas: 3, clase: 'fa', animar: false }));
+      nota(h, 'Tu horario de trabajo se carga en Configuración › Tareas › Tu base.')] }),
+  ], { columnas: 2, clase: 'fa', animar: false }));
   pintar();
 }
 
@@ -560,6 +879,9 @@ function sincronizar(ctx) {
 }
 async function recargar(ctx) { await cargar(ctx); repintar(); }
 
+const VISTAS = { semana: vistaResumen, comidas: vistaComidas, cuidado: vistaCuidado, salud: vistaSalud, tareas: vistaTareas, gastos: vistaGastos, resumenes: vistaResumenes, axel: vistaCuidado };
+const rutaActual = () => { const r = location.hash.replace(/^#\/familia\/?/, '').split('/')[0] || 'semana'; return VISTAS[r] ? r : 'semana'; };
+
 export default {
   id: 'familia',
   nombre: 'Familia',
@@ -568,38 +890,48 @@ export default {
 
   async alIniciar(ctx) {
     // Solo si ya cargaste algo de la familia (si no, no se crea nada).
-    setTimeout(async () => { try { await cargar(ctx); if (S.cfgId || S.semanas.length) sincronizar(ctx); } catch (e) { console.warn('Familia', e); } }, 2500);
+    setTimeout(async () => { try { await cargar(ctx); if (S.cfgId || S.dias.length) sincronizar(ctx); } catch (e) { console.warn('Familia', e); } }, 2500);
   },
 
   columna() {
-    const ruta = location.hash.replace(/^#\/familia\/?/, '').split('/')[0] || 'semana';
+    const ruta = rutaActual();
     const pest = (id, nombre, icono, href) => ({ id, nombre, icono, href, activa: ruta === id, modo: 'ambos' });
-    const d = S.base ? semana(lunesDe()).find(x => x.fecha === hoyISO()) : null;
+    const d = S.base ? diaDe(hoyISO()) : null;
     const hoyTxt = !d ? '' : d.hayJardin ? `Hoy: deja ${nombreDe(d.deja)}, retira ${nombreDe(d.retira)}` : d.cuida ? `Hoy sin jardín: lo cuida ${nombreDe(d.cuida)}` : 'Hoy no hay jardín';
-    const esta = S.lunes === lunesDe();
+    const esta = S.inicio === inicioSemana();
+    const conSemana = ruta === 'semana' || ruta === 'comidas' || ruta === 'cuidado';
     return {
       contexto: hoyTxt,
       sinFiltros: true,
       configurar: '#/ajustes/familia',
-      botones: [{ texto: 'Mensaje de hoy', icono: 'mensaje', alTocar: () => { S.lunes = lunesDe(); location.hash = '#/familia'; setTimeout(() => { const x = semana().find(y => y.fecha === hoyISO()); if (x && window.__ctxFamilia) verDia(window.__ctxFamilia, x); }, 120); } }],
-      mes: { texto: `${Number(S.lunes.slice(8))}–${Number(sumar(S.lunes, 6).slice(8))}`, otro: !esta, puedeAntes: true, puedeDespues: true,
-        mover: (n) => { S.lunes = n === 0 ? lunesDe() : sumar(S.lunes, 7 * n); repintar(); dispatchEvent(new Event('pc-columna')); } },
+      botones: [{ texto: 'Mensaje de hoy', icono: 'mensaje', alTocar: () => { S.inicio = inicioSemana(); if (window.__ctxFamilia) verDia(window.__ctxFamilia, diaDe(hoyISO())); } }],
+      ...(conSemana ? { mes: { texto: `${Number(S.inicio.slice(8))}–${Number(sumar(S.inicio, 6).slice(8))}`, otro: !esta, puedeAntes: true, puedeDespues: true,
+        mover: (n) => { S.inicio = n === 0 ? inicioSemana() : sumar(S.inicio, 7 * n); repintar(); dispatchEvent(new Event('pc-columna')); } } } : {}),
       grupos: [{ titulo: 'Vistas', pestañas: [
-        pest('semana', 'Semana', 'calendario', '#/familia'),
+        pest('semana', 'Resumen', 'calendario', '#/familia'),
+        pest('comidas', 'Comidas', 'plato', '#/familia/comidas'),
+        pest('cuidado', `Cuidado (${S.cfg.bebe || 'Axel'})`, 'persona', '#/familia/cuidado'),
+        pest('salud', `Salud (${S.cfg.bebe || 'Axel'})`, 'salud', '#/familia/salud'),
+        pest('tareas', 'Tareas y hábitos', 'tareas', '#/familia/tareas'),
+        pest('gastos', 'Gastos', 'finanzas', '#/familia/gastos'),
+        pest('resumenes', 'Resúmenes', 'habitos', '#/familia/resumenes'),
       ] }],
     };
   },
 
-  async pantalla(contenedor, ctx, sub = []) {
+  async pantalla(contenedor, ctx) {
     cargarEstilos();
     window.__ctxFamilia = ctx;
-        await cargar(ctx);
+    await cargar(ctx);
     let turno = 0;
     repintar = async () => {
       const mio = ++turno;
-      const V = await vistaSemana(ctx);
+      const V = await VISTAS[rutaActual()](ctx);
       if (mio !== turno) return;
+      const abierto = det?.abierto();
       contenedor.replaceChildren(ctx.molde.pantalla(V.paneles, { cuadricula: { columnas: 12, filas: `repeat(${V.filas}, minmax(0, 1fr))` }, animar: false, clase: 'fa' }));
+      // Si el detalle estaba abierto, vuelve al mismo lugar en la pantalla nueva sin cerrarse.
+      if (abierto) det.abrir(contenedor.querySelector('.mo') || contenedor);
       dispatchEvent(new Event('mo-encajar'));
       dispatchEvent(new Event('pc-columna'));
     };
@@ -609,19 +941,32 @@ export default {
   },
 
   acciones: {
-    // familia-semana { lunes } → horarios de la pareja, comidas y el listado (para la revisión del viernes).
+    // familia-semana { lunes } → horarios de la pareja y comidas de la semana que empieza ese día (sábado), para la revisión del viernes.
     async 'familia-semana'({ lunes } = {}, ctx) {
       await cargar(ctx);
-      const s = semanaDe(lunes);
-      return { pareja: pareja(), turnos: s?.turnos || Array.from({ length: 7 }, () => ({})), menu: s?.menu || Array.from({ length: 7 }, () => ['', '']),
-        recetario: S.comidas.map(r => ({ n: r.n, comodin: !!r.comodin, momento: r.momento })) };
+      const ini = inicioSemana(lunes || hoyISO());
+      const sem = semana(ini);
+      return { pareja: pareja(), turnos: sem.map(d => (fichaDe(d.fecha)?.turno ? { ...fichaDe(d.fecha).turno } : {})), menu: sem.map(d => [d.comidas.a.p, d.comidas.c.p]),
+        recetario: S.comidas.filter(r => r.tipo === 'principal').map(r => ({ n: r.n, comodin: !!r.comodin, momento: r.momento })) };
     },
-    // familia-guardar-semana { lunes, turnos, menu } → lo que se cargó en la revisión.
+    // familia-guardar-semana { lunes, turnos, menu } → lo que se cargó en la revisión (las guarniciones que ya estaban se conservan si no cambió el plato).
     async 'familia-guardar-semana'({ lunes, turnos, menu } = {}, ctx) {
       if (!lunes) return;
       await cargar(ctx);
-      await guardarSemana(ctx, lunes, { ...(turnos ? { turnos } : {}), ...(menu ? { menu } : {}) });
+      const ini = inicioSemana(lunes);
+      for (let i = 0; i < 7; i++) {
+        const fecha = sumar(ini, i), f = fichaDe(fecha), cambios = {};
+        if (turnos) cambios.turno = turnos[i] || {};
+        if (menu) {
+          const cs = structuredClone(f?.comidas || { d: { p: '', g: [] }, a: { p: '', g: [] }, c: { p: '', g: [] } });
+          for (const [j, k] of [[0, 'a'], [1, 'c']]) { const p = menu[i]?.[j] || ''; if ((cs[k]?.p || '') !== p) cs[k] = { p, g: [] }; }
+          cambios.comidas = cs;
+        }
+        await guardarDia(ctx, fecha, cambios);
+      }
       sincronizar(ctx);
     },
+    // familia-pareja → el nombre de tu pareja (para el Destinatario de una tarea).
+    async 'familia-pareja'(_, ctx) { await cargar(ctx); return pareja(); },
   },
 };

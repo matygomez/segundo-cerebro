@@ -9,6 +9,9 @@
 
 import { cargarEstilos } from './identidad.js';
 
+// La semana va de sábado a viernes (0.59, pedido de Matias: el viernes se cierra y se planifica la que viene).
+// Se sigue guardando como `lunes` (nombre viejo) pero vale el sábado; con inicioSemana() también se leen los viejos (lunes → el sábado anterior).
+export const inicioSemana = (s) => { const f = new Date(`${s}T12:00`); f.setDate(f.getDate() - ((f.getDay() + 1) % 7)); return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`; };
 export const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 // Colores para las carpetas (proyectos): se ven en su ícono, en la línea de las subcarpetas y en el puntito de Hoy/Semana.
 export const COLORES_CARPETA = { amarillo: '#D3AB5C', verde: '#6FBF8E', azul: '#6EA8E0', rojo: '#E07A6E', violeta: '#A98BE0', celeste: '#5CC3C9', naranja: '#E09A55', rosa: '#D97FB0' };

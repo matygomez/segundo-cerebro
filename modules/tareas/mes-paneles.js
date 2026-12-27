@@ -126,7 +126,8 @@ export function panelesCalendario(ctx, { leerConfig, cargarEstilos }) {
           const cfg = await leerConfig(ctx);
           const hoyD = new Date(); hoyD.setHours(0, 0, 0, 0);
           const ini = new Date(hoyD);
-          ini.setDate(hoyD.getDate() - (cfg.semana === 'domingo' ? hoyD.getDay() : (hoyD.getDay() + 6) % 7));
+          const arranque = { sabado: 6, domingo: 0, lunes: 1 }[cfg.semana] ?? 6;   // sábado a viernes salvo que elijas otra cosa
+          ini.setDate(hoyD.getDate() - ((hoyD.getDay() - arranque + 7) % 7));
           const dias = Array.from({ length: 7 }, (_, i) => aISO(new Date(ini.getFullYear(), ini.getMonth(), ini.getDate() + i)));
           const l = await items(dias[0], dias[6]);
           if (l === null) { cont.replaceChildren(h('p', { class: 'ip-nota' }, 'La semana muestra lo de Tareas, y Tareas no está disponible.')); return; }

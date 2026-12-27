@@ -103,7 +103,8 @@ export const vencida = (t) => !hecha(t) && !t.aviso && t.fecha && t.fecha < hoy(
 // Programada: marcada "ocultar hasta ese día" (o con fecha de inicio de otro módulo) y todavía no llegó.
 export const programada = (t) => !hecha(t) && !!t.inicio && t.inicio > hoy();
 // Oculta en las listas: programadas y avisos que ya pasaron.
-export const oculta = (t) => programada(t) || (!!t.aviso && !hecha(t) && !!t.fecha && t.fecha < hoy());
+// Las de tu pareja (`para: 'pareja'`, 0.59) no se ven en Tareas: viven en Familia › Tareas y en su mensaje.
+export const oculta = (t) => t.para === 'pareja' || programada(t) || (!!t.aviso && !hecha(t) && !!t.fecha && t.fecha < hoy());
 export const deHoy = (t) => !hecha(t) && t.fecha === hoy();
 
 // Orden por defecto: fecha y hora, luego creación.

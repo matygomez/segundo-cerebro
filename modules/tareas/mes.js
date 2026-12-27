@@ -37,14 +37,15 @@ function cargarEstilos() {
   document.head.append(l);
 }
 
-const CONFIG_INICIAL = { semana: 'lunes', repetidas: true, completadas: true, leyenda: true };
+const CONFIG_INICIAL = { semana: 'sabado', repetidas: true, completadas: true, leyenda: true };
 async function leerConfig(ctx) {
   const lista = await ctx.datos('ajustes').listar();
   const r = lista.find(x => x.clave === (esPC() ? 'config-pc' : 'config-cel'));
-  return { ...CONFIG_INICIAL, ...(r || {}), _id: r?.id || null };
+  // Lo guardado antes de 0.59 (sin `semana59`) pasa a sábado: Matias pidió la semana de sábado a viernes en toda la app.
+  return { ...CONFIG_INICIAL, ...(r || {}), ...(r && !r.semana59 ? { semana: 'sabado' } : {}), _id: r?.id || null };
 }
 async function guardarConfig(ctx, cfg, cambios) {
-  const datos = { clave: esPC() ? 'config-pc' : 'config-cel', semana: cfg.semana, repetidas: cfg.repetidas, completadas: cfg.completadas, leyenda: cfg.leyenda, ...cambios };
+  const datos = { clave: esPC() ? 'config-pc' : 'config-cel', semana59: true, semana: cfg.semana, repetidas: cfg.repetidas, completadas: cfg.completadas, leyenda: cfg.leyenda, ...cambios };
   if (cfg._id) await ctx.datos('ajustes').actualizar(cfg._id, datos);
   else await ctx.datos('ajustes').crear(datos);
 }
@@ -74,7 +75,7 @@ async function configuracionCalendario(contenedor, ctx) {
         onclick: async () => { await guardarConfig(ctx, cfg, { [clave]: v }); pintar(); },
       }, t))));
     contenedor.replaceChildren(ctx.molde.pantalla([ctx.molde.panel({ titulo: 'Mes', cuerpo: [
-      fila('La semana empieza el', [['lunes', 'Lunes'], ['domingo', 'Domingo']], cfg.semana, 'semana'),
+      fila('La semana empieza el', [['sabado', 'Sábado'], ['domingo', 'Domingo'], ['lunes', 'Lunes']], cfg.semana, 'semana'),
       fila('Tareas que se repiten', [[true, 'Mostrar'], [false, 'No']], cfg.repetidas, 'repetidas'),
       fila('Completadas en días pasados', [[true, 'Mostrar'], [false, 'No']], cfg.completadas, 'completadas'),
       fila('Leyenda de colores', [[true, 'Mostrar'], [false, 'No']], cfg.leyenda, 'leyenda'),
@@ -142,9 +143,10 @@ const modulo = {
 
     async function pintar() {
       cfg = await leerConfig(ctx);
-      const lunes = cfg.semana !== 'domingo';
+      // Desde 0.59 la semana arranca el sábado (como la planificación); se puede cambiar en Configuración › Tareas › Mes.
+      const arranque = { sabado: 6, domingo: 0, lunes: 1 }[cfg.semana] ?? 6;
       const primero = new Date(mesVista.getFullYear(), mesVista.getMonth(), 1);
-      const corrimiento = lunes ? (primero.getDay() + 6) % 7 : primero.getDay();
+      const corrimiento = (primero.getDay() - arranque + 7) % 7;
       const diasMes = new Date(mesVista.getFullYear(), mesVista.getMonth() + 1, 0).getDate();
       const celdas = Math.ceil((corrimiento + diasMes) / 7) * 7;
       const dias = Array.from({ length: celdas }, (_, i) => new Date(primero.getFullYear(), primero.getMonth(), 1 - corrimiento + i));
@@ -158,7 +160,7 @@ const modulo = {
       const porDia = new Map();
       for (const x of items) { if (!porDia.has(x.fecha)) porDia.set(x.fecha, []); porDia.get(x.fecha).push(x); }
 
-      const nombres = lunes ? ['L', 'M', 'M', 'J', 'V', 'S', 'D'] : ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+      const nombres = Array.from({ length: 7 }, (_, i) => ['D', 'L', 'M', 'M', 'J', 'V', 'S'][(arranque + i) % 7]);
       dsem.replaceChildren(...nombres.map(n => h('span', {}, n)));
       grilla.replaceChildren(...dias.map(f => {
         const k = aISO(f);

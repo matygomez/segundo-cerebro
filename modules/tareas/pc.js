@@ -23,7 +23,7 @@
 
 import { hoy, sumarDias, diasEntre, hecha, vencida, deHoy, programada, ordenar, ordenarManual, textoFecha, textoRepeticion } from './modelo.js';
 import { pedirNombre } from './editor.js';
-import { colorCarpeta, habitoDeBloque } from './base.js';
+import { colorCarpeta, habitoDeBloque, inicioSemana } from './base.js';
 import { abrirRevision, abrirHistorial, cambioDeLaSemana } from './revision.js';
 import { diaDificil, ponerPocaEnergia, subHabito, abrirDiaDificil, tituloHoy, duracionHoy, enMinima } from './identidad.js';
 // El área de un hábito y su racha/plan B, separados por " · " (lo que esté).
@@ -413,7 +413,7 @@ export function crearPC(E) {
   function vistaHoy() {
     const ahora = horaAhora();
     const delArea = (t) => !VER.hoyArea || (t.areaId || '_bandeja') === VER.hoyArea;
-    const pend = conFiltro(pendientes()).filter(delArea).filter(t => !(t.semana && t.semana.lunes === sumarDias(hoy(), -((new Date().getDay() + 6) % 7))));   // las 3 de la semana van arriba, juntas
+    const pend = conFiltro(pendientes()).filter(delArea).filter(t => !(t.semana?.lunes && inicioSemana(t.semana.lunes) === inicioSemana(hoy())));   // las 3 de la semana van arriba, juntas
     // Las que tienen hora y ya se pasó, bajan solas a Vencidas.
     const pasadas = porFecha(pend.filter(t => deHoy(t) && t.hora && t.hora < ahora));
     const venc = [...porFecha(ordenar(pend.filter(vencida))), ...ordenar(pasadas)];
@@ -428,8 +428,8 @@ export function crearPC(E) {
     const filaV = (t) => fila(t, { sub: aclaracion(t), etiqueta: [t.fecha < hoy() ? textoHace(diasEntre(t.fecha, hoy())) : t.hora, 'r'] });
     const filaH = (t) => fila(t, { sub: aclaracion(t), enHoy: true });
     const momentos = [['', 'HOY'], ['maniana', 'A LA MAÑANA'], ['tarde', 'A LA TARDE'], ['noche', 'A LA NOCHE']];
-    const lunesHoy = sumarDias(hoy(), -((new Date().getDay() + 6) % 7));
-    const las3 = !VER.hoyArea ? d.todas.filter(t => t.semana?.lunes === lunesHoy && !hecha(t) && !t.enPapelera).sort((a, b) => Number(!!b.semana.principal) - Number(!!a.semana.principal)) : [];
+    const lunesHoy = inicioSemana(hoy());
+    const las3 = !VER.hoyArea ? d.todas.filter(t => t.semana?.lunes && inicioSemana(t.semana.lunes) === lunesHoy && !hecha(t) && !t.enPapelera).sort((a, b) => Number(!!b.semana.principal) - Number(!!a.semana.principal)) : [];
     const dd = !VER.hoyArea ? diaDificil() : '';
     const reubicar = !VER.hoyArea ? d.todas.filter(t => t.paraReubicar && !t.fecha && !hecha(t) && !t.enPapelera) : [];
     const cambioEl = h('div', { class: 'tp-cambio', hidden: true });
@@ -496,7 +496,7 @@ export function crearPC(E) {
   // Próximos: la semana en columnas (se arrastra de un día a otro) + sin fecha y atrasadas
   // ─────────────────────────────────────────────────────────────
   function vistaProximos() {
-    const lunes = sumarDias(hoy(), -((new Date().getDay() + 6) % 7) + VER.semana * 7);
+    const lunes = sumarDias(inicioSemana(hoy()), VER.semana * 7);   // sábado a viernes
     const dias = Array.from({ length: 7 }, (_, i) => sumarDias(lunes, i));
     const pend = conFiltro(pendientes());
     // Lo hecho no se ve en el día (pedido de Matias): solo se cuenta abajo, "✓ 3 hechas".
@@ -713,7 +713,7 @@ export function crearPC(E) {
       ...(pleg ? [] : subs.flatMap(x => filaIndice(x, nivel + 1)))];
     };
     const indice = proys.length ? raices.flatMap(p => filaIndice(p, 0)) : mini('Todavía no hay carpetas. Tocá + para crear una.');
-    const nuevaC = boton('+', () => E.nuevaCarpeta(id, pf), pf ? 'Nueva carpeta adentro' : 'Nueva carpeta');
+    const nuevaC = boton('+ Nueva', () => E.nuevaCarpeta(id, pf), pf ? 'Nueva carpeta adentro' : 'Nueva carpeta');
     const hb = bloqueHechas(todas, proys);
     const ruta = []; for (let x = carpetaAbierta, i = 0; x && i < 10; x = d.proyecto(madreDe(x)), i++) ruta.unshift(x.nombre);
     const base = { areaId: id, ...(pf ? { proyectoId: pf } : {}) };
