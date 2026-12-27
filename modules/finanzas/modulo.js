@@ -137,6 +137,14 @@ export default {
       }
       return r;
     },
+    // gastos-lista { desde, hasta, de: ['familia','pareja'] } → los gastos de esas personas (Familia › Gastos, 0.59).
+    async 'gastos-lista'({ desde, hasta, de = ['familia', 'pareja'] } = {}, ctx) {
+      const d = await crearModelo(ctx).cargar();
+      const cat = (id) => (d.categorias || []).find(c => c.id === id)?.nombre || '';
+      return d.movimientos.filter(x => x.tipo === 'gasto' && !x.ajuste && x.fecha >= desde && x.fecha <= hasta && de.includes(x.de))
+        .sort((a, b) => b.fecha.localeCompare(a.fecha))
+        .map(x => ({ fecha: x.fecha, descripcion: x.descripcion || '', categoria: cat(x.categoriaId), importe: Number(x.importe) || 0, de: x.de }));
+    },
     // Para el Resumen: gastado, ingresado y gastos por categoría (con su presupuesto) en cada período.
     async 'resumen-finanzas'({ periodos = [] } = {}, ctx) {
       const d = await crearModelo(ctx).cargar();

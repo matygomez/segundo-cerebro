@@ -1046,3 +1046,11 @@ dialog.bq::backdrop { background: rgb(0 0 0 / 0.6); }
 @media (prefers-reduced-motion: reduce) { .mo-det, .mo-con-det { animation: none; transition: none; } }
 /* Claves de servicios: la caja de cada módulo no ocupa lugar en la cuadrícula (sus paneles sí). */
 .aj-claves { display: contents; }
+/* 0.59: los botones de los paneles (Nuevo, Ver, +…) se veían muy poco: ahora son una pastilla con borde amarillo. */
+.mo-enlace, .tp-kcab .tp-a { border: 1px solid color-mix(in srgb, var(--laton) 50%, transparent); border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 500; line-height: 1.3; }
+.mo-enlace:hover, .tp-kcab .tp-a:hover { background: color-mix(in srgb, var(--laton) 16%, transparent); text-decoration: none; }
+/* El detalle al costado: nada más ancho que el panel (las fechas y los textos largos se acomodan). */
+.mo-det-cuerpo { overflow-x: hidden; }
+.mo-det-cuerpo input, .mo-det-cuerpo select, .mo-det-cuerpo textarea { max-width: 100%; min-width: 0; }
+.mo-det-cuerpo .tr-dos, .mo-det-cuerpo .tr-dos.tr-tres { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+.mo-det-cuerpo .ed-area, .mo-det-cuerpo .tr-notas, .mo-det-cuerpo p, .mo-det-cuerpo li { overflow-wrap: anywhere; }

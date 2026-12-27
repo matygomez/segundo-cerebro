@@ -713,7 +713,7 @@ export function crearPC(E) {
       ...(pleg ? [] : subs.flatMap(x => filaIndice(x, nivel + 1)))];
     };
     const indice = proys.length ? raices.flatMap(p => filaIndice(p, 0)) : mini('Todavía no hay carpetas. Tocá + para crear una.');
-    const nuevaC = boton('+', () => E.nuevaCarpeta(id, pf), pf ? 'Nueva carpeta adentro' : 'Nueva carpeta');
+    const nuevaC = boton('+ Nueva', () => E.nuevaCarpeta(id, pf), pf ? 'Nueva carpeta adentro' : 'Nueva carpeta');
     const hb = bloqueHechas(todas, proys);
     const ruta = []; for (let x = carpetaAbierta, i = 0; x && i < 10; x = d.proyecto(madreDe(x)), i++) ruta.unshift(x.nombre);
     const base = { areaId: id, ...(pf ? { proyectoId: pf } : {}) };

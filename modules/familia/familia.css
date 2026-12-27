@@ -163,3 +163,34 @@ button.fa-chip { cursor: pointer; }
 .fa-botones { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; }
 .fa-par .suave, .fa-plato .suave { color: var(--tinta-2); }
 .fa-plato-dia > * { flex-shrink: 0; }
+
+/* 0.59: Familia en partes */
+.fa-dia-paula { font-size: 11px; color: var(--verde); border-top: 1px dashed var(--linea); padding-top: 5px; }
+.fa-dia-comidas .fa-par span { font-size: 11.5px; line-height: 1.25; }
+.fa-guarn { align-items: center; margin-top: 6px; }
+.fa-guarn small { color: var(--tinta-2); font-size: 11.5px; margin-right: 2px; }
+.fa-casa { margin-top: 4px; }
+/* Comidas de la semana: grilla con los 7 días y desayuno, almuerzo y cena */
+.fa-grilla { display: grid; grid-template-columns: 78px repeat(7, minmax(0, 1fr)); grid-template-rows: auto repeat(3, minmax(0, 1fr)); gap: 6px; flex: 1; min-height: 0; }
+.fa-gcab { font-size: 12px; color: var(--tinta-2); display: flex; gap: 5px; align-items: baseline; padding: 0 4px; }
+.fa-gcab b { color: var(--tinta); font-weight: 600; }
+.fa-gcab.hoy, .fa-gcab.hoy b { color: var(--laton); }
+.fa-gfila { font-size: 12px; color: var(--tinta-2); align-self: center; }
+.fa-celda { background: var(--superficie-2); border: 1px solid transparent; border-radius: 10px; padding: 7px; text-align: left; color: var(--tinta); font: inherit; font-size: 12px; cursor: pointer; display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow: hidden; }
+.fa-celda:hover { border-color: color-mix(in srgb, var(--laton) 45%, transparent); }
+.fa-celda.hoy { border-color: color-mix(in srgb, var(--laton) 35%, transparent); }
+.fa-celda b { font-weight: 500; line-height: 1.25; }
+.fa-celda small { color: var(--tinta-2); font-size: 11px; line-height: 1.25; }
+.fa-celda .suave { color: var(--tinta-2); font-size: 16px; margin: auto; }
+/* Tareas de Paula: se tildan acá */
+.fa-tarea { align-items: flex-start; }
+.fa-ck { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--tinta-2); background: none; cursor: pointer; margin-top: 2px; }
+.fa-ck:hover { border-color: var(--verde); }
+.fa-tarea.hecha .fa-ck { background: var(--verde); border-color: var(--verde); }
+.fa-tarea.hecha .fa-link { text-decoration: line-through; color: var(--tinta-2); }
+.fa-link { background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; padding: 0; }
+.fa-resumen { border-top: 1px solid var(--linea); padding: 12px 0; display: grid; gap: 6px; }
+.fa-resumen:first-child { border-top: 0; padding-top: 0; }
+@media (max-width: 899px) {
+  .fa-grilla { grid-template-columns: 64px repeat(7, minmax(84px, 1fr)); overflow-x: auto; }
+}
