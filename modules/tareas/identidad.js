@@ -201,7 +201,7 @@ export function abrirDiaDificil(E, datos) {
   const d = () => datos();
   const v = ventana(h, 'Día difícil', 'Sin culpa: el sistema está para los días malos también.');
   const obligatoria = (t) => t.aviso || t.habito || t.semana?.principal || ['familia', 'finanzas'].includes(t.origen?.modulo);
-  const deHoy = () => d().todas.filter(t => t.estado !== 'hecha' && !t.enPapelera && !t.padreId && t.fecha === hoyISO());
+  const deHoy = () => d().todas.filter(t => t.estado !== 'hecha' && !t.enPapelera && !t.padreId && t.para !== 'pareja' && t.fecha === hoyISO());
   const pintar = () => {
     const actual = diaDificil();
     const caen = deHoy().filter(t => !obligatoria(t));

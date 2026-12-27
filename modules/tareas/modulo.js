@@ -9,6 +9,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { crearModelo, hecha, vencida, deHoy, siguienteFecha, textoRepeticion, hoy, sumarDias, textoFecha } from './modelo.js';
+const aISOms = (ms) => { const f = new Date(ms); return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`; };
 import { pantallaTareas, cargarEstilos, alternarHecha, abrirFiltrosPC, ic, hojasDe, configuracionTareas } from './vistas.js';
 import { filtroDe, cuantasCumplen } from './pc.js';
 import { abrirEditor, pedirNombre } from './editor.js';
@@ -174,7 +175,7 @@ export default {
         return vencida(t) ? 'venc' : 'tarea';
       };
       for (const t of d.todas) {
-        if (!t.fecha) continue;
+        if (!t.fecha || t.para === 'pareja') continue;   // las de tu pareja no van a tu calendario
         const base = {
           id: t.id, titulo: t.titulo, hora: t.hora || '', duracion: t.duracion || '', hecha: hecha(t), tipo: tipoDe(t), areaId: t.areaId || '',
           lugar: lugar(t), repeticion: textoRepeticion(t.repeticion), clave: t.origen?.clave || '', aviso: !!t.aviso,
@@ -203,13 +204,35 @@ export default {
     },
     // Datos opcionales: titulo, notas, origen { modulo, clave, enlace } (enlace = ruta para volver, ej. a una nota).
     // area: nombre de un área (ej. 'Salud') para que la tarea nueva ya venga en ese sector.
-    async 'nueva-tarea'({ fecha = '', titulo = '', notas = '', origen = null, area = '', carpetaId = '' } = {}, ctx) {
+    async 'nueva-tarea'({ fecha = '', titulo = '', notas = '', origen = null, area = '', carpetaId = '', para = '' } = {}, ctx) {
       cargarEstilos();
       const m = crearModelo(ctx);
       const d = await m.cargar();
       const a = area ? d.areas.find(x => String(x.nombre).toLowerCase() === String(area).toLowerCase()) : null;
       const c = carpetaId && a ? d.proyectos.find(p => p.id === carpetaId && p.areaId === a.id) : null;
-      abrirEditor(ctx, m, d, null, { fecha, titulo, notas, ...(a ? { areaId: a.id } : {}), ...(c ? { proyectoId: c.id } : {}), ...(origen ? { origen } : {}) });
+      abrirEditor(ctx, m, d, null, { fecha, titulo, notas, ...(a ? { areaId: a.id } : {}), ...(c ? { proyectoId: c.id } : {}), ...(origen ? { origen } : {}), ...(para ? { para } : {}) });
+    },
+    // Para Familia (0.59): las tareas de tu pareja ({ quien: 'pareja' }), pendientes y las hechas hoy.
+    async 'tareas-para'({ quien = 'pareja' } = {}, ctx) {
+      const d = await crearModelo(ctx).cargar();
+      const hoyD = hoy();
+      return d.todas.filter(t => t.para === quien && !t.enPapelera && !t.padreId && (!hecha(t) || (t.completada && aISOms(t.completada) === hoyD)))
+        .map(t => ({ id: t.id, titulo: t.titulo, fecha: t.fecha || '', hora: t.hora || '', notas: t.notas || '', hecha: hecha(t) }))
+        .sort((a, b) => (a.fecha || '9999').localeCompare(b.fecha || '9999') || (a.hora || '99').localeCompare(b.hora || '99'));
+    },
+    // tareas-de-area { nombre } → tus pendientes de un área (sin las de tu pareja), para mostrarlas en otro módulo.
+    async 'tareas-de-area'({ nombre } = {}, ctx) {
+      const d = await crearModelo(ctx).cargar();
+      const a = d.areas.find(x => String(x.nombre).toLowerCase() === String(nombre || '').toLowerCase());
+      if (!a) return [];
+      return d.tareas.filter(t => t.areaId === a.id && !hecha(t) && !t.padreId && !t.aviso && !t.habito)
+        .map(t => ({ id: t.id, titulo: t.titulo, fecha: t.fecha || '', hora: t.hora || '', carpeta: d.proyecto(t.proyectoId)?.nombre || '' }))
+        .sort((x, y) => (x.fecha || '9999').localeCompare(y.fecha || '9999'));
+    },
+    // revisiones → las revisiones del viernes hechas, la más nueva primero (Familia › Resúmenes).
+    async 'revisiones'(_, ctx) {
+      return (await ctx.datos('revisiones').listar()).filter(r => r.hecha).sort((a, b) => b.lunes.localeCompare(a.lunes))
+        .map(r => ({ lunes: r.lunes, hecha: r.hecha, sistema: r.sistema, sectores: r.sectores || [], funciono: r.funciono, noFunciono: r.noFunciono, cambio: r.cambio, tarde: r.tarde || 0 }));
     },
     // areas-y-carpetas → [{ id, nombre, carpetas: [{ id, nombre, padreId }] }] (para elegir dónde vive un sector, ej. Salud).
     async 'areas-y-carpetas'(_, ctx) {

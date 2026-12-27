@@ -197,6 +197,10 @@ export function abrirEditor(ctx, m, d, tarea = null, base = {}, opciones = {}) {
   const seccion = h('select', {});
   const filaArea = fila('Área', area);
   const filaProyecto = fila('Carpeta', proyecto);
+  // Destinatario (0.59): una tarea para Paula no se ve en tus listas; vive en Familia › Tareas y en su mensaje del día.
+  const para = h('select', {}, opcion('', 'Yo', t.para || ''), opcion('pareja', 'Mi pareja', t.para || ''));
+  const filaPara = fila('Destinatario', para);
+  ctx.existeAccion?.('familia-pareja').then(ok => ok && ctx.pedir('familia-pareja')).then(n => { if (n) para.options[1].textContent = n; }).catch(() => {});
   const filaSeccion = fila('Sección', seccion);
   function llenarUbicacion(areaId, proyectoId, seccionId) {
     poner(area, opcion('', 'Bandeja de entrada', areaId),
@@ -427,6 +431,7 @@ export function abrirEditor(ctx, m, d, tarea = null, base = {}, opciones = {}) {
       adjuntos,
       habito: hab.valor(),
       meta: met.valor(),
+      para: t.padreId ? (t.para || '') : para.value,
       duracion: hora.value && hasta.value && aM(hasta.value) > aM(hora.value) ? aM(hasta.value) - aM(hora.value) : (duracion.value ? Number(duracion.value) : ''),
       recordatorio: recordatorio.value,
       areaId: t.padreId ? t.areaId : area.value,
@@ -466,6 +471,7 @@ export function abrirEditor(ctx, m, d, tarea = null, base = {}, opciones = {}) {
       filaOcultar,
       // Área y proyecto en la misma fila (pedido de Matias); la sección, si hay, abajo.
       h('div', { class: 'tr-dos' }, filaArea, filaProyecto),
+      t.padreId ? null : filaPara,
       filaSeccion,
       bloque('Adjuntos', listaAdj,
         h('div', { class: `tr-adj-botones${navigator.clipboard?.read ? ' con-pegar' : ''}` },
