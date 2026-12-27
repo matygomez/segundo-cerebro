@@ -225,7 +225,7 @@ export default {
       const d = await crearModelo(ctx).cargar();
       const a = d.areas.find(x => String(x.nombre).toLowerCase() === String(nombre || '').toLowerCase());
       if (!a) return [];
-      return d.tareas.filter(t => t.areaId === a.id && !hecha(t) && !t.padreId && !t.aviso && !t.habito)
+      return d.tareas.filter(t => t.areaId === a.id && !hecha(t) && !t.padreId && !t.aviso && !t.habito && t.origen?.modulo !== 'familia')
         .map(t => ({ id: t.id, titulo: t.titulo, fecha: t.fecha || '', hora: t.hora || '', carpeta: d.proyecto(t.proyectoId)?.nombre || '' }))
         .sort((x, y) => (x.fecha || '9999').localeCompare(y.fecha || '9999'));
     },

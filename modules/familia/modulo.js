@@ -51,6 +51,10 @@ const horaOk = (x) => /^\d{1,2}:\d{2}$/.test(String(x).trim());
 const normHora = (x) => String(x).trim().padStart(5, '0');
 const fechaLarga = (s) => new Date(`${s}T12:00`).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
 const fechaCorta = (s) => `${DIAS[diaSem(s)]} ${Number(s.slice(8))}`;
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const fechaMes = (s) => `${Number(s.slice(8))} ${MESES[Number(s.slice(5, 7)) - 1]}`;
+const rango = (a, b) => (a === b ? fechaMes(a) : `${fechaMes(a)} al ${fechaMes(b)}`);
+const horaTxt = (x) => (corta(x).includes(':') ? corta(x) : `${corta(x)} h`);
 
 const CONFIG_INICIAL = {
   pareja: 'Paula', bebe: 'Axel', tel: '',
@@ -271,7 +275,7 @@ function mensaje(d) {
   if (M.tareas !== false) {
     // Sus tareas: las sin fecha siempre, las que tienen fecha u hora solo el día que tocan.
     const suyas = S.paraPaula.filter(t => !t.hecha && (!t.fecha || t.fecha === d.fecha));
-    if (suyas.length) L.push(`• Tus tareas: ${suyas.map(t => `${t.titulo}${t.hora && t.fecha === d.fecha ? ` (${corta(t.hora)})` : ''}`).join('; ')}.`);
+    if (suyas.length) L.push(`• Tus tareas: ${suyas.map(t => `${t.titulo}${t.hora && t.fecha === d.fecha ? ` (${horaTxt(t.hora)})` : ''}`).join('; ')}.`);
   }
   if (M.gastos) L.push('• Si gastás algo, pasame cuánto y en qué así lo anoto.');
   return L.join('\n');
@@ -315,8 +319,8 @@ function tarjetaDia(ctx, d) {
     d.hayJardin ? par(`Retira ${bebe()}`, h('span', { class: 'fa-quien' }, quienTag(h, d.retira), textoSale(d, 'retira') ? h('small', {}, textoSale(d, 'retira')) : null)) : null,
     !d.hayJardin && d.cuida ? par(`Cuida a ${bebe()}`, h('span', { class: 'fa-quien' }, quienTag(h, d.cuida), h('small', {}, porQue(d)))) : null,
     !d.hayJardin && !d.cuida && d.esDiaJardin ? par(bebe(), h('span', { class: 'fa-sinj-tx' }, porQue(d))) : null,
-    h('div', { class: 'fa-dia-comidas' }, MOMENTOS.map(([k, n]) => par(n, d.afuera[k].length >= 2 ? h('i', { class: 'fa-afuera' }, 'Afuera') : h('span', { class: d.comidas[k].p ? '' : 'suave' }, textoComida(d.comidas[k]) || '—')))),
-    d.paula.length ? h('div', { class: 'fa-dia-paula' }, `${d.paula.length} tarea${d.paula.length > 1 ? 's' : ''} de ${pareja()}`) : null);
+    d.paula.length ? h('div', { class: 'fa-dia-paula' }, `${d.paula.length} tarea${d.paula.length > 1 ? 's' : ''} de ${pareja()}`) : null,
+    h('div', { class: 'fa-dia-comidas' }, MOMENTOS.map(([k, n]) => par(n, d.afuera[k].length >= 2 ? h('i', { class: 'fa-afuera' }, 'Afuera') : h('span', { class: d.comidas[k].p ? '' : 'suave' }, textoComida(d.comidas[k]) || '—')))));
 }
 
 function vistaResumen(ctx) {
@@ -341,7 +345,7 @@ function vistaResumen(ctx) {
   const per = S.periodos.filter(p => (p.hasta || p.desde) >= hoyISO()).sort((a, b) => a.desde.localeCompare(b.desde))[0];
   const pAxel = M.panel({ titulo: bebe(), enlace: { texto: 'Ver', href: '#/familia/axel' }, ancho: 4, alto: 1,
     cuerpo: [prox ? fila(h, { tit: prox.titulo || prox.tipo, sub: `${fechaLarga(prox.fecha)}${prox.hora ? ` · ${corta(prox.hora)}` : ''}`, der: tag(h, prox.tipo), clase: 'chica' }) : null,
-      per ? fila(h, { tit: per.motivo || 'Vacaciones', sub: `${fechaCorta(per.desde)} al ${fechaCorta(per.hasta || per.desde)}${per.cuida ? ` · lo cuida ${nombreDe(per.cuida)}` : ''}`, clase: 'chica' }) : null,
+      per ? fila(h, { tit: per.motivo || 'Vacaciones', sub: `${rango(per.desde, per.hasta || per.desde)}${per.cuida ? ` · lo cuida ${nombreDe(per.cuida)}` : ''}`, clase: 'chica' }) : null,
       !prox && !per ? nota(h, 'Sin controles ni vacaciones a la vista.') : null].filter(Boolean) });
   return { paneles: [p1, pHoy, pPaula, pGas, pAxel], filas: 4 };
 }
@@ -425,7 +429,7 @@ function jardinDe(ctx, d) {
   const { h } = ctx;
   if (!d.esDiaJardin) return null;
   if (d.feriado) return h('div', { class: 'fa-trab' }, h('h4', { class: 'fa-h4' }, 'Jardín'), nota(h, `Feriado: ${d.feriado}. No hay jardín.`));
-  if (d.periodo) return h('div', { class: 'fa-trab' }, h('h4', { class: 'fa-h4' }, 'Jardín'), nota(h, `${d.periodo.motivo || 'Vacaciones'} (del ${fechaCorta(d.periodo.desde)} al ${fechaCorta(d.periodo.hasta || d.periodo.desde)}). Se cambia en ${bebe()} › Períodos.`));
+  if (d.periodo) return h('div', { class: 'fa-trab' }, h('h4', { class: 'fa-h4' }, 'Jardín'), nota(h, `${d.periodo.motivo || 'Vacaciones'} (${rango(d.periodo.desde, d.periodo.hasta || d.periodo.desde)}). Se cambia en ${bebe()} › Períodos.`));
   const sc = S.sinclase.find(x => x.fecha === d.fecha);
   const cambiar = async () => {
     if (sc) await ctx.datos('sinclase').actualizar(sc.id, { borrado: true });
@@ -539,7 +543,7 @@ function vistaAxel(ctx) {
     cuerpo: [
       fila(h, { tit: 'Si los dos pueden, lo hace…', sub: { pareja: pareja(), vos: 'Matías', alternar: 'Alternan' }[C.siLosDos] || pareja(), clase: 'chica' }),
       h('h4', { class: 'fa-h4' }, 'Períodos (vacaciones, licencias…)'),
-      ...S.periodos.filter(p => (p.hasta || p.desde) >= sumar(hoy, -30)).sort((a, b) => a.desde.localeCompare(b.desde)).map(p => fila(h, { tit: p.motivo || 'Vacaciones', sub: `${fechaCorta(p.desde)} al ${fechaCorta(p.hasta || p.desde)} · ${p.cuida ? `lo cuida ${nombreDe(p.cuida)}` : 'quién lo cuida: según cada día'}`, alTocar: () => editarPeriodo(ctx, p), clase: 'chica' })),
+      ...S.periodos.filter(p => (p.hasta || p.desde) >= sumar(hoy, -30)).sort((a, b) => a.desde.localeCompare(b.desde)).map(p => fila(h, { tit: p.motivo || 'Vacaciones', sub: `${rango(p.desde, p.hasta || p.desde)} · ${p.cuida ? `lo cuida ${nombreDe(p.cuida)}` : 'quién lo cuida: según cada día'}`, alTocar: () => editarPeriodo(ctx, p), clase: 'chica' })),
       h('button', { type: 'button', class: 'fa-mas', onclick: () => editarPeriodo(ctx, null) }, '+ Período'),
     ] });
   const sinJ = [...Object.entries(S.feriados).map(([f, n]) => ({ f, n, auto: true })), ...S.sinclase.map(x => ({ f: x.fecha, n: x.motivo, auto: false, id: x.id }))]
@@ -658,7 +662,7 @@ function vistaTareas(ctx) {
   const tildar = async (t) => { await pedir(ctx, 'tarea-completar', { id: t.id }); await recargar(ctx); sincronizar(ctx); };
   const filaP = (t) => h('div', { class: `fa-fila fa-tarea${t.hecha ? ' hecha' : ''}` },
     h('button', { type: 'button', class: 'fa-ck', 'aria-label': t.hecha ? `Reabrir "${t.titulo}"` : `Completar "${t.titulo}"`, onclick: () => tildar(t) }),
-    h('button', { type: 'button', class: 'fa-tx fa-link', onclick: () => pedir(ctx, 'abrir-tarea', { id: t.id }) }, t.titulo, h('small', {}, t.fecha ? `${fechaLarga(t.fecha)}${t.hora ? ` · ${corta(t.hora)}` : ''}` : 'Sin fecha: sale en todos sus mensajes')));
+    h('button', { type: 'button', class: 'fa-tx fa-link', onclick: () => pedir(ctx, 'abrir-tarea', { id: t.id }) }, t.titulo, h('small', {}, t.fecha ? `${fechaLarga(t.fecha)}${t.hora ? ` · ${horaTxt(t.hora)}` : ''}` : 'Sin fecha: sale en todos sus mensajes')));
   const pend = S.paraPaula.filter(t => !t.hecha), hechas = S.paraPaula.filter(t => t.hecha);
   const pPaula = M.panel({ titulo: `Tareas de ${pareja()}`, sub: 'No salen en tus listas: van en su mensaje del día (las sin fecha siempre, las con fecha ese día)', enlace: { texto: `+ Tarea para ${pareja()}`, alTocar: nueva }, ancho: 6, alto: 4,
     cuerpo: [...(pend.length ? pend.map(filaP) : [nota(h, `Nada pendiente. También podés cargarlas en Tareas, eligiendo Destinatario: ${pareja()}.`)]),

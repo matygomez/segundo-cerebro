@@ -165,7 +165,7 @@ button.fa-chip { cursor: pointer; }
 .fa-plato-dia > * { flex-shrink: 0; }
 
 /* 0.59: Familia en partes */
-.fa-dia-paula { font-size: 11px; color: var(--verde); border-top: 1px dashed var(--linea); padding-top: 5px; }
+.fa-dia-paula { font-size: 11px; color: var(--verde); margin-top: auto; }
 .fa-dia-comidas .fa-par span { font-size: 11.5px; line-height: 1.25; }
 .fa-guarn { align-items: center; margin-top: 6px; }
 .fa-guarn small { color: var(--tinta-2); font-size: 11.5px; margin-right: 2px; }
@@ -194,3 +194,4 @@ button.fa-chip { cursor: pointer; }
 @media (max-width: 899px) {
   .fa-grilla { grid-template-columns: 64px repeat(7, minmax(84px, 1fr)); overflow-x: auto; }
 }
+.fa-dia-paula + .fa-dia-comidas { margin-top: 4px; }
