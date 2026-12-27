@@ -203,12 +203,19 @@ export default {
     },
     // Datos opcionales: titulo, notas, origen { modulo, clave, enlace } (enlace = ruta para volver, ej. a una nota).
     // area: nombre de un área (ej. 'Salud') para que la tarea nueva ya venga en ese sector.
-    async 'nueva-tarea'({ fecha = '', titulo = '', notas = '', origen = null, area = '' } = {}, ctx) {
+    async 'nueva-tarea'({ fecha = '', titulo = '', notas = '', origen = null, area = '', carpetaId = '' } = {}, ctx) {
       cargarEstilos();
       const m = crearModelo(ctx);
       const d = await m.cargar();
       const a = area ? d.areas.find(x => String(x.nombre).toLowerCase() === String(area).toLowerCase()) : null;
-      abrirEditor(ctx, m, d, null, { fecha, titulo, notas, ...(a ? { areaId: a.id } : {}), ...(origen ? { origen } : {}) });
+      const c = carpetaId && a ? d.proyectos.find(p => p.id === carpetaId && p.areaId === a.id) : null;
+      abrirEditor(ctx, m, d, null, { fecha, titulo, notas, ...(a ? { areaId: a.id } : {}), ...(c ? { proyectoId: c.id } : {}), ...(origen ? { origen } : {}) });
+    },
+    // areas-y-carpetas → [{ id, nombre, carpetas: [{ id, nombre, padreId }] }] (para elegir dónde vive un sector, ej. Salud).
+    async 'areas-y-carpetas'(_, ctx) {
+      const d = await crearModelo(ctx).cargar();
+      return d.areas.filter(a => !a.archivada && !a.sistema).map(a => ({ id: a.id, nombre: a.nombre,
+        carpetas: d.proyectos.filter(p => p.areaId === a.id && !p.sistema).map(p => ({ id: p.id, nombre: p.nombre, padreId: p.padreId || '' })) }));
     },
 
     // ── Planificador semanal (Calendario) ──
@@ -298,12 +305,15 @@ export default {
       return r ? { lunes: r.lunes, hecha: r.hecha, sistema: r.sistema, sectores: r.sectores || [], funciono: r.funciono, noFunciono: r.noFunciono, cambio: r.cambio } : null;
     },
     // habitos-de-area { nombre } → los hábitos de ese sector con los últimos 7 días y la racha.
-    async 'habitos-de-area'({ nombre } = {}, ctx) {
+    // Con carpetaId (0.58): solo los de esa carpeta y sus subcarpetas (ej. Personal › Salud).
+    async 'habitos-de-area'({ nombre, carpetaId = '' } = {}, ctx) {
       const d = await crearModelo(ctx).cargar();
       const a = d.areas.find(x => String(x.nombre).toLowerCase() === String(nombre || '').toLowerCase());
       if (!a) return [];
+      const dentro = new Set(carpetaId ? [carpetaId] : []);
+      for (let n = -1; carpetaId && n !== dentro.size;) { n = dentro.size; for (const p of d.proyectos) if (dentro.has(p.padreId)) dentro.add(p.id); }
       const dias = Array.from({ length: 7 }, (_, i) => sumarDias(hoy(), i - 6));
-      return d.todas.filter(t => t.habito && t.areaId === a.id && !t.enPapelera).map(t => ({ id: t.id, titulo: t.titulo, dias: dias.map(x => diasHechos(t).has(x)), racha: racha(t) }));
+      return d.todas.filter(t => t.habito && t.areaId === a.id && !t.enPapelera && (!carpetaId || dentro.has(t.proyectoId))).map(t => ({ id: t.id, titulo: t.titulo, dias: dias.map(x => diasHechos(t).has(x)), racha: racha(t) }));
     },
 
     // App de Android: ventanita "Nueva tarea". Termina cuando se cierra.

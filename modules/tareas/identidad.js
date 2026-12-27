@@ -122,36 +122,63 @@ export function panelIdentidad(ctx) {
 export async function configuracionIdentidad(contenedor, ctx) {
   cargarEstilos();
   const { h, molde: M } = ctx;
-  const pintar = async () => {
+  // 0.58: solo se listan los sectores que usás; cada uno (y uno nuevo) se edita en el detalle de al costado,
+  // eligiendo el área (pedido de Matias: de un área puede tener varios hábitos y de otras nada).
+  let det = null, abierta = null;   // área que se está editando en el detalle
+  const leer = async () => {
     const areas = (await ctx.datos('areas').listar()).filter(a => !a.archivada && !a.sistema && !a.enPapelera).sort((a, b) => (a.orden || 0) - (b.orden || 0));
     const metas = (await ctx.datos('metas').listar()).filter(x => !x.archivada);
     const todas = await ctx.datos('tareas').listar();
-    const habs = todas.filter(t => t.habito && !t.enPapelera);
-    const nueva = (a) => {
-      const n = h('input', { class: 'id-in', placeholder: 'Ej.: correr 3 maratones en el año' });
-      const o = h('input', { class: 'id-in chico', inputmode: 'numeric', placeholder: '3' });
-      return h('div', { class: 'id-nueva' }, n, o, h('button', { type: 'button', class: 'boton', onclick: async () => {
-        if (!n.value.trim() || !Number(o.value)) { ctx.aviso('Poné qué meta y a cuánto querés llegar'); return; }
-        await ctx.datos('metas').crear({ areaId: a.id, nombre: n.value.trim(), objetivo: Number(o.value), archivada: false });
-        pintar();
-      } }, '+ Meta'));
-    };
+    return { areas, metas, todas, habs: todas.filter(t => t.habito && !t.enPapelera && !t.padreId) };
+  };
+  const usado = (D, a) => !!a.frase || D.habs.some(t => t.areaId === a.id) || D.metas.some(x => x.areaId === a.id);
+  const pintar = async () => {
+    const D = await leer();
+    const sectores = D.areas.filter(a => usado(D, a));
     contenedor.replaceChildren(M.pantalla([
       M.panel({ titulo: 'Quién quiero ser', sub: 'Por sector: la frase, sus hábitos y sus metas. Se ve en el Inicio.', ancho: 2,
-        cuerpo: areas.map(a => h('div', { class: 'id-conf-sector' },
-          h('label', { class: 'id-campo' }, h('small', {}, a.nombre),
-            h('input', { class: 'id-in', value: a.frase || '', placeholder: 'Ej.: Soy una persona que…', onchange: (e) => ctx.datos('areas').actualizar(a.id, { frase: e.target.value.trim() }) })),
-          ...habs.filter(t => t.areaId === a.id).map(t => h('div', { class: 'id-linea' }, h('i', { class: 'id-et' }, 'HÁBITO'), t.titulo, h('small', {}, ` · mínima: ${t.habito.minima || '—'}`))),
-          ...metas.filter(x => x.areaId === a.id).map(x => h('div', { class: 'id-linea' }, h('i', { class: 'id-et meta' }, 'META'), x.nombre,
-            h('small', {}, ` · suman: ${todas.filter(t => t.meta === x.id && !t.enPapelera).map(t => t.titulo).join(', ') || 'ninguna tarea todavía'}`),
-            h('button', { type: 'button', class: 'id-quitar', title: 'Quitar', onclick: async () => { await ctx.datos('metas').actualizar(x.id, { archivada: true }); pintar(); } }, '×'))),
-          nueva(a))) }),
+        enlace: { texto: '+ Sector', alTocar: () => editar(null) },
+        cuerpo: sectores.length ? sectores.map(a => h('button', { type: 'button', class: `id-conf-sector id-boton${abierta === a.id ? ' on' : ''}`, onclick: () => editar(a.id) },
+          h('small', {}, a.nombre), h('b', {}, a.frase || 'Sin frase todavía'),
+          h('span', { class: 'id-cuenta' }, [`${D.habs.filter(t => t.areaId === a.id).length} hábitos`, `${D.metas.filter(x => x.areaId === a.id).length} metas`].join(' · '))))
+          : h('p', { class: 'id-nota' }, 'Todavía no armaste ningún sector. Tocá "+ Sector", elegí el área y escribí quién querés ser ahí.') }),
       M.panel({ titulo: 'Cómo se arma', cuerpo: h('ol', { class: 'id-pasos' },
         h('li', {}, 'Frase: quién querés ser en ese sector.'),
         h('li', {}, 'Hábito: una tarea del sector que se repite, con "Es un hábito" marcado (en Más opciones). Esa tarea ES el hábito: tildarla lo cumple.'),
         h('li', {}, 'Meta: un número a alcanzar. Solo suma cuando completás una tarea que diga "Suma a la meta" (en el detalle de la tarea, Más opciones).')) }),
     ], { columnas: 3, animar: false }));
+    if (abierta !== null && det) det.abrir(contenedor.querySelector('.mo') || contenedor);
   };
+  // El detalle: elegir el área, su frase, ver sus hábitos y sus metas.
+  async function editar(areaId) {
+    const D = await leer();
+    const id = areaId || D.areas.find(a => !usado(D, a))?.id || D.areas[0]?.id || '';
+    abierta = id;
+    if (!det) det = M.detalle({ clave: 'identidad', titulo: '', etiqueta: 'Sector', alCerrar: () => { abierta = null; pintar(); } });
+    const a = D.areas.find(x => x.id === id);
+    det.ponerTitulo(areaId ? a?.nombre || 'Sector' : 'Nuevo sector');
+    const n = h('input', { class: 'id-in', placeholder: 'Ej.: correr 3 maratones en el año' });
+    const o = h('input', { class: 'id-in chico', inputmode: 'numeric', placeholder: '3' });
+    det.cuerpo.replaceChildren(h('div', { class: 'id-det' },
+      h('label', { class: 'id-campo' }, h('small', {}, 'Área'),
+        h('select', { class: 'id-in', onchange: (e) => editar(e.target.value) }, D.areas.map(x => h('option', { value: x.id, selected: x.id === id }, `${x.nombre}${usado(D, x) && x.id !== id ? ' (ya tiene)' : ''}`)))),
+      h('label', { class: 'id-campo' }, h('small', {}, 'Frase: quién querés ser acá'),
+        h('input', { class: 'id-in', value: a?.frase || '', placeholder: 'Ej.: Soy una persona que entrena y se cuida', onchange: async (e) => { await ctx.datos('areas').actualizar(id, { frase: e.target.value.trim() }); pintar(); } })),
+      h('h4', { class: 'id-h4' }, 'Hábitos'),
+      ...(D.habs.filter(t => t.areaId === id).map(t => h('div', { class: 'id-linea' }, h('i', { class: 'id-et' }, 'HÁBITO'), t.titulo, h('small', {}, ` · mínima: ${t.habito.minima || '—'}`)))),
+      h('p', { class: 'id-nota' }, D.habs.some(t => t.areaId === id) ? 'Se cambian en Tareas (son tareas que se repiten).' : `Todavía no hay. Creá en Tareas › ${a?.nombre || 'el área'} una tarea que se repita y marcá "Es un hábito".`),
+      h('h4', { class: 'id-h4' }, 'Metas'),
+      ...D.metas.filter(x => x.areaId === id).map(x => h('div', { class: 'id-linea' }, h('i', { class: 'id-et meta' }, 'META'), `${x.nombre} (${x.objetivo})`,
+        h('small', {}, ` · suman: ${D.todas.filter(t => t.meta === x.id && !t.enPapelera).map(t => t.titulo).join(', ') || 'ninguna tarea todavía'}`),
+        h('button', { type: 'button', class: 'id-quitar', title: 'Quitar', onclick: async () => { await ctx.datos('metas').actualizar(x.id, { archivada: true }); await editar(id); pintar(); } }, '×'))),
+      h('div', { class: 'id-nueva' }, n, o, h('button', { type: 'button', class: 'boton', onclick: async () => {
+        if (!n.value.trim() || !Number(o.value)) { ctx.aviso('Poné qué meta y a cuánto querés llegar'); return; }
+        await ctx.datos('metas').crear({ areaId: id, nombre: n.value.trim(), objetivo: Number(o.value), archivada: false });
+        await editar(id); pintar();
+      } }, '+ Meta'))));
+    det.ponerPie(null);
+    await pintar();
+  }
   await pintar();
 }
 
