@@ -334,3 +334,10 @@ button.as-tl-b { cursor: pointer; }
   .tp-card .mo-cab { flex-wrap: wrap; row-gap: 6px; }
   .tp-card .mo-cab-der { flex-wrap: wrap; }
 }
+/* 0.58: pasos del Cierre del día en Tu base */
+.tb-pasos { display: grid; gap: 5px; padding: 0 0 8px 46px; }
+.tb-paso { display: grid; grid-template-columns: minmax(0, 1fr) 26px; gap: 5px; align-items: center; }
+.tb-paso .tb-in { width: 100%; }
+.tb-x { background: none; border: 0; color: var(--tinta-2); font-size: 16px; cursor: pointer; }
+.tb-x:hover { color: var(--tinta); }
+.tb-mas { justify-self: start; background: none; border: 1px dashed var(--linea); border-radius: 8px; color: var(--tinta-2); padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
