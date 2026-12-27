@@ -195,3 +195,28 @@ button.fa-chip { cursor: pointer; }
   .fa-grilla { grid-template-columns: 64px repeat(7, minmax(84px, 1fr)); overflow-x: auto; }
 }
 .fa-dia-paula + .fa-dia-comidas { margin-top: 4px; }
+/* Cuidado y Salud de Axel, análisis de gastos */
+.fa-crec { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.fa-graf { width: 100%; height: auto; display: block; }
+.fa-graf polyline { fill: none; stroke: var(--laton); stroke-width: 2; }
+.fa-graf circle { fill: var(--laton); }
+.fa-graf text { fill: var(--tinta); font-size: 11px; font-family: inherit; }
+.fa-graf-pie { color: var(--tinta-2); font-size: 11px; }
+.fa-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fa-meses { display: grid; gap: 7px; }
+.fa-mes { display: grid; grid-template-columns: 34px minmax(0, 1fr) 96px; gap: 8px; align-items: center; font-size: 12px; }
+.fa-mes small { color: var(--tinta-2); }
+.fa-mes b { text-align: right; font-weight: 500; }
+.fa-mes-barra { display: flex; height: 12px; background: var(--superficie-2); border-radius: 6px; overflow: hidden; }
+.fa-mes-barra span.a, .fa-cat-barras span.a { background: var(--laton); }
+.fa-mes-barra span.g { background: var(--tinta-2); }
+.fa-mes-barra span.v, .fa-cat-barras span.v { background: var(--verde); }
+.fa-cat { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 120px; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--linea); font-size: 13px; }
+.fa-cat:first-child { border-top: 0; }
+.fa-cat-barras { display: grid; gap: 3px; }
+.fa-cat-barras span { height: 6px; border-radius: 3px; display: block; }
+.fa-cat-barras span.ant { background: color-mix(in srgb, var(--tinta-2) 45%, transparent); }
+.fa-cat b { text-align: right; font-weight: 500; }
+.fa-sube { color: #E07A6E; font-size: 11px; }
+.fa-baja { color: var(--verde); font-size: 11px; }
+.fa-totales.chico b { white-space: nowrap; font-size: 15px; }

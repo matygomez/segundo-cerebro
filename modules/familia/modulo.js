@@ -249,8 +249,8 @@ function tareasDeFamilia() {
     }
   }
   // Salud de Axel: los controles y vacunas que vienen, el día que tocan.
-  for (const x of S.salud.filter(x => x.tipo !== 'nota' && x.fecha && x.fecha >= hoy)) {
-    out.push({ clave: `familia:salud:${x.id}`, titulo: `${bebe()}: ${x.titulo || (x.tipo === 'vacuna' ? 'vacuna' : 'control')}`, fecha: x.fecha, hora: x.hora || '', duracion: 60, notas: x.nota || '' });
+  for (const x of S.salud.filter(x => ['control', 'vacuna', 'turno'].includes(x.tipo) && x.fecha && x.fecha >= hoy)) {
+    out.push({ clave: `familia:salud:${x.id}`, titulo: `${bebe()}: ${x.titulo || x.tipo}${x.medico ? ` (${x.medico})` : ''}`, fecha: x.fecha, hora: x.hora || '', duracion: 60, notas: x.nota || '' });
   }
   // Cada tarea queda oculta hasta su día (como "Ocultar hasta ese día").
   return out.map(t => ({ ...t, inicio: t.fecha }));
@@ -341,9 +341,9 @@ function vistaResumen(ctx) {
   const cGas = cargando(h);
   pedir(ctx, 'gastos-por-persona', { desde: S.inicio, hasta: sumar(S.inicio, 6) }).then(G => cGas.replaceChildren(...totalesGastos(h, G)));
   const pGas = M.panel({ titulo: 'Gastos de la semana', enlace: { texto: 'Ver', href: '#/familia/gastos' }, ancho: 4, alto: 1, cuerpo: cGas });
-  const prox = S.salud.filter(x => x.tipo !== 'nota' && x.fecha >= hoyISO()).sort((a, b) => a.fecha.localeCompare(b.fecha))[0];
+  const prox = S.salud.filter(x => ['control', 'vacuna', 'turno'].includes(x.tipo) && x.fecha >= hoyISO()).sort((a, b) => a.fecha.localeCompare(b.fecha))[0];
   const per = S.periodos.filter(p => (p.hasta || p.desde) >= hoyISO()).sort((a, b) => a.desde.localeCompare(b.desde))[0];
-  const pAxel = M.panel({ titulo: bebe(), enlace: { texto: 'Ver', href: '#/familia/axel' }, ancho: 4, alto: 1,
+  const pAxel = M.panel({ titulo: bebe(), enlace: { texto: 'Ver', href: '#/familia/cuidado' }, ancho: 4, alto: 1,
     cuerpo: [prox ? fila(h, { tit: prox.titulo || prox.tipo, sub: `${fechaLarga(prox.fecha)}${prox.hora ? ` · ${corta(prox.hora)}` : ''}`, der: tag(h, prox.tipo), clase: 'chica' }) : null,
       per ? fila(h, { tit: per.motivo || 'Vacaciones', sub: `${rango(per.desde, per.hasta || per.desde)}${per.cuida ? ` · lo cuida ${nombreDe(per.cuida)}` : ''}`, clase: 'chica' }) : null,
       !prox && !per ? nota(h, 'Sin controles ni vacaciones a la vista.') : null].filter(Boolean) });
@@ -351,7 +351,7 @@ function vistaResumen(ctx) {
 }
 
 // ── El detalle de un día: todo lo de la tarjeta se cambia acá (y no se cierra al cambiar) ──
-async function cambioDia(ctx, fecha) { sincronizar(ctx); await repintar(); verDia(ctx, diaDe(fecha), true); }
+async function cambioDia(ctx, fecha) { sincronizar(ctx); await repintar(); verDelDetalle(ctx, diaDe(fecha), true); }
 
 function horasDe(ctx, d, quienEs) {
   const { h } = ctx;
@@ -429,7 +429,7 @@ function jardinDe(ctx, d) {
   const { h } = ctx;
   if (!d.esDiaJardin) return null;
   if (d.feriado) return h('div', { class: 'fa-trab' }, h('h4', { class: 'fa-h4' }, 'Jardín'), nota(h, `Feriado: ${d.feriado}. No hay jardín.`));
-  if (d.periodo) return h('div', { class: 'fa-trab' }, h('h4', { class: 'fa-h4' }, 'Jardín'), nota(h, `${d.periodo.motivo || 'Vacaciones'} (${rango(d.periodo.desde, d.periodo.hasta || d.periodo.desde)}). Se cambia en ${bebe()} › Períodos.`));
+  if (d.periodo) return h('div', { class: 'fa-trab' }, h('h4', { class: 'fa-h4' }, 'Jardín'), nota(h, `${d.periodo.motivo || 'Vacaciones'} (${rango(d.periodo.desde, d.periodo.hasta || d.periodo.desde)}). Se cambia en Cuidado › Períodos.`));
   const sc = S.sinclase.find(x => x.fecha === d.fecha);
   const cambiar = async () => {
     if (sc) await ctx.datos('sinclase').actualizar(sc.id, { borrado: true });
@@ -441,6 +441,7 @@ function jardinDe(ctx, d) {
 }
 
 function verDia(ctx, d, quieto = false) {
+  verDelDetalle = verDia;
   const { h } = ctx;
   const msj = mensaje(d);
   const suyas = S.paraPaula.filter(t => !t.hecha && t.fecha === d.fecha);
@@ -533,38 +534,109 @@ function editarComida(ctx, r) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Axel: cuidado (jardín, períodos, días sin jardín), personas de confianza y su salud.
+// Cuidado (Axel): la semana con cómo es cada día (se cambia ahí), el jardín, los períodos,
+// los días sin jardín y las personas de confianza.
 // ─────────────────────────────────────────────────────────────
-function vistaAxel(ctx) {
+function tarjetaCuidado(ctx, d) {
+  const { h } = ctx;
+  const J = S.cfg.jardin;
+  const hoy = d.fecha === hoyISO();
+  const linea = (et, q, hora, extra = '') => h('div', { class: 'fa-par' }, h('small', {}, `${et}${hora ? ` · ${corta(hora)}` : ''}`), h('span', { class: 'fa-quien' }, quienTag(h, q), extra ? h('small', {}, extra) : null));
+  const falta = [d.deja, d.retira, d.cuida].some(x => x === 'nadie');
+  return h('div', { class: `fa-dia${hoy ? ' fa-hoy' : ''}${falta ? ' fa-falta' : ''}${!d.hayJardin && d.esDiaJardin ? ' fa-sinj' : ''}`, role: 'button', tabindex: '0', title: 'Cambiar el cuidado de este día', onclick: () => verCuidado(ctx, d) },
+    h('div', { class: 'fa-dia-cab' }, h('b', {}, d.nombre), h('span', {}, String(d.num)), hoy ? tag(h, 'hoy', 'a') : null),
+    d.hayJardin ? h('div', { class: 'fa-par' }, h('small', {}, 'Jardín'), h('span', {}, `${corta(J.entrada)} a ${corta(J.salida)}`)) : h('div', { class: 'fa-par' }, h('small', {}, 'Sin jardín'), h('span', { class: 'fa-sinj-tx' }, porQue(d))),
+    d.hayJardin ? linea('Lo deja', d.deja, aHora(aMin(J.entrada) - J.viaje), textoSale(d, 'deja')) : null,
+    d.hayJardin ? linea('Lo retira', d.retira, aHora(aMin(J.salida) - J.viaje), textoSale(d, 'retira')) : null,
+    !d.hayJardin && d.cuida ? linea('Lo cuida', d.cuida, d.esDiaJardin || d.periodo ? J.entrada : '') : null,
+    !d.hayJardin && !d.cuida ? h('div', { class: 'fa-par' }, h('small', {}, 'Lo cuidan'), h('span', { class: 'suave' }, 'Están los dos')) : null,
+    h('div', { class: 'fa-dia-comidas' },
+      h('div', { class: 'fa-par' }, h('small', {}, `Trabajo ${pareja()}`), h('span', { class: d.turno.desde ? '' : 'suave' }, d.turno.desde ? `${corta(d.turno.desde)} a ${corta(d.turno.hasta)}` : (d.cargada ? 'No trabaja' : 'Sin cargar'))),
+      h('div', { class: 'fa-par' }, h('small', {}, 'Trabajo Matías'), h('span', { class: d.yo.desde ? '' : 'suave' }, d.yo.desde ? `${corta(d.yo.desde)} a ${corta(d.yo.hasta)}${d.yo.home ? ' · casa' : ''}` : 'No trabaja'))));
+}
+// El detalle de cuidado de un día: solo lo que define quién está con Axel.
+function verCuidado(ctx, d, quieto = false) {
+  verDelDetalle = verCuidado;
+  abrirDetalle(ctx, `Cuidado · ${DIAS_LARGO[d.wd]} ${d.num}`, [
+    jardinDe(ctx, d),
+    d.hayJardin ? quienDe(ctx, d, 'deja') : null,
+    d.hayJardin ? quienDe(ctx, d, 'retira') : null,
+    d.hayJardin ? null : quienDe(ctx, d, 'cuida'),
+    horasDe(ctx, d, 'pareja'),
+    horasDe(ctx, d, 'yo'),
+    nota(ctx.h, 'Quién lo deja o retira sale de los horarios de trabajo; si elegís a alguien a mano, manda eso.'),
+  ].filter(Boolean), { quieto });
+}
+let verDelDetalle = verDia;   // qué detalle se redibuja al cambiar algo (el del día o el de cuidado)
+
+function vistaCuidado(ctx) {
   const { h, molde: M } = ctx;
   const J = S.cfg.jardin, C = S.cfg;
   const hoy = hoyISO();
-  const pCuidado = M.panel({ titulo: 'Cuidado', sub: `Jardín ${J.dias.map(i => DIAS[i]).join(', ')} · ${corta(J.entrada)} a ${corta(J.salida)}`, enlace: { texto: 'Horario', href: '#/ajustes/familia' }, ancho: 4, alto: 2,
-    cuerpo: [
-      fila(h, { tit: 'Si los dos pueden, lo hace…', sub: { pareja: pareja(), vos: 'Matías', alternar: 'Alternan' }[C.siLosDos] || pareja(), clase: 'chica' }),
-      h('h4', { class: 'fa-h4' }, 'Períodos (vacaciones, licencias…)'),
-      ...S.periodos.filter(p => (p.hasta || p.desde) >= sumar(hoy, -30)).sort((a, b) => a.desde.localeCompare(b.desde)).map(p => fila(h, { tit: p.motivo || 'Vacaciones', sub: `${rango(p.desde, p.hasta || p.desde)} · ${p.cuida ? `lo cuida ${nombreDe(p.cuida)}` : 'quién lo cuida: según cada día'}`, alTocar: () => editarPeriodo(ctx, p), clase: 'chica' })),
-      h('button', { type: 'button', class: 'fa-mas', onclick: () => editarPeriodo(ctx, null) }, '+ Período'),
-    ] });
+  const sem = semana();
+  const pSem = M.panel({ titulo: S.inicio === inicioSemana() ? 'Esta semana' : `Semana del ${fechaCorta(S.inicio)}`, sub: `Cómo es cada día con ${bebe()} · tocá uno para cambiarlo`, ancho: 12, alto: 2,
+    extra: h('span', { class: 'fa-ley' }, tag(h, 'Vos', 'a'), tag(h, pareja(), 'g'), tag(h, 'Otra persona', 'v'), tag(h, 'Falta alguien', 'r')),
+    cuerpo: h('div', { class: 'fa-semana' }, sem.map(x => tarjetaCuidado(ctx, x))), claseCuerpo: 'fa-llena' });
+  const guardar = async (cambios) => { await guardarConfig(ctx, cambios); sincronizar(ctx); repintar(); };
+  const hora = (v, alCambiar) => h('input', { class: 'fa-in fa-in-hora', value: v, inputmode: 'numeric', maxlength: 5, onchange: (e) => { if (horaOk(e.target.value)) alCambiar(normHora(e.target.value)); else { e.target.value = v; ctx.aviso('Escribí la hora así: 07:30'); } } });
+  const pJardin = M.panel({ titulo: 'Jardín', ancho: 3, alto: 2, cuerpo: [
+    h('div', { class: 'fa-chips' }, DIAS.map((x, i) => h('button', { type: 'button', class: `fa-chip${J.dias.includes(i) ? ' on' : ''}`, onclick: () => guardar({ jardin: { ...J, dias: J.dias.includes(i) ? J.dias.filter(z => z !== i) : [...J.dias, i].sort() } }) }, x))),
+    h('div', { class: 'fa-fila chica' }, h('span', { class: 'fa-tx' }, 'Entrada'), hora(J.entrada, (v) => guardar({ jardin: { ...J, entrada: v } }))),
+    h('div', { class: 'fa-fila chica' }, h('span', { class: 'fa-tx' }, 'Salida'), hora(J.salida, (v) => guardar({ jardin: { ...J, salida: v } }))),
+    h('div', { class: 'fa-fila chica' }, h('span', { class: 'fa-tx' }, 'Viaje (min)'), h('input', { class: 'fa-in fa-in-hora', value: String(J.viaje), inputmode: 'numeric', onchange: (e) => guardar({ jardin: { ...J, viaje: Math.max(0, Number(e.target.value) || 0) } }) })),
+    h('label', { class: 'fa-campo' }, h('small', {}, 'Si los dos pueden, lo hace…'), h('span', { class: 'seg-vis fa-seg' }, [['pareja', pareja()], ['vos', 'Vos'], ['alternar', 'Alternan']].map(([v, t]) =>
+      h('button', { type: 'button', class: C.siLosDos === v ? 'activo' : '', onclick: () => guardar({ siLosDos: v }) }, t))))] });
+  const pPer = M.panel({ titulo: 'Períodos', sub: 'Vacaciones, licencias…', enlace: { texto: '+ Período', alTocar: () => editarPeriodo(ctx, null) }, ancho: 3, alto: 2,
+    cuerpo: (() => { const l = S.periodos.filter(p => (p.hasta || p.desde) >= sumar(hoy, -30)).sort((a, b) => a.desde.localeCompare(b.desde));
+      return l.length ? l.map(p => fila(h, { tit: p.motivo || 'Vacaciones', sub: `${rango(p.desde, p.hasta || p.desde)} · ${p.cuida ? `lo cuida ${nombreDe(p.cuida)}` : 'según cada día'}`, alTocar: () => editarPeriodo(ctx, p), clase: 'chica' })) : [nota(h, 'Ninguno cargado.')]; })() });
   const sinJ = [...Object.entries(S.feriados).map(([f, n]) => ({ f, n, auto: true })), ...S.sinclase.map(x => ({ f: x.fecha, n: x.motivo, auto: false, id: x.id }))]
     .filter(x => x.f >= hoy).sort((a, b) => a.f.localeCompare(b.f)).slice(0, 8);
-  const pSinJ = M.panel({ titulo: 'Días sin jardín', sub: 'Los feriados llegan solos; los días sin clase los cargás vos', enlace: { texto: 'Agregar', alTocar: () => agregarSinClase(ctx) }, ancho: 4, alto: 2,
+  const pSinJ = M.panel({ titulo: 'Días sin jardín', sub: 'Feriados solos; días sin clase a mano', enlace: { texto: '+ Día', alTocar: () => agregarSinClase(ctx) }, ancho: 3, alto: 2,
     cuerpo: sinJ.length ? sinJ.map(x => fila(h, { tit: x.n, sub: fechaLarga(x.f), der: x.auto ? tag(h, 'feriado') : h('button', { type: 'button', class: 'fa-quitar', title: 'Quitar', 'aria-label': `Quitar ${x.n}`, onclick: async (e) => { e.stopPropagation(); await ctx.datos('sinclase').actualizar(x.id, { borrado: true }); await recargar(ctx); sincronizar(ctx); } }, '×'), clase: 'chica' }))
       : [nota(h, 'Ninguno a la vista.')] });
-  const pPersonas = M.panel({ titulo: 'Personas de confianza', sub: 'Para elegir cuando ninguno de los dos puede', enlace: { texto: 'Agregar', alTocar: () => editarPersona(ctx, -1) }, ancho: 4, alto: 2,
-    cuerpo: C.personas.length ? C.personas.map((p, i) => fila(h, { izq: h('span', { class: 'fa-ic' }, ctx.icono('persona')), tit: p.n, sub: [p.parentesco, p.tel].filter(Boolean).join(' · '), alTocar: () => editarPersona(ctx, i) }))
-      : [nota(h, 'Abuelos, tíos, la niñera… Con nombre, parentesco y teléfono.')] });
-  const Sd = C.salud || {};
-  const pFicha = M.panel({ titulo: `Salud de ${bebe()}`, sub: 'Lo que hay que tener a mano', enlace: { texto: 'Editar', alTocar: () => editarFicha(ctx) }, ancho: 4, alto: 2,
+  const pPersonas = M.panel({ titulo: 'Personas de confianza', sub: 'Para cuando ninguno de los dos puede', enlace: { texto: '+ Persona', alTocar: () => editarPersona(ctx, -1) }, ancho: 3, alto: 2,
+    cuerpo: C.personas.length ? C.personas.map((p, i) => fila(h, { izq: h('span', { class: 'fa-ic' }, ctx.icono('persona')), tit: p.n, sub: [p.parentesco, p.tel].filter(Boolean).join(' · '), alTocar: () => editarPersona(ctx, i), clase: 'chica' }))
+      : [nota(h, 'Abuelos, tíos, la niñera… con nombre, parentesco y teléfono.')] });
+  return { paneles: [pSem, pJardin, pPer, pSinJ, pPersonas], filas: 4 };
+}
+
+// ─────────────────────────────────────────────────────────────
+// Salud (Axel): ficha, lo que viene (controles, vacunas, turnos), visitas médicas, vacunas y crecimiento.
+// salud { tipo: control|vacuna|visita|medida, fecha, hora, titulo, medico, motivo, dijo, indicaciones, remedios, peso, altura, nota }
+// ─────────────────────────────────────────────────────────────
+function graficoCrecimiento(h, pts, unidad) {
+  if (pts.length < 2) return nota(h, pts.length ? `Último: ${String(pts[0][1]).replace('.', ',')} ${unidad}. Con otro dato ya se ve la línea.` : 'Todavía sin datos.');
+  const W = 300, H = 90, xs = pts.map((_, i) => 8 + i * ((W - 16) / (pts.length - 1)));
+  const vs = pts.map(p => p[1]), mn = Math.min(...vs), mx = Math.max(...vs), y = (v) => H - 14 - (mx === mn ? 0.5 : (v - mn) / (mx - mn)) * (H - 28);
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('class', 'fa-graf');
+  const linea = document.createElementNS(ns, 'polyline'); linea.setAttribute('points', pts.map((p, i) => `${xs[i]},${y(p[1])}`).join(' ')); svg.append(linea);
+  pts.forEach((p, i) => { const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', xs[i]); c.setAttribute('cy', y(p[1])); c.setAttribute('r', 3); svg.append(c);
+    if (i === pts.length - 1 || i === 0) { const t = document.createElementNS(ns, 'text'); t.setAttribute('x', xs[i]); t.setAttribute('y', y(p[1]) - 7); t.setAttribute('text-anchor', i ? 'end' : 'start'); t.textContent = `${String(p[1]).replace('.', ',')} ${unidad}`; svg.append(t); } });
+  return h('div', {}, svg, h('small', { class: 'fa-graf-pie' }, `${fechaMes(pts[0][0])} → ${fechaMes(pts.at(-1)[0])}`));
+}
+function vistaSalud(ctx) {
+  const { h, molde: M } = ctx;
+  const hoy = hoyISO();
+  const Sd = S.cfg.salud || {};
+  const pFicha = M.panel({ titulo: 'Ficha', sub: 'Lo que hay que tener a mano', enlace: { texto: 'Editar', alTocar: () => editarFicha(ctx) }, ancho: 3, alto: 2,
     cuerpo: [['Pediatra', [Sd.pediatra, Sd.telPediatra].filter(Boolean).join(' · ')], ['Obra social', [Sd.obra, Sd.afiliado].filter(Boolean).join(' · ')], ['Grupo sanguíneo', Sd.sangre], ['Alergias', Sd.alergias], ['Notas', Sd.notas]]
       .map(([t, v]) => fila(h, { tit: v || '—', sub: t, clase: 'chica' })) });
-  const futuros = S.salud.filter(x => x.tipo !== 'nota' && x.fecha >= hoy).sort((a, b) => a.fecha.localeCompare(b.fecha));
-  const pasados = S.salud.filter(x => x.tipo === 'nota' || x.fecha < hoy).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 12);
-  const filaSalud = (x) => fila(h, { tit: x.titulo || (x.tipo === 'vacuna' ? 'Vacuna' : x.tipo === 'nota' ? 'Nota' : 'Control'), sub: `${fechaLarga(x.fecha)}${x.nota ? ` · ${x.nota}` : ''}`, der: tag(h, x.tipo, x.tipo === 'vacuna' ? 'v' : x.tipo === 'nota' ? 'g' : 'a'), alTocar: () => editarSalud(ctx, x), clase: 'chica' });
-  const pControles = M.panel({ titulo: 'Controles y vacunas', sub: 'Los que vienen te llegan a Tareas el día que tocan', enlace: { texto: 'Agregar', alTocar: () => editarSalud(ctx, null) }, ancho: 8, alto: 2,
-    cuerpo: [h('h4', { class: 'fa-h4' }, 'Lo que viene'), ...(futuros.length ? futuros.map(filaSalud) : [nota(h, 'Nada agendado.')]),
-      h('h4', { class: 'fa-h4' }, 'Historial'), ...(pasados.length ? pasados.map(filaSalud) : [nota(h, 'Todavía nada. Anotá controles, vacunas y lo que dijo el pediatra.')])] });
-  return { paneles: [pCuidado, pSinJ, pPersonas, pFicha, pControles], filas: 4 };
+  const futuros = S.salud.filter(x => ['control', 'vacuna', 'turno'].includes(x.tipo) && x.fecha >= hoy).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const pProx = M.panel({ titulo: 'Lo que viene', sub: 'Controles, vacunas y turnos: te llegan a Tareas el día que tocan', enlace: { texto: '+ Agendar', alTocar: () => editarSalud(ctx, null, 'control') }, ancho: 3, alto: 2,
+    cuerpo: futuros.length ? futuros.map(x => fila(h, { tit: x.titulo || x.tipo, sub: `${fechaLarga(x.fecha)}${x.hora ? ` · ${corta(x.hora)}` : ''}`, der: tag(h, x.tipo, x.tipo === 'vacuna' ? 'v' : 'a'), alTocar: () => editarSalud(ctx, x), clase: 'chica' })) : [nota(h, 'Nada agendado.')] });
+  const visitas = S.salud.filter(x => x.tipo === 'visita' || x.tipo === 'nota' || (x.tipo === 'control' && x.fecha < hoy)).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const pVis = M.panel({ titulo: 'Visitas médicas', sub: 'Qué pasó, qué dijo el médico y qué indicó', enlace: { texto: '+ Visita', alTocar: () => editarSalud(ctx, null, 'visita') }, ancho: 6, alto: 2,
+    cuerpo: visitas.length ? visitas.map(x => fila(h, { tit: `${x.motivo || x.titulo || 'Consulta'}${x.medico ? ` · ${x.medico}` : ''}`, sub: [fechaLarga(x.fecha), x.dijo || x.nota, x.indicaciones, x.remedios ? `Remedios: ${x.remedios}` : ''].filter(Boolean).join(' · '), alTocar: () => editarSalud(ctx, x), clase: 'chica' }))
+      : [nota(h, 'Anotá cada consulta: guardia, pediatra, especialista.')] });
+  const vacunas = S.salud.filter(x => x.tipo === 'vacuna' && x.fecha < hoy).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const pVac = M.panel({ titulo: 'Vacunas aplicadas', enlace: { texto: '+ Vacuna', alTocar: () => editarSalud(ctx, null, 'vacuna') }, ancho: 3, alto: 2,
+    cuerpo: vacunas.length ? vacunas.map(x => fila(h, { tit: x.titulo || 'Vacuna', sub: `${fechaLarga(x.fecha)}${x.nota ? ` · ${x.nota}` : ''}`, alTocar: () => editarSalud(ctx, x), clase: 'chica' })) : [nota(h, 'Ninguna anotada todavía.')] });
+  const medidas = S.salud.filter(x => x.tipo === 'medida' || x.peso || x.altura).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const pes = medidas.filter(x => Number(x.peso)).map(x => [x.fecha, Number(x.peso)]), alt = medidas.filter(x => Number(x.altura)).map(x => [x.fecha, Number(x.altura)]);
+  const pCre = M.panel({ titulo: 'Crecimiento', sub: 'Peso y altura en cada control', enlace: { texto: '+ Medida', alTocar: () => editarSalud(ctx, null, 'medida') }, ancho: 6, alto: 2,
+    cuerpo: h('div', { class: 'fa-crec' }, h('div', {}, h('h4', { class: 'fa-h4' }, 'Peso'), graficoCrecimiento(h, pes, 'kg')), h('div', {}, h('h4', { class: 'fa-h4' }, 'Altura'), graficoCrecimiento(h, alt, 'cm'))) });
+  return { paneles: [pFicha, pProx, pVis, pVac, pCre], filas: 4 };
 }
 
 function editarPeriodo(ctx, p) {
@@ -617,22 +689,31 @@ function editarFicha(ctx) {
     } }, 'Guardar'))]);
 }
 
-function editarSalud(ctx, x) {
+function editarSalud(ctx, x, tipoNuevo = 'control') {
   const { h } = ctx;
-  const v = x ? { ...x } : { tipo: 'control', fecha: hoyISO(), hora: '', titulo: '', nota: '' };
+  const v = x ? { ...x, tipo: x.tipo === 'nota' ? 'visita' : x.tipo } : { tipo: tipoNuevo, fecha: hoyISO(), hora: '', titulo: '', medico: '', motivo: '', dijo: '', indicaciones: '', remedios: '', peso: '', altura: '', nota: '' };
+  const TIPOS = [['control', 'Control'], ['turno', 'Turno'], ['vacuna', 'Vacuna'], ['visita', 'Visita médica'], ['medida', 'Peso y altura']];
+  const campo = (et, k, ph = '', tipo = 'input') => h('label', { class: 'fa-campo' }, h('small', {}, et), h(tipo, { class: 'fa-in', value: tipo === 'input' ? v[k] || '' : null, rows: tipo === 'textarea' ? 2 : null, placeholder: ph, oninput: (e) => { v[k] = e.target.value; } }, tipo === 'textarea' ? v[k] || '' : null));
   const pintar = () => {
-    const f = h('input', { type: 'date', class: 'fa-in', value: v.fecha, onchange: (e) => { v.fecha = e.target.value; } });
-    abrirDetalle(ctx, x ? 'Control, vacuna o nota' : 'Agregar', [
-      h('label', { class: 'fa-campo' }, h('small', {}, 'Qué es'), h('span', { class: 'seg-vis fa-seg' }, [['control', 'Control'], ['vacuna', 'Vacuna'], ['nota', 'Nota']].map(([k, t]) => h('button', { type: 'button', class: v.tipo === k ? 'activo' : '', onclick: () => { v.tipo = k; pintar(); } }, t)))),
-      h('label', { class: 'fa-campo' }, h('small', {}, 'Título'), h('input', { class: 'fa-in', value: v.titulo, placeholder: v.tipo === 'vacuna' ? 'Ej.: triple viral' : v.tipo === 'nota' ? 'Ej.: le salió el primer diente' : 'Ej.: control de los 18 meses', oninput: (e) => { v.titulo = e.target.value; } })),
-      h('label', { class: 'fa-campo' }, h('small', {}, 'Fecha'), f),
-      v.tipo === 'nota' ? null : h('label', { class: 'fa-campo' }, h('small', {}, 'Hora (opcional)'), h('input', { class: 'fa-in fa-in-hora', value: v.hora || '', placeholder: '10:30', onchange: (e) => { v.hora = horaOk(e.target.value) ? normHora(e.target.value) : ''; } })),
-      h('label', { class: 'fa-campo' }, h('small', {}, 'Nota'), h('textarea', { class: 'fa-in', rows: 3, placeholder: 'Peso, altura, lo que dijo el pediatra…', oninput: (e) => { v.nota = e.target.value; } }, v.nota || '')),
+    abrirDetalle(ctx, x ? 'Salud de ' + bebe() : 'Agregar', [
+      h('label', { class: 'fa-campo' }, h('small', {}, 'Qué es'), h('div', { class: 'fa-chips' }, TIPOS.map(([k, t]) => h('button', { type: 'button', class: `fa-chip${v.tipo === k ? ' on' : ''}`, onclick: () => { v.tipo = k; pintar(); } }, t)))),
+      h('label', { class: 'fa-campo' }, h('small', {}, 'Fecha'), h('input', { type: 'date', class: 'fa-in', value: v.fecha, onchange: (e) => { v.fecha = e.target.value; } })),
+      ['control', 'turno', 'vacuna'].includes(v.tipo) ? h('label', { class: 'fa-campo' }, h('small', {}, 'Hora (opcional)'), h('input', { class: 'fa-in fa-in-hora', value: v.hora || '', placeholder: '10:30', onchange: (e) => { v.hora = horaOk(e.target.value) ? normHora(e.target.value) : ''; } })) : null,
+      ['control', 'turno', 'vacuna'].includes(v.tipo) ? campo('Qué', 'titulo', v.tipo === 'vacuna' ? 'Ej.: triple viral' : v.tipo === 'turno' ? 'Ej.: oftalmólogo' : 'Ej.: control de los 18 meses') : null,
+      ['control', 'turno', 'visita'].includes(v.tipo) ? campo('Médico o especialidad', 'medico', 'Ej.: Dra. Gómez (pediatra)') : null,
+      v.tipo === 'visita' ? campo('Motivo', 'motivo', 'Ej.: fiebre, guardia') : null,
+      ['control', 'visita'].includes(v.tipo) ? campo('Qué dijo', 'dijo', 'Diagnóstico o lo que comentó', 'textarea') : null,
+      ['control', 'visita'].includes(v.tipo) ? campo('Indicaciones', 'indicaciones', 'Qué hay que hacer', 'textarea') : null,
+      v.tipo === 'visita' ? campo('Remedios', 'remedios', 'Ej.: ibuprofeno cada 8 h por 3 días') : null,
+      ['control', 'medida'].includes(v.tipo) ? h('div', { class: 'fa-dos' }, campo('Peso (kg)', 'peso', '11,2'), campo('Altura (cm)', 'altura', '82')) : null,
+      v.tipo === 'vacuna' ? campo('Nota', 'nota', 'Ej.: sin fiebre después') : null,
       h('div', { class: 'fa-botones' },
         x ? h('button', { type: 'button', class: 'boton peligro', onclick: async () => { await ctx.datos('salud').actualizar(x.id, { borrado: true }); det?.cerrar(); await recargar(ctx); sincronizar(ctx); } }, 'Borrar') : h('span'),
         h('button', { type: 'button', class: 'boton primario', onclick: async () => {
           if (!v.fecha) return;
-          const datos = { tipo: v.tipo, fecha: v.fecha, hora: v.tipo === 'nota' ? '' : v.hora || '', titulo: v.titulo.trim(), nota: (v.nota || '').trim() };
+          const num = (n) => Number(String(n || '').replace(',', '.')) || '';
+          const datos = { tipo: v.tipo, fecha: v.fecha, hora: ['control', 'turno', 'vacuna'].includes(v.tipo) ? v.hora || '' : '', titulo: (v.titulo || '').trim(), medico: (v.medico || '').trim(), motivo: (v.motivo || '').trim(),
+            dijo: (v.dijo || '').trim(), indicaciones: (v.indicaciones || '').trim(), remedios: (v.remedios || '').trim(), peso: num(v.peso), altura: num(v.altura), nota: (v.nota || '').trim() };
           if (x) await ctx.datos('salud').actualizar(x.id, datos); else await ctx.datos('salud').crear(datos);
           det?.cerrar(); await recargar(ctx); sincronizar(ctx);
         } }, 'Guardar')),
@@ -686,20 +767,52 @@ function totalesGastos(h, G) {
   return [h('div', { class: 'fa-totales chico' }, [['vos', 'Vos', 'a'], ['pareja', pareja(), 'g'], ['familia', 'Familia', 'v']].map(([k, n, c]) => h('div', { class: `fa-total ${c}` }, h('small', {}, n), h('b', {}, plata(G[k]))))),
     tot ? h('div', { class: 'fa-barra' }, [['vos', 'a'], ['pareja', 'g'], ['familia', 'v']].map(([k, c]) => h('span', { class: c, style: `flex:${G[k] || 0}` }))) : nota(h, 'Sin gastos.')];
 }
+// El análisis sale de la lista de gastos de Finanzas de los últimos 6 meses (vos, Paula y la familia).
 function vistaGastos(ctx) {
   const { h, molde: M } = ctx;
   const hoy = hoyISO(), mes = `${hoy.slice(0, 7)}-01`;
-  const cSem = cargando(h), cMes = cargando(h), cLista = cargando(h);
+  const mesAnt = (() => { const f = new Date(`${mes}T12:00`); f.setMonth(f.getMonth() - 1); return iso(f); })();
+  const hace6 = (() => { const f = new Date(`${mes}T12:00`); f.setMonth(f.getMonth() - 5); return iso(f); })();
+  const cSem = cargando(h), cMes = cargando(h), c6 = cargando(h), cCat = cargando(h), cTop = cargando(h);
   pedir(ctx, 'gastos-por-persona', { desde: S.inicio, hasta: sumar(S.inicio, 6) }).then(G => cSem.replaceChildren(...totalesGastos(h, G)));
   pedir(ctx, 'gastos-por-persona', { desde: mes, hasta: hoy }).then(G => cMes.replaceChildren(...totalesGastos(h, G)));
-  pedir(ctx, 'gastos-lista', { desde: mes, hasta: hoy, de: ['familia', 'pareja'] }, null).then(L => cLista.replaceChildren(...(L === null ? [nota(h, 'Finanzas no está disponible.')]
-    : L.length ? L.map(x => fila(h, { tit: x.descripcion || x.categoria || 'Gasto', sub: `${fechaCorta(x.fecha)}${x.categoria && x.descripcion ? ` · ${x.categoria}` : ''}`, der: h('span', { class: 'fa-der' }, tag(h, x.de === 'pareja' ? pareja() : 'Familia', x.de === 'pareja' ? 'g' : 'v'), h('b', {}, plata(x.importe))), clase: 'chica' }))
-      : [nota(h, 'Este mes no hay gastos de la familia ni de Paula. Al cargar un gasto en Finanzas elegís "¿De quién es?".')])));
+  const COL = { vos: 'a', pareja: 'g', familia: 'v' };
+  pedir(ctx, 'gastos-lista', { desde: hace6, hasta: hoy, de: ['vos', 'pareja', 'familia'] }, null).then(L => {
+    if (L === null) { for (const c of [c6, cCat, cTop]) c.replaceChildren(nota(h, 'Finanzas no está disponible.')); return; }
+    // Seis meses: una barra por mes, partida en vos / Paula / familia.
+    const meses = Array.from({ length: 6 }, (_, i) => { const f = new Date(`${hace6}T12:00`); f.setMonth(f.getMonth() + i); return iso(f).slice(0, 7); });
+    const porMes = meses.map(m => { const r = { m, vos: 0, pareja: 0, familia: 0 }; for (const x of L.filter(y => y.fecha.startsWith(m))) r[x.de] += x.importe; r.tot = r.vos + r.pareja + r.familia; return r; });
+    const max = Math.max(1, ...porMes.map(r => r.tot));
+    const prom = porMes.slice(0, 5).filter(r => r.tot).reduce((t, r, _, a) => t + r.tot / a.length, 0);
+    c6.replaceChildren(h('div', { class: 'fa-meses' }, porMes.map(r => h('div', { class: 'fa-mes' },
+      h('small', {}, MESES[Number(r.m.slice(5)) - 1]),
+      h('div', { class: 'fa-mes-barra' }, ['familia', 'pareja', 'vos'].map(k => h('span', { class: COL[k], style: `width:${r[k] / max * 100}%` }))),
+      h('b', {}, plata(r.tot))))),
+      h('p', { class: 'fa-nota' }, prom ? `Promedio de los 5 meses anteriores: ${plata(prom)}. Este mes vas ${plata(porMes[5].tot)}${porMes[5].tot > prom ? ' (más que el promedio)' : ''}.` : 'Todavía no hay meses anteriores para comparar.'),
+      h('span', { class: 'fa-ley' }, tag(h, 'Vos', 'a'), tag(h, pareja(), 'g'), tag(h, 'Familia', 'v')));
+    // Categorías de la familia y de Paula: este mes contra el anterior.
+    const casa = L.filter(x => x.de !== 'vos');
+    const cat = (desde, hasta) => { const r = {}; for (const x of casa.filter(y => y.fecha >= desde && y.fecha <= hasta)) r[x.categoria || 'Sin categoría'] = (r[x.categoria || 'Sin categoría'] || 0) + x.importe; return r; };
+    const este = cat(mes, hoy), ant = cat(mesAnt, sumar(mes, -1));
+    const nombres = [...new Set([...Object.keys(este), ...Object.keys(ant)])].sort((a, b) => (este[b] || 0) - (este[a] || 0)).slice(0, 8);
+    const maxC = Math.max(1, ...nombres.map(n => Math.max(este[n] || 0, ant[n] || 0)));
+    cCat.replaceChildren(...(nombres.length ? nombres.map(n => {
+      const dif = (este[n] || 0) - (ant[n] || 0);
+      return h('div', { class: 'fa-cat' }, h('span', { class: 'fa-tx' }, n, h('small', {}, `mes pasado ${plata(ant[n] || 0)}`)),
+        h('div', { class: 'fa-cat-barras' }, h('span', { class: 'ant', style: `width:${(ant[n] || 0) / maxC * 100}%` }), h('span', { class: 'v', style: `width:${(este[n] || 0) / maxC * 100}%` })),
+        h('b', {}, plata(este[n] || 0), dif ? h('small', { class: dif > 0 ? 'fa-sube' : 'fa-baja' }, ` ${dif > 0 ? '+' : '−'}${plata(Math.abs(dif)).replace('$ ', '$')}`) : null));
+    }) : [nota(h, 'Sin gastos de la familia ni de Paula en estos dos meses.')]));
+    // Los más grandes del mes (familia y Paula).
+    const top = casa.filter(x => x.fecha >= mes).sort((a, b) => b.importe - a.importe).slice(0, 8);
+    cTop.replaceChildren(...(top.length ? top.map(x => fila(h, { tit: x.descripcion || x.categoria || 'Gasto', sub: `${fechaCorta(x.fecha)}${x.categoria && x.descripcion ? ` · ${x.categoria}` : ''}`, der: h('span', { class: 'fa-der' }, tag(h, x.de === 'pareja' ? pareja() : 'Familia', COL[x.de]), h('b', {}, plata(x.importe))), clase: 'chica' }))
+      : [nota(h, `Este mes no hay gastos de la familia ni de ${pareja()}. En Finanzas, al cargar un gasto elegís "¿De quién es?".`)]));
+  });
   return { paneles: [
-    M.panel({ titulo: 'Esta semana', sub: `Sábado ${Number(S.inicio.slice(8))} a viernes ${Number(sumar(S.inicio, 6).slice(8))}`, ancho: 4, alto: 2, cuerpo: cSem }),
-    M.panel({ titulo: 'Este mes', ancho: 4, alto: 2, cuerpo: cMes }),
-    M.panel({ titulo: 'Gastos de la familia y de Paula este mes', enlace: { texto: 'Finanzas', href: '#/finanzas' }, ancho: 4, alto: 4, cuerpo: cLista }),
-    M.panel({ titulo: 'Cómo se cargan', ancho: 8, alto: 2, cuerpo: [nota(h, `Todos los gastos se cargan en Finanzas. Al cargar uno te pregunta "¿De quién es?": tuyo, de ${pareja()} o de la familia. Los que ${pareja()} te pasa por WhatsApp los cargás vos.`)] }),
+    M.panel({ titulo: 'Últimos 6 meses', sub: 'Todo lo gastado, de quién es', enlace: { texto: 'Finanzas', href: '#/finanzas' }, ancho: 6, alto: 2, cuerpo: c6 }),
+    M.panel({ titulo: 'Esta semana', sub: `Sábado ${Number(S.inicio.slice(8))} a viernes ${Number(sumar(S.inicio, 6).slice(8))}`, ancho: 3, alto: 2, cuerpo: cSem }),
+    M.panel({ titulo: 'Este mes', ancho: 3, alto: 2, cuerpo: cMes }),
+    M.panel({ titulo: 'En qué se va la plata de la casa', sub: `Familia y ${pareja()}: este mes (verde) contra el anterior (gris)`, ancho: 6, alto: 2, cuerpo: cCat }),
+    M.panel({ titulo: 'Los gastos más grandes del mes', sub: `Familia y ${pareja()}`, ancho: 6, alto: 2, cuerpo: cTop }),
   ], filas: 4 };
 }
 
@@ -731,7 +844,7 @@ async function configuracionFamilia(contenedor, ctx) {
       campo('Nombre de tu pareja', C.pareja, (v) => guardar({ pareja: v || 'Tu pareja' })),
       campo('Nombre del bebé', C.bebe, (v) => guardar({ bebe: v || 'el bebé' })),
       campo('WhatsApp de tu pareja (con código de país)', C.tel, (v) => guardar({ tel: v }), '+54 9 11 …'),
-      nota(h, `Las personas de confianza, los períodos y la salud de ${C.bebe || 'el bebé'} están en Familia › ${C.bebe || 'Axel'}.`)] }),
+      nota(h, `Las personas de confianza y los períodos están en Familia › Cuidado; su salud, en Familia › Salud.`)] }),
     M.panel({ titulo: 'Jardín', cuerpo: [
       h('div', { class: 'fa-chips' }, DIAS.map((x, i) => h('button', { type: 'button', class: `fa-chip${J.dias.includes(i) ? ' on' : ''}`, 'aria-pressed': String(J.dias.includes(i)),
         onclick: async () => { const dias = J.dias.includes(i) ? J.dias.filter(z => z !== i) : [...J.dias, i].sort(); await guardar({ jardin: { ...J, dias } }); J.dias = dias; pintar(); } }, x))),
@@ -766,7 +879,7 @@ function sincronizar(ctx) {
 }
 async function recargar(ctx) { await cargar(ctx); repintar(); }
 
-const VISTAS = { semana: vistaResumen, comidas: vistaComidas, axel: vistaAxel, tareas: vistaTareas, gastos: vistaGastos, resumenes: vistaResumenes };
+const VISTAS = { semana: vistaResumen, comidas: vistaComidas, cuidado: vistaCuidado, salud: vistaSalud, tareas: vistaTareas, gastos: vistaGastos, resumenes: vistaResumenes, axel: vistaCuidado };
 const rutaActual = () => { const r = location.hash.replace(/^#\/familia\/?/, '').split('/')[0] || 'semana'; return VISTAS[r] ? r : 'semana'; };
 
 export default {
@@ -786,7 +899,7 @@ export default {
     const d = S.base ? diaDe(hoyISO()) : null;
     const hoyTxt = !d ? '' : d.hayJardin ? `Hoy: deja ${nombreDe(d.deja)}, retira ${nombreDe(d.retira)}` : d.cuida ? `Hoy sin jardín: lo cuida ${nombreDe(d.cuida)}` : 'Hoy no hay jardín';
     const esta = S.inicio === inicioSemana();
-    const conSemana = ruta === 'semana' || ruta === 'comidas';
+    const conSemana = ruta === 'semana' || ruta === 'comidas' || ruta === 'cuidado';
     return {
       contexto: hoyTxt,
       sinFiltros: true,
@@ -797,7 +910,8 @@ export default {
       grupos: [{ titulo: 'Vistas', pestañas: [
         pest('semana', 'Resumen', 'calendario', '#/familia'),
         pest('comidas', 'Comidas', 'plato', '#/familia/comidas'),
-        pest('axel', S.cfg.bebe || 'Axel', 'persona', '#/familia/axel'),
+        pest('cuidado', `Cuidado (${S.cfg.bebe || 'Axel'})`, 'persona', '#/familia/cuidado'),
+        pest('salud', `Salud (${S.cfg.bebe || 'Axel'})`, 'salud', '#/familia/salud'),
         pest('tareas', 'Tareas y hábitos', 'tareas', '#/familia/tareas'),
         pest('gastos', 'Gastos', 'finanzas', '#/familia/gastos'),
         pest('resumenes', 'Resúmenes', 'habitos', '#/familia/resumenes'),

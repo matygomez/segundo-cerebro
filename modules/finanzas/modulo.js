@@ -141,9 +141,9 @@ export default {
     async 'gastos-lista'({ desde, hasta, de = ['familia', 'pareja'] } = {}, ctx) {
       const d = await crearModelo(ctx).cargar();
       const cat = (id) => (d.categorias || []).find(c => c.id === id)?.nombre || '';
-      return d.movimientos.filter(x => x.tipo === 'gasto' && !x.ajuste && x.fecha >= desde && x.fecha <= hasta && de.includes(x.de))
+      return d.movimientos.filter(x => x.tipo === 'gasto' && !x.ajuste && x.fecha >= desde && x.fecha <= hasta && de.includes(['vos', 'pareja', 'familia'].includes(x.de) ? x.de : 'vos'))
         .sort((a, b) => b.fecha.localeCompare(a.fecha))
-        .map(x => ({ fecha: x.fecha, descripcion: x.descripcion || '', categoria: cat(x.categoriaId), importe: Number(x.importe) || 0, de: x.de }));
+        .map(x => ({ fecha: x.fecha, descripcion: x.descripcion || '', categoria: cat(x.categoriaId), importe: Number(x.importe) || 0, de: ['vos', 'pareja', 'familia'].includes(x.de) ? x.de : 'vos' }));
     },
     // Para el Resumen: gastado, ingresado y gastos por categoría (con su presupuesto) en cada período.
     async 'resumen-finanzas'({ periodos = [] } = {}, ctx) {
