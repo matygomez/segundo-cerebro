@@ -11,6 +11,10 @@ const iso = (f) => `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0
 const hoyISO = () => iso(new Date());
 const sumar = (s, n) => { const f = new Date(`${s}T12:00`); f.setDate(f.getDate() + n); return iso(f); };
 
+// Las frases de un sector (0.60: varias por área, ej. "Soy alguien que entrena" y "Soy alguien que corre").
+// Se guardan en `frases`; `frase` queda con la primera para lo que lee la forma vieja.
+export const frasesDe = (a) => (a?.frases?.length ? a.frases : a?.frase ? [a.frase] : []);
+
 export function cargarEstilos() {
   if (document.getElementById('estilos-sistema')) return;
   document.head.append(Object.assign(document.createElement('link'), { id: 'estilos-sistema', rel: 'stylesheet', href: new URL('./sistema.css', import.meta.url).href }));
@@ -90,10 +94,11 @@ export function panelIdentidad(ctx) {
           ...areas.map(a => {
             const habs = tareas.filter(t => t.areaId === a.id);
             const mts = metas.filter(x => x.areaId === a.id);
-            if (!a.frase && !habs.length && !mts.length) return null;
+            const fr = frasesDe(a);
+            if (!fr.length && !habs.length && !mts.length) return null;
             return h('div', { class: 'id-sector' },
               h('small', {}, a.nombre),
-              h('b', { class: a.frase ? '' : 'vacia' }, a.frase || 'Tocá Configurar para escribir quién querés ser acá'),
+              ...(fr.length ? fr.map(x => h('b', {}, x)) : [h('b', { class: 'vacia' }, 'Tocá Configurar para escribir quién querés ser acá')]),
               ...habs.map(t => {
                 const hechos = diasHechos(t), n = dias.filter(x => hechos.has(x)).length, r = racha(t);
                 return h('div', { class: 'id-hab' },
@@ -131,7 +136,7 @@ export async function configuracionIdentidad(contenedor, ctx) {
     const todas = await ctx.datos('tareas').listar();
     return { areas, metas, todas, habs: todas.filter(t => t.habito && !t.enPapelera && !t.padreId) };
   };
-  const usado = (D, a) => !!a.frase || D.habs.some(t => t.areaId === a.id) || D.metas.some(x => x.areaId === a.id);
+  const usado = (D, a) => frasesDe(a).length > 0 || D.habs.some(t => t.areaId === a.id) || D.metas.some(x => x.areaId === a.id);
   const pintar = async () => {
     const D = await leer();
     const sectores = D.areas.filter(a => usado(D, a));
@@ -139,7 +144,7 @@ export async function configuracionIdentidad(contenedor, ctx) {
       M.panel({ titulo: 'Quién quiero ser', sub: 'Por sector: la frase, sus hábitos y sus metas. Se ve en el Inicio.', ancho: 2,
         enlace: { texto: '+ Sector', alTocar: () => editar(null) },
         cuerpo: sectores.length ? sectores.map(a => h('button', { type: 'button', class: `id-conf-sector id-boton${abierta === a.id ? ' on' : ''}`, onclick: () => editar(a.id) },
-          h('small', {}, a.nombre), h('b', {}, a.frase || 'Sin frase todavía'),
+          h('small', {}, a.nombre), ...(frasesDe(a).length ? frasesDe(a).map(x => h('b', {}, x)) : [h('b', {}, 'Sin frase todavía')]),
           h('span', { class: 'id-cuenta' }, [`${D.habs.filter(t => t.areaId === a.id).length} hábitos`, `${D.metas.filter(x => x.areaId === a.id).length} metas`].join(' · '))))
           : h('p', { class: 'id-nota' }, 'Todavía no armaste ningún sector. Tocá "+ Sector", elegí el área y escribí quién querés ser ahí.') }),
       M.panel({ titulo: 'Cómo se arma', cuerpo: h('ol', { class: 'id-pasos' },
@@ -162,8 +167,16 @@ export async function configuracionIdentidad(contenedor, ctx) {
     det.cuerpo.replaceChildren(h('div', { class: 'id-det' },
       h('label', { class: 'id-campo' }, h('small', {}, 'Área'),
         h('select', { class: 'id-in', onchange: (e) => editar(e.target.value) }, D.areas.map(x => h('option', { value: x.id, selected: x.id === id }, `${x.nombre}${usado(D, x) && x.id !== id ? ' (ya tiene)' : ''}`)))),
-      h('label', { class: 'id-campo' }, h('small', {}, 'Frase: quién querés ser acá'),
-        h('input', { class: 'id-in', value: a?.frase || '', placeholder: 'Ej.: Soy una persona que entrena y se cuida', onchange: async (e) => { await ctx.datos('areas').actualizar(id, { frase: e.target.value.trim() }); pintar(); } })),
+      h('h4', { class: 'id-h4' }, 'Quién querés ser acá'),
+      ...(() => {
+        // Varias frases por sector: cada una se cambia, se saca (×) o se suma otra.
+        const fr = frasesDe(a);
+        const guardar = async (lista) => { const frases = lista.map(x => x.trim()).filter(Boolean); await ctx.datos('areas').actualizar(id, { frases, frase: frases[0] || '' }); await editar(id); };
+        return [...fr.map((x, i) => h('div', { class: 'id-frase' },
+          h('input', { class: 'id-in', value: x, onchange: (e) => guardar(fr.map((y, j) => (j === i ? e.target.value : y))) }),
+          h('button', { type: 'button', class: 'id-quitar', title: 'Sacar', onclick: () => guardar(fr.filter((_, j) => j !== i)) }, '×'))),
+          h('div', { class: 'id-frase' }, h('input', { class: 'id-in', placeholder: fr.length ? 'Otra: ej. Soy alguien que corre' : 'Ej.: Soy alguien que entrena', onchange: (e) => { if (e.target.value.trim()) guardar([...fr, e.target.value]); } }), h('span'))];
+      })(),
       h('h4', { class: 'id-h4' }, 'Hábitos'),
       ...(D.habs.filter(t => t.areaId === id).map(t => h('div', { class: 'id-linea' }, h('i', { class: 'id-et' }, 'HÁBITO'), t.titulo, h('small', {}, ` · mínima: ${t.habito.minima || '—'}`)))),
       h('p', { class: 'id-nota' }, D.habs.some(t => t.areaId === id) ? 'Se cambian en Tareas (son tareas que se repiten).' : `Todavía no hay. Creá en Tareas › ${a?.nombre || 'el área'} una tarea que se repita y marcá "Es un hábito".`),
