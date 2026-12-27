@@ -220,3 +220,7 @@ button.fa-chip { cursor: pointer; }
 .fa-sube { color: #E07A6E; font-size: 11px; }
 .fa-baja { color: var(--verde); font-size: 11px; }
 .fa-totales.chico b { white-space: nowrap; font-size: 15px; }
+/* 0.61: categorías de comidas */
+.fa-cats { margin-top: 6px; }
+.fa-catconf { display: grid; gap: 5px; margin-bottom: 10px; }
+.fa-catfila { display: grid; grid-template-columns: minmax(0, 1fr) 24px; gap: 6px; align-items: center; }

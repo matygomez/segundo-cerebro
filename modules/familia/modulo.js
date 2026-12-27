@@ -63,6 +63,12 @@ const CONFIG_INICIAL = {
   mensaje: { hora: '07:00', jardin: true, comida: true, trabajo: true, tareas: true, gastos: true },
   avisos: { dejar: 20, cuidar: 30 },
   salud: {},
+  // Categorías de los platos (0.61, editables en Configuración › Familia): una por plato.
+  categorias: {
+    principal: ['Carne', 'Pollo', 'Cerdo', 'Pescado', 'Pastas', 'Masas', 'Arroz y legumbres', 'Huevo', 'Verduras', 'Sopas y guisos'],
+    guarnicion: ['Papas', 'Verduras', 'Ensaladas', 'Arroz y granos'],
+    desayuno: ['Dulce', 'Salado'],
+  },
 };
 const COMODINES = ['Fideos con manteca y queso', 'Huevos revueltos con tostadas', 'Tarta comprada'];
 
@@ -79,7 +85,7 @@ async function cargar(ctx) {
   const [cfgs, semanas, dias, periodos, sinclase, comidas, salud] = await Promise.all(['config', 'semanas', 'dias', 'periodos', 'sinclase', 'comidas', 'salud'].map(n => ctx.datos(n).listar()));
   const c = cfgs[0];
   S.cfg = { ...structuredClone(CONFIG_INICIAL), ...(c || {}), jardin: { ...CONFIG_INICIAL.jardin, ...(c?.jardin || {}) }, mensaje: { ...CONFIG_INICIAL.mensaje, ...(c?.mensaje || {}) },
-    avisos: { ...CONFIG_INICIAL.avisos, ...(c?.avisos || {}) }, salud: { ...(c?.salud || {}) }, personas: (c?.personas || []).map(p => ({ parentesco: '', tel: '', ...p })) };
+    avisos: { ...CONFIG_INICIAL.avisos, ...(c?.avisos || {}) }, salud: { ...(c?.salud || {}) }, categorias: { ...structuredClone(CONFIG_INICIAL.categorias), ...(c?.categorias || {}) }, personas: (c?.personas || []).map(p => ({ parentesco: '', tel: '', ...p })) };
   S.cfgId = c?.id || null;
   S.dias = dias; S.periodos = periodos.filter(x => !x.borrado); S.sinclase = sinclase.filter(x => !x.borrado);
   S.comidas = comidas.filter(x => !x.borrado).map(x => ({ tipo: 'principal', ...x })); S.salud = salud.filter(x => !x.borrado);
@@ -411,8 +417,7 @@ function comidaDe(ctx, d, k, n) {
   return h('div', { class: 'fa-trab' }, h('h4', { class: 'fa-h4' }, n),
     h('select', { class: 'fa-in', 'aria-label': `${n}: plato`, onchange: (e) => guardar({ p: e.target.value, g: e.target.value ? c.g : [] }) },
       h('option', { value: '' }, '— Sin elegir —'),
-      principales.filter(r => r.comodin).map(r => h('option', { value: r.n, selected: r.n === c.p }, `★ ${r.n}`)),
-      principales.filter(r => !r.comodin).map(r => h('option', { value: r.n, selected: r.n === c.p }, r.n))),
+      ...opcionesPorCategoria(h, principales, k === 'd' ? 'desayuno' : 'principal', c.p)),
     k !== 'd' && c.p && guarn.length ? h('div', { class: 'fa-chips fa-guarn' }, h('small', {}, 'Con:'), guarn.map(r => h('button', { type: 'button', class: `fa-chip${c.g.includes(r.n) ? ' on' : ''}`,
       onclick: () => guardar({ p: c.p, g: c.g.includes(r.n) ? c.g.filter(x => x !== r.n) : [...c.g, r.n] }) }, r.n))) : null,
     k === 'd' ? null : h('div', { class: 'fa-casa' }, [['vos', 'Matías'], ['pareja', pareja()]].map(([q, nm]) => {
@@ -464,6 +469,14 @@ function verDia(ctx, d, quieto = false) {
 // ─────────────────────────────────────────────────────────────
 // Comidas: la semana (desayuno, almuerzo y cena) y los platos (principales, guarniciones, desayunos).
 // ─────────────────────────────────────────────────────────────
+// Las opciones de un selector de platos, agrupadas por categoría (los comodines primero).
+function opcionesPorCategoria(h, lista, tipo, elegido) {
+  const cats = S.cfg.categorias[tipo] || [];
+  const grupo = (titulo, l) => (l.length ? h('optgroup', { label: titulo }, l.map(r => h('option', { value: r.n, selected: r.n === elegido }, `${r.comodin ? '★ ' : ''}${r.n}`))) : null);
+  return [grupo('★ Comodines', lista.filter(r => r.comodin)), ...cats.map(c => grupo(c, lista.filter(r => !r.comodin && r.cat === c))),
+    grupo('Sin categoría', lista.filter(r => !r.comodin && !cats.includes(r.cat)))].filter(Boolean);
+}
+let catPlatos = '';   // categoría elegida para filtrar el listado de Platos
 const platos = (tipo, k = '') => S.comidas.filter(r => r.tipo === tipo && (tipo !== 'principal' || !k || r.momento === 'a' || r.momento === (k === 'c' ? 'n' : 'm')))
   .sort((a, b) => a.n.localeCompare(b.n));
 let tipoPlatos = 'principal';
@@ -484,24 +497,34 @@ function vistaComidas(ctx) {
   const p1 = M.panel({ titulo: 'Comidas de la semana', sub: 'Tocá una para elegir el plato, las guarniciones y quién come en casa', ancho: 8, alto: 4,
     arriba: h('div', { class: 'fa-chips' }, h('button', { type: 'button', class: 'fa-chip', onclick: repetir }, '↻ Repetir las de la semana pasada')), cuerpo: grilla, claseCuerpo: 'fa-llena' });
   const TIPOS = [['principal', 'Principales'], ['guarnicion', 'Guarniciones'], ['desayuno', 'Desayunos']];
-  const lista = platos(tipoPlatos);
+  const cats = S.cfg.categorias[tipoPlatos] || [];
+  if (catPlatos && !cats.includes(catPlatos) && catPlatos !== '_sin') catPlatos = '';
+  const lista = platos(tipoPlatos).filter(r => !catPlatos || (catPlatos === '_sin' ? !cats.includes(r.cat) : r.cat === catPlatos));
+  const agrupar = (l) => (catPlatos ? [[null, l]] : [['★ Comodines', l.filter(r => r.comodin)], ...cats.map(c => [c, l.filter(r => !r.comodin && r.cat === c)]),
+    ['Sin categoría', l.filter(r => !r.comodin && !cats.includes(r.cat))]].filter(([, x]) => x.length));
+  const conCat = (c) => platos(tipoPlatos).filter(r => (c === '_sin' ? !cats.includes(r.cat) : r.cat === c)).length;
+  const filtroCat = h('div', { class: 'fa-chips fa-cats' }, [['', 'Todas'], ...cats.filter(c => conCat(c) || catPlatos === c).map(c => [c, c]), ...(conCat('_sin') ? [['_sin', 'Sin categoría']] : [])]
+    .map(([v, t]) => h('button', { type: 'button', class: `fa-chip${catPlatos === v ? ' on' : ''}`, onclick: () => { catPlatos = v; repintar(); } }, v ? `${t} ${conCat(v)}` : t)));
   const MOM = { m: 'almuerzo', n: 'cena', a: 'almuerzo o cena' };
   const p2 = M.panel({ titulo: 'Platos', sub: 'Tocá uno para editarlo', enlace: { texto: 'Nuevo', alTocar: () => editarComida(ctx, null) }, ancho: 4, alto: 4,
-    arriba: h('div', { class: 'fa-chips' }, h('span', { class: 'seg-vis fa-seg' }, TIPOS.map(([v, t]) => h('button', { type: 'button', class: tipoPlatos === v ? 'activo' : '', onclick: () => { tipoPlatos = v; repintar(); } }, t))),
+    arriba: h('div', { class: 'fa-chips' }, h('span', { class: 'seg-vis fa-seg' }, TIPOS.map(([v, t]) => h('button', { type: 'button', class: tipoPlatos === v ? 'activo' : '', onclick: () => { tipoPlatos = v; catPlatos = ''; repintar(); } }, t))), filtroCat,
       tipoPlatos === 'principal' && !S.comidas.some(r => r.comodin) ? h('button', { type: 'button', class: 'fa-chip', onclick: async () => { for (const n of COMODINES) await ctx.datos('comidas').crear({ n, tipo: 'principal', momento: 'a', comodin: true, antes: [] }); await recargar(ctx); } }, '+ Comodines sugeridos') : null),
-    cuerpo: lista.length ? lista.map(r => fila(h, { tit: r.n, sub: r.antes?.length ? r.antes.map(a => `${a.t} (${Number(a.dia) ? 'el día anterior' : 'el mismo día'}${a.hora ? `, ${a.hora}` : ''})`).join(' · ') : 'Nada para hacer antes',
-      der: r.comodin ? tag(h, '★ comodín', 'a') : r.tipo === 'principal' ? tag(h, MOM[r.momento] || '') : null, alTocar: () => editarComida(ctx, r), clase: 'chica' }))
+    // Con "Todas": agrupado por categoría (con su título); con una elegida: solo esa.
+    cuerpo: lista.length ? agrupar(lista).flatMap(([cat, l]) => [cat !== null ? h('h4', { class: 'fa-h4' }, cat) : null, ...l.map(r => fila(h, { tit: r.n, sub: r.antes?.length ? r.antes.map(a => `${a.t} (${Number(a.dia) ? 'el día anterior' : 'el mismo día'}${a.hora ? `, ${a.hora}` : ''})`).join(' · ') : 'Nada para hacer antes',
+      der: r.comodin ? tag(h, '★ comodín', 'a') : r.cat ? tag(h, r.cat) : r.tipo === 'principal' ? tag(h, MOM[r.momento] || '') : null, alTocar: () => editarComida(ctx, r), clase: 'chica' }))]).filter(Boolean)
       : [nota(h, `Cargá tus ${TIPOS.find(x => x[0] === tipoPlatos)[1].toLowerCase()} con "Nuevo".`)] });
   return { paneles: [p1, p2], filas: 4 };
 }
 
 function editarComida(ctx, r) {
   const { h } = ctx;
-  const x = r ? structuredClone(r) : { n: '', tipo: tipoPlatos, momento: 'a', comodin: false, antes: [] };
+  const x = r ? structuredClone(r) : { n: '', tipo: tipoPlatos, cat: catPlatos && catPlatos !== '_sin' ? catPlatos : '', momento: 'a', comodin: false, antes: [] };
   const pintar = () => {
     abrirDetalle(ctx, r ? 'Editar plato' : 'Nuevo plato', [
       h('label', { class: 'fa-campo' }, h('small', {}, 'Nombre'), h('input', { class: 'fa-in', value: x.n, placeholder: x.tipo === 'guarnicion' ? 'Ej.: puré' : x.tipo === 'desayuno' ? 'Ej.: tostadas con queso' : 'Ej.: milanesas', oninput: (e) => { x.n = e.target.value; } })),
       h('label', { class: 'fa-campo' }, h('small', {}, 'Tipo'), h('span', { class: 'seg-vis fa-seg' }, [['principal', 'Principal'], ['guarnicion', 'Guarnición'], ['desayuno', 'Desayuno']].map(([v, t]) => h('button', { type: 'button', class: x.tipo === v ? 'activo' : '', onclick: () => { x.tipo = v; pintar(); } }, t)))),
+      h('label', { class: 'fa-campo' }, h('small', {}, 'Categoría'), h('select', { class: 'fa-in', onchange: (e) => { x.cat = e.target.value; } },
+        h('option', { value: '' }, 'Sin categoría'), (S.cfg.categorias[x.tipo] || []).map(c => h('option', { value: c, selected: x.cat === c }, c)))),
       x.tipo === 'principal' ? h('label', { class: 'fa-campo' }, h('small', {}, 'Para'), h('span', { class: 'seg-vis fa-seg' }, [['m', 'Almuerzo'], ['n', 'Cena'], ['a', 'Cualquiera']].map(([v, t]) => h('button', { type: 'button', class: x.momento === v ? 'activo' : '', onclick: () => { x.momento = v; pintar(); } }, t)))) : null,
       x.tipo === 'principal' ? h('label', { class: 'fa-check' }, h('input', { type: 'checkbox', checked: !!x.comodin, onchange: (e) => { x.comodin = e.target.checked; } }), 'Comodín: fácil y rápido para días complicados') : null,
       h('h4', { class: 'fa-h4' }, 'Lo que hay que hacer antes'),
@@ -515,7 +538,7 @@ function editarComida(ctx, r) {
         r ? h('button', { type: 'button', class: 'boton peligro', onclick: async () => { if (!await ctx.confirmar(`¿Borrar "${r.n}"?`, { si: 'Borrar', peligro: true })) return; await ctx.datos('comidas').actualizar(r.id, { borrado: true }); det?.cerrar(); await recargar(ctx); } }, 'Borrar') : h('span'),
         h('button', { type: 'button', class: 'boton primario', onclick: async () => {
           if (!x.n.trim()) { ctx.aviso('Poné el nombre'); return; }
-          const datos = { n: x.n.trim(), tipo: x.tipo, momento: x.tipo === 'principal' ? x.momento : 'a', comodin: x.tipo === 'principal' && !!x.comodin,
+          const datos = { n: x.n.trim(), tipo: x.tipo, cat: (S.cfg.categorias[x.tipo] || []).includes(x.cat) ? x.cat : '', momento: x.tipo === 'principal' ? x.momento : 'a', comodin: x.tipo === 'principal' && !!x.comodin,
             antes: x.antes.filter(a => a.t.trim()).map(a => ({ t: a.t.trim(), dia: Number(a.dia) || 0, hora: a.hora || '' })) };
           if (r) {
             await ctx.datos('comidas').actualizar(r.id, datos);
@@ -857,6 +880,20 @@ async function configuracionFamilia(contenedor, ctx) {
       campo('Hora de la tarea (vacío = sin tarea)', C.mensaje.hora, (v) => guardar({ mensaje: { ...C.mensaje, hora: horaOk(v) ? normHora(v) : '' } })),
       ...[['jardin', 'Quién deja, retira o cuida'], ['comida', 'Comidas del día'], ['trabajo', 'Tu horario de trabajo'], ['tareas', `Las tareas de ${C.pareja || 'tu pareja'}`], ['gastos', 'Recordatorio de pasarte los gastos']].map(([k, t]) =>
         h('label', { class: 'fa-check' }, h('input', { type: 'checkbox', checked: C.mensaje[k] !== false, onchange: (e) => guardar({ mensaje: { ...C.mensaje, [k]: e.target.checked } }) }), t))] }),
+    M.panel({ titulo: 'Categorías de comidas', sub: 'Una por plato; sirven para buscar más rápido', cuerpo: [['principal', 'Principales'], ['guarnicion', 'Guarniciones'], ['desayuno', 'Desayunos']].map(([tipo, t]) => {
+      const lista = C.categorias[tipo] || [];
+      const cambiar = async (nueva, viejo = '', nuevoNombre = '') => {
+        await guardar({ categorias: { ...C.categorias, [tipo]: nueva } });
+        // Si se renombró o se sacó una categoría, los platos que la tenían se actualizan (o quedan sin categoría).
+        if (viejo) for (const r of S.comidas.filter(x => x.tipo === tipo && x.cat === viejo)) await ctx.datos('comidas').actualizar(r.id, { cat: nuevoNombre });
+        await cargar(ctx); pintar();
+      };
+      return h('div', { class: 'fa-catconf' }, h('h4', { class: 'fa-h4' }, t),
+        ...lista.map((c, i) => h('div', { class: 'fa-catfila' },
+          h('input', { class: 'fa-in', value: c, onchange: (e) => { const v = e.target.value.trim(); if (!v || lista.includes(v)) { e.target.value = c; return; } cambiar(lista.map((y, j) => (j === i ? v : y)), c, v); } }),
+          h('button', { type: 'button', class: 'fa-quitar', 'aria-label': `Sacar ${c}`, onclick: () => cambiar(lista.filter((_, j) => j !== i), c, '') }, '×'))),
+        h('div', { class: 'fa-catfila' }, h('input', { class: 'fa-in', placeholder: '+ Nueva categoría', onchange: (e) => { const v = e.target.value.trim(); if (v && !lista.includes(v)) cambiar([...lista, v]); } }), h('span')));
+    }) }),
     M.panel({ titulo: 'Avisos', cuerpo: [
       campo('Dejar y retirar: avisar antes (min)', String(C.avisos.dejar), (v) => guardar({ avisos: { ...C.avisos, dejar: Math.max(0, Number(v) || 0) } })),
       campo('Cuidarlo sin jardín: avisar antes (min)', String(C.avisos.cuidar), (v) => guardar({ avisos: { ...C.avisos, cuidar: Math.max(0, Number(v) || 0) } })),
