@@ -1054,3 +1054,8 @@ dialog.bq::backdrop { background: rgb(0 0 0 / 0.6); }
 .mo-det-cuerpo input, .mo-det-cuerpo select, .mo-det-cuerpo textarea { max-width: 100%; min-width: 0; }
 .mo-det-cuerpo .tr-dos, .mo-det-cuerpo .tr-dos.tr-tres { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
 .mo-det-cuerpo .ed-area, .mo-det-cuerpo .tr-notas, .mo-det-cuerpo p, .mo-det-cuerpo li { overflow-wrap: anywhere; }
+/* 0.61.1: en el celular el detalle al costado ocupa toda la pantalla (antes guardaba el ancho de la PC, 420 px, y se cortaba a la izquierda). */
+@media (max-width: 899px) {
+  .mo-det { width: 100vw; max-width: 100vw; left: 0; }
+  .mo-det-asa { display: none; }
+}
