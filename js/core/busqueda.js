@@ -12,7 +12,10 @@
 // ─────────────────────────────────────────────────────────────
 
 import { h, icono } from './ui.js';
-import { buscarEnModulos } from './registro.js';
+import { buscarEnModulos, capturar, dibujarVacioBusqueda } from './registro.js';
+
+// Anotar desde Buscar: lo escrito se puede mandar a la captura rápida (Bandeja) en vez de buscarlo.
+const ANOTAR_EN_BUSCAR = true;
 
 export const sinTildes = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const RECIENTES = 'sc-busquedas';
@@ -69,7 +72,7 @@ let abierta = null;
 export function abrirBusqueda(textoInicial = '') {
   if (abierta) { abierta.querySelector('input').value = textoInicial || abierta.querySelector('input').value; abierta.querySelector('input').focus(); return; }
   let filtro = '', turno = 0, resultados = [];
-  const entrada = h('input', { type: 'search', value: textoInicial, placeholder: 'Buscar tareas, notas, gastos, hábitos…', autocomplete: 'off', enterkeyhint: 'search', 'aria-label': 'Buscar' });
+  const entrada = h('input', { type: 'search', value: textoInicial, placeholder: ANOTAR_EN_BUSCAR ? 'Buscar o anotar lo que sea…' : 'Buscar tareas, notas, gastos, hábitos…', autocomplete: 'off', enterkeyhint: 'search', 'aria-label': 'Buscar' });
   const filtros = h('div', { class: 'bq-filtros' });
   const zona = h('div', { class: 'bq-res' });
   const dlg = h('dialog', { class: 'bq' },
@@ -82,9 +85,12 @@ export function abrirBusqueda(textoInicial = '') {
     if (!ayuda.palabras.length) {
       const rec = leerRecientes();
       filtros.replaceChildren();
-      zona.replaceChildren(rec.length
+      // Arriba, lo que los módulos quieran mostrar sin buscar (la Bandeja: lo que falta confirmar).
+      const deModulos = h('div', { class: 'bq-mods' });
+      zona.replaceChildren(deModulos, rec.length
         ? h('div', {}, h('h4', {}, 'Búsquedas recientes'), h('div', { class: 'bq-recientes' }, rec.map(x => h('button', { type: 'button', onclick: () => { entrada.value = x; correr(); } }, x))))
         : h('p', { class: 'nota bq-vacio' }, 'Busca en tareas, notas, películas, movimientos, hábitos y metas.'));
+      if (ANOTAR_EN_BUSCAR) dibujarVacioBusqueda(deModulos, { cerrar });
       return;
     }
     const grupos = [...new Set(resultados.map(r => r.grupo))];
@@ -93,9 +99,11 @@ export function abrirBusqueda(textoInicial = '') {
       h('button', { type: 'button', class: filtro ? '' : 'sel', onclick: () => { filtro = ''; pintar(q); } }, 'Todo', h('small', {}, String(resultados.length))),
       ...grupos.map(g => h('button', { type: 'button', class: filtro === g ? 'sel' : '', onclick: () => { filtro = g; pintar(q); } }, g, h('small', {}, String(resultados.filter(r => r.grupo === g).length)))),
     ] : []));
-    if (!resultados.length) { zona.replaceChildren(h('p', { class: 'nota bq-vacio' }, `No encontré nada con "${q.trim()}".`)); return; }
+    const anotar = ANOTAR_EN_BUSCAR && !filtro ? h('button', { type: 'button', class: 'bq-r bq-anotar', onclick: async () => { cerrar(); try { await capturar(q.trim()); } catch (e) { console.warn(e); } } },
+      icono('mas'), h('span', {}, h('b', {}, 'Anotar esto'), h('small', {}, 'La app lo separa en gastos, ingresos, tareas, salud o ideas')), h('kbd', {}, 'Enter')) : null;
+    if (!resultados.length) { zona.replaceChildren(...[anotar, h('p', { class: 'nota bq-vacio' }, `No encontré nada con "${q.trim()}".`)].filter(Boolean)); return; }
     const max = filtro ? 200 : 4;
-    zona.replaceChildren(...grupos.filter(g => !filtro || g === filtro).map(g => {
+    zona.replaceChildren(...(anotar ? [anotar] : []), ...grupos.filter(g => !filtro || g === filtro).map(g => {
       const l = resultados.filter(r => r.grupo === g);
       return h('section', {},
         h('h4', {}, g, l.length > max ? h('button', { type: 'button', onclick: () => { filtro = g; pintar(q); zona.scrollTop = 0; } }, `Ver las ${l.length} ›`) : null),
@@ -158,9 +166,18 @@ export function barraBusqueda() {
 }
 
 // Botón de la barra de arriba y Ctrl + K.
+// Numerito sobre la lupa (como las notificaciones de una app): cuántas cosas hay para confirmar.
+// Lo avisa la Bandeja con el evento 'bandeja-cuenta'; acá se pinta en todas las lupas.
+let cuentaBandeja = 0;
+export const numeroLupa = () => h('b', { class: 'bq-num', hidden: !cuentaBandeja }, cuentaBandeja ? String(cuentaBandeja) : '');
+addEventListener('bandeja-cuenta', (e) => {
+  cuentaBandeja = ANOTAR_EN_BUSCAR ? Number(e.detail) || 0 : 0;
+  document.querySelectorAll('.bq-num').forEach(n => { n.textContent = cuentaBandeja > 99 ? '99+' : String(cuentaBandeja || ''); n.hidden = !cuentaBandeja; });
+});
+
 export function botonBusqueda() {
   const b = h('button', { type: 'button', class: 'bq-boton', 'aria-label': 'Buscar en todo', title: 'Buscar (Ctrl + K)', onclick: () => abrirBusqueda() },
-    icono('lupa'), h('span', {}, 'Buscar en todo…'), h('kbd', {}, 'Ctrl K'));
+    h('span', { class: 'bq-lupa' }, icono('lupa'), numeroLupa()), h('span', {}, 'Buscar en todo…'), h('kbd', {}, 'Ctrl K'));
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); abrirBusqueda(); }
   });

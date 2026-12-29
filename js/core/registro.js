@@ -38,6 +38,9 @@
 //   // Búsqueda general: devuelve resultados para lo que escribiste.
 //   buscar(texto, ctx, { coincide, fragmento }) { return [{ grupo, icono, titulo, sub, der, fecha, abrir() }]; },
 //
+//   // Lo que muestra la búsqueda cuando todavía no escribiste nada (ej. la Bandeja: lo que falta confirmar).
+//   vacioBusqueda(contenedor, ctx, { cerrar }) { ... },
+//
 //   // Recibe lo que escribís en la captura rápida.
 //   capturar(texto, ctx) { ... },
 //
@@ -195,6 +198,16 @@ export async function buscarEnModulos(texto, ayuda) {
     catch (e) { console.error(`"${def.id}" falló al buscar`, e); return []; }
   }));
   return res.flat();
+}
+
+// Búsqueda vacía: cada módulo que quiera dibuja algo arriba de las búsquedas recientes.
+export async function dibujarVacioBusqueda(contenedor, { cerrar } = {}) {
+  const defs = (await cargarTodos()).filter(d => typeof d.vacioBusqueda === 'function');
+  for (const def of defs) {
+    const zona = h('div', { class: 'bq-mod' });
+    contenedor.append(zona);
+    try { await def.vacioBusqueda(zona, contexto(def.id), { cerrar }); } catch (e) { console.error(`"${def.id}" falló en la búsqueda vacía`, e); }
+  }
 }
 
 // Cuando un adjunto que estaba en espera se sube, se avisa a su módulo.

@@ -386,6 +386,28 @@ export default {
       return preguntarGemini(clave, texto, { buscar });
     },
     async 'gemini-hay-clave'(_, ctx) { return !!(await crearModelo(ctx).cargar()).ajuste('gemini')?.api; },
+    // Para la Bandeja única: los archivos de "Para revisar" (los que falta ubicar y los ubicados sin confirmar).
+    async 'para-revisar-lista'(_, ctx) {
+      const d = await crearModelo(ctx).cargar();
+      const falta = d.pendientes.map(p => ({ id: p.id, titulo: p.propuesta?.nombre || p.propuesta?.titulo || p.original || 'Archivo', donde: p.propuesta?.carpetaId ? d.nombreRuta(p.propuesta.carpetaId) : '', creado: p.creado || 0 }));
+      const ubicados = d.notas.filter(n => n.archivo?.lectura && !n.archivo.revisado).map(n => ({ id: n.id, titulo: n.titulo, donde: d.nombreRuta(n.carpetaId), creado: n.creado || 0 }));
+      return [...falta, ...ubicados];
+    },
+    // crear-nota { titulo, texto } → una nota en la Bandeja de la Bitácora (la usa la Bandeja única para las ideas).
+    async 'crear-nota'({ titulo = '', texto = '' } = {}, ctx) { return crearModelo(ctx).crearNota({ titulo, texto }); },
+    // filmoteca-visto { titulo, temporada, episodio } → marca ese episodio (o la película) como visto hoy.
+    async 'filmoteca-visto'({ titulo = '', temporada = 0, episodio = 0 } = {}, ctx) {
+      const m = crearModelo(ctx), d = await m.cargar();
+      const q = String(titulo).trim().toLowerCase();
+      const n = d.notas.find(x => x.cine && x.titulo.toLowerCase() === q) || d.notas.find(x => x.cine && x.titulo.toLowerCase().includes(q));
+      if (!n) throw new Error(`"${titulo}" no está en la Filmoteca.`);
+      const hoy = hoyISO();
+      const cine = temporada && episodio
+        ? { ...n.cine, vistos: { ...(n.cine.vistos || {}), [`${temporada}-${episodio}`]: hoy }, estado: n.cine.estado || 'viendo', ultimo: Date.now() }
+        : { ...n.cine, vistas: [...(n.cine.vistas || []), hoy], estado: 'vista', ultimo: Date.now() };
+      await m.guardarNota(n.id, { cine });
+      return n.titulo;
+    },
     // Otros módulos pueden abrir una nota: ctx.pedir('abrir-nota', { id })
     'abrir-nota': ({ id } = {}, ctx) => ctx.navegar(`bitacora/n/${id}`),
 

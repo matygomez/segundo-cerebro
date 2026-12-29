@@ -28,6 +28,7 @@ const TRAZOS = {
   casa: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/><circle cx="12" cy="14" r="1.8"/>',
   plato: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/>',
   mensaje: '<path d="M5 18.5 6.2 15A7 7 0 1 1 9 17.8z"/>',
+  bandeja: '<path d="M4 13h4l1.5 2.5h5L16 13h4"/><path d="M6.5 5h11L20 13v6H4v-6z"/>',
   inicio: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/><path d="M10 19v-5h4v5"/>',
   habitos: '<circle cx="12" cy="12" r="8"/><path d="m8.5 12 2.5 2.5 4.5-5"/><path d="M12 2.5v1.5"/>',
   calendario: '<rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',

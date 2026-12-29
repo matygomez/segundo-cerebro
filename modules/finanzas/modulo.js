@@ -231,6 +231,15 @@ export default {
       return !!(await abrirMovimiento(ctx, m, await m.cargar(), 'gasto', null, { importe, descripcion, ...(fecha ? { fecha } : {}) }));
     },
 
+    // nuevo-movimiento { tipo: gasto|ingreso|transferencia, importe, descripcion, fecha } → abre ese formulario ya completo
+    // (lo usa la captura rápida, que separa gastos, cobros y transferencias). Devuelve true si se guardó.
+    async 'nuevo-movimiento'({ tipo = 'gasto', importe = '', descripcion = '', fecha = '' } = {}, ctx) {
+      cargarEstilos();
+      if (!['gasto', 'ingreso', 'transferencia'].includes(tipo)) tipo = 'gasto';
+      const m = crearModelo(ctx);
+      return !!(await abrirMovimiento(ctx, m, await m.cargar(), tipo, null, { importe, descripcion, ...(fecha ? { fecha } : {}) }));
+    },
+
     // Botón Finanzas de la app de Android: abre en gasto y deja cambiar el tipo.
     // Devuelve true si se guardó algo.
     'movimiento-rapido': ({ tipo = 'gasto' } = {}, ctx) => conPestanas(ctx, tipo),
