@@ -107,7 +107,7 @@ async function guardarEn(ctx, x) {
 // Estado de la pantalla mientras la app está abierta.
 const E = { grupo: '', ocupado: false, deAUna: false, editando: '' };
 
-async function pantalla(contenedor, ctx) {
+async function pantalla(contenedor, ctx, sub = []) {
   cargarEstilos();
   const { h } = ctx;
   const col = ctx.datos('entradas');
@@ -245,7 +245,8 @@ async function pantalla(contenedor, ctx) {
       h('div', { class: 'bj-caja' }, texto, h('div', { class: 'bj-fila' }, h('small', {}, 'Gasto, tarea, salud, idea o serie: la app lo separa sola.'), ordenar)), res), ancho: 1 }),
     m.panel({ titulo: 'Para confirmar', extra: h('div', { class: 'bj-der' }, cuenta), arriba: deAUna, cuerpo: lista, ancho: 2 }),
   ], { columnas: 3, clase: 'bj' }));
-  if (sessionStorage.getItem('bandeja-escribir') === '1') { sessionStorage.removeItem('bandeja-escribir'); setTimeout(() => texto.focus(), 50); }
+  // Desde el botón Anotar se escribe directo; desde el aviso del Inicio (#/bandeja/confirmar) se mira la lista.
+  if (sub[0] !== 'confirmar') setTimeout(() => texto.focus(), 50);
   await pintar();
   return ctx.alCambiarDatos?.(() => pintar());
 }
@@ -254,16 +255,22 @@ export default {
   id: 'bandeja',
   nombre: 'Bandeja',
 
-  columna(ctx) {
-    return {
-      contexto: 'Todo lo que entra, en un solo lugar',
-      sinFiltros: true,
-      botones: [{ texto: 'Anotar', icono: 'mas', alTocar: () => { try { sessionStorage.setItem('bandeja-escribir', '1'); } catch {} location.hash = '#/bandeja'; document.querySelector('.bj-texto')?.focus(); } }],
-      grupos: [],
-    };
-  },
+  // No va en el menú (oculto en js/modulos.js): se abre con el botón Anotar junto a Buscar. Sin columna: la pantalla usa todo el ancho.
+  sinColumna: true,
 
   pantalla,
+
+  // Avisa a los botones Anotar cuántas cosas hay para confirmar (anotadas + archivos de la Bitácora).
+  alIniciar(ctx) {
+    const contar = async () => {
+      const n = (await ctx.datos('entradas').listar()).filter(x => x.estado === 'pendiente').length
+        + ((await ctx.pedir('para-revisar-lista').catch(() => [])) || []).length;
+      window.dispatchEvent(new CustomEvent('bandeja-cuenta', { detail: n }));
+    };
+    setTimeout(contar, 300);
+    ctx.alCambiarDatos?.(contar);
+    ctx.alCambiarDatosDe?.('bitacora', contar);
+  },
 
   // En el Inicio: "N para confirmar", solo si hay algo esperando.
   panelesPC(ctx) {
@@ -277,7 +284,7 @@ export default {
             + ((await ctx.pedir('para-revisar-lista').catch(() => [])) || []).length;
           if (!n) { mostrar?.(false); cont.replaceChildren(); return; }
           mostrar?.(true);
-          cont.replaceChildren(h('a', { class: 'ip-bt p bj-aviso', href: '#/bandeja' }, h('b', { class: 'bj-num' }, String(n)), 'para confirmar'));
+          cont.replaceChildren(h('a', { class: 'ip-bt p bj-aviso', href: '#/bandeja/confirmar' }, h('b', { class: 'bj-num' }, String(n)), 'para confirmar'));
         };
         await pintar();
         return ctx.alCambiarDatos?.(() => pintar());
@@ -288,6 +295,6 @@ export default {
   // Búsqueda general: lo que está esperando en la Bandeja.
   async buscar(texto, ctx, { coincide }) {
     return (await ctx.datos('entradas').listar()).filter(x => x.estado === 'pendiente' && (coincide(x.titulo) || coincide(x.texto)))
-      .map(x => ({ grupo: 'Bandeja', icono: 'mensaje', titulo: x.titulo, sub: `${TIPOS[x.tipo]?.nombre || ''} para confirmar`, abrir: () => ctx.navegar('bandeja') }));
+      .map(x => ({ grupo: 'Bandeja', icono: 'mensaje', titulo: x.titulo, sub: `${TIPOS[x.tipo]?.nombre || ''} para confirmar`, abrir: () => ctx.navegar('bandeja/confirmar') }));
   },
 };
