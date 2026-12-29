@@ -42,7 +42,7 @@ export default {
     : seccion === 'base' ? configuracionBase(contenedor, ctx, crearModelo(ctx))
     : seccion === 'identidad' ? configuracionIdentidad(contenedor, ctx)
     : configuracionTareas(contenedor, ctx)),
-  seccionesConfiguracion: [['vistas', 'Vistas y pestañas'], ['base', 'Tu base'], ['identidad', 'Quién quiero ser'], ['mes', 'Mes']],
+  seccionesConfiguracion: [['vistas', 'Vistas y pestañas'], ['base', 'Tu base'], ['identidad', 'Quién quiero ser / Objetivos'], ['mes', 'Mes']],
   // Inicio: el globo de arriba (la revisión), Quién quiero ser, Mi día y Esta semana.
   panelesPC: (ctx) => [panelGlobo(ctx), panelIdentidad(ctx), ...panelesMes(ctx)],
   pestañasCel: true,   // en el celular, las pestañas de la columna van debajo de la barra de arriba
