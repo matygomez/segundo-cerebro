@@ -100,6 +100,22 @@ async function cargar(ctx) {
     }
     await ctx.datos('config').actualizar(c.id, { bebidasCreadas: true }); S.cfg.bebidasCreadas = true;
   }
+  // 0.63.1: un desayuno o merienda que se llama igual que una bebida (ej. "Café") pasa a ser solo la bebida. Una sola vez.
+  if (c && !c.limpiezaBebidas) {
+    const bebidas = new Map(S.comidas.filter(x => x.tipo === 'bebida').map(x => [x.n.toLowerCase(), x.n]));
+    const repetidas = S.comidas.filter(x => x.tipo === 'desayuno' && bebidas.has(x.n.toLowerCase()));
+    for (const r of repetidas) { await ctx.datos('comidas').actualizar(r.id, { borrado: true }); S.comidas = S.comidas.filter(x => x !== r); }
+    for (const f of S.dias) {
+      let cambio = false; const cs = structuredClone(f.comidas || {});
+      for (const k of ['d', 'r']) {
+        const x = cs[k];
+        if (x?.p && bebidas.has(x.p.toLowerCase())) { x.p = ''; x.g = []; cambio = true; }
+        if (x?.real?.p && bebidas.has(x.real.p.toLowerCase())) { if (!x.real.bebida) x.real.bebida = bebidas.get(x.real.p.toLowerCase()); x.real.p = ''; cambio = true; }
+      }
+      if (cambio) { await ctx.datos('dias').actualizar(f.id, { comidas: cs }); f.comidas = cs; }
+    }
+    await ctx.datos('config').actualizar(c.id, { limpiezaBebidas: true }); S.cfg.limpiezaBebidas = true;
+  }
   if (!S.cfg.migrado59 && semanas.length) await migrar(ctx, semanas);
   S.base = await pedir(ctx, 'base-horario', {}, null);
   // Feriados de las semanas que se miran (vienen de Google Calendar, por Tareas).
@@ -484,6 +500,7 @@ function celdaPlato(h, c) {
   const igual = r && r.p === c.p;   // mismo plato principal: no se tacha (las guarniciones pueden cambiar)
   const plato = (x, clase = '') => [h('b', { class: clase }, `${S.comidas.find(y => y.n === x.p)?.comodin ? '★ ' : ''}${x.p || '—'}`), x.g?.length ? h('small', { class: clase }, `con ${x.g.join(', ')}`) : null];
   if (!r) return plato(c);
+  if (!r.p) return [h('b', {}, `☕ ${r.bebida || '—'}`), h('small', { class: 'fa-real' }, `✓ ${[c.p ? `en vez de ${c.p}` : '', { bien: 'cayó bien', medio: 'más o menos', mal: 'cayó mal' }[r.cayo]].filter(Boolean).join(' · ') || 'registrado'}`)];
   return [...(igual || !c.p ? [] : plato(c, 'fa-tachado')), ...plato(r), h('small', { class: 'fa-real' }, `✓ ${[c.p ? '' : 'sin planificar', r.bebida, { bien: 'cayó bien', medio: 'más o menos', mal: 'cayó mal' }[r.cayo]].filter(Boolean).join(' · ') || 'registrado'}`)];
 }
 
@@ -510,7 +527,7 @@ function registrarComida(ctx, fecha, k) {
   const d = diaDe(fecha), c = d.comidas[k], nombre = MOMENTOS.find(x => x[0] === k)[1];
   const tipo = liviana(k) ? 'desayuno' : 'principal';
   const v = { p: c.real?.p ?? c.p, g: [...(c.real?.g ?? c.g)], bebida: c.real?.bebida || '', cayo: c.real?.cayo || '', nota: c.real?.nota || '' };
-  let editando = !v.p;   // sin nada planeado arranca escribiendo
+  let editando = !v.p && !liviana(k);   // sin nada planeado arranca escribiendo (en desayuno y merienda el plato es opcional)
   const velo = h('div', { class: 'fa-velo', role: 'dialog', 'aria-modal': 'true' });
   const cerrar = () => { velo.remove(); removeEventListener('keydown', tecla); };
   const tecla = (e) => { if (e.key === 'Escape') cerrar(); };
@@ -523,8 +540,8 @@ function registrarComida(ctx, fecha, k) {
           h('button', { type: 'button', class: 'fa-mas', onclick: () => { v.g.push(''); pintar(); velo.querySelectorAll('.fa-catfila input').forEach((x, i, l) => { if (i === l.length - 1) x.focus(); }); } }, '+ Guarnición')]),
         h('button', { type: 'button', class: 'fa-mas', onclick: () => { v.g = v.g.filter(Boolean); editando = false; pintar(); } }, 'Listo')]
       : [h('button', { type: 'button', class: 'fa-reg-plato', title: 'Tocá para cambiarlo', onclick: () => { editando = true; pintar(); } },
-          h('b', {}, v.p), ...v.g.filter(Boolean).map(x => h('span', {}, `+ ${x}`)),
-          h('small', {}, !c.p ? 'No estaba planificado · tocá para modificar' : v.p === c.p && v.g.join() === c.g.join() ? 'Lo planeado · tocá si comiste otra cosa' : 'Cambiado · tocá para modificar'))];
+          h('b', {}, v.p || 'Solo la bebida'), ...v.g.filter(Boolean).map(x => h('span', {}, `+ ${x}`)),
+          h('small', {}, !v.p ? 'Tocá si además comiste algo' : !c.p ? 'No estaba planificado · tocá para modificar' : v.p === c.p && v.g.join() === c.g.join() ? 'Lo planeado · tocá si comiste otra cosa' : 'Cambiado · tocá para modificar'))];
     const top = bebidasOrdenadas().slice(0, 8);
     velo.replaceChildren(h('div', { class: 'fa-reg' },
       h('div', { class: 'fa-reg-cab' }, h('div', {}, h('h2', {}, '¿Qué comiste?'), h('small', {}, `${nombre} del ${DIAS_LARGO[d.wd]} ${d.num}${c.p ? '' : ' · no estaba planificado'}`)), h('button', { type: 'button', class: 'fa-reg-x', 'aria-label': 'Cerrar', onclick: cerrar }, '×')),
@@ -540,9 +557,11 @@ function registrarComida(ctx, fecha, k) {
         h('button', { type: 'button', class: 'boton', onclick: cerrar }, 'Ahora no'),
         h('button', { type: 'button', class: 'boton primario', onclick: async () => {
           v.g = v.g.map(x => x.trim()).filter(Boolean);
-          if (!v.p) { ctx.aviso('Escribí qué comiste'); editando = true; pintar(); return; }
+          // Si escribiste una bebida como plato (ej. "Café" en el desayuno), va como bebida.
+          if (v.p && !v.bebida && platos('bebida').some(r => r.n.toLowerCase() === v.p.toLowerCase())) { v.bebida = platos('bebida').find(r => r.n.toLowerCase() === v.p.toLowerCase()).n; v.p = ''; }
+          if (!v.p && !(liviana(k) && v.bebida)) { ctx.aviso(liviana(k) ? 'Elegí la bebida o escribí qué comiste' : 'Escribí qué comiste'); editando = !liviana(k); pintar(); return; }
           // Lo que no está en el listado: se pregunta si se suma (plato, cada guarnición y la bebida).
-          for (const [n, t, et] of [[v.p, tipo, liviana(k) ? 'desayunos y meriendas' : 'platos principales'], ...v.g.map(g => [g, 'guarnicion', 'guarniciones']), ...(v.bebida ? [[v.bebida, 'bebida', 'bebidas']] : [])]) {
+          for (const [n, t, et] of [...(v.p ? [[v.p, tipo, liviana(k) ? 'desayunos y meriendas' : 'platos principales']] : []), ...v.g.map(g => [g, 'guarnicion', 'guarniciones']), ...(v.bebida ? [[v.bebida, 'bebida', 'bebidas']] : [])]) {
             if (S.comidas.some(r => r.tipo === t && r.n.toLowerCase() === n.toLowerCase())) continue;
             if (await ctx.confirmar(`"${n}" no está en tus ${et}. ¿Lo sumo al listado?`, { si: 'Sumar', no: 'No, solo esta vez' })) {
               const x = { n, tipo: t, cat: '', momento: 'a', comodin: false, antes: [] }; x.id = await ctx.datos('comidas').crear(x); S.comidas.push(x);
