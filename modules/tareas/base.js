@@ -27,6 +27,7 @@ const INICIAL = {
   comidas: [
     { id: 'desayuno', n: 'Desayuno', hora: '07:00', min: 20, bloquea: false, aviso: 0 },
     { id: 'almuerzo', n: 'Almuerzo', hora: '13:00', min: 45, bloquea: false, aviso: 0 },
+    { id: 'merienda', n: 'Merienda', hora: '17:00', min: 20, bloquea: false, aviso: 0 },
     { id: 'cena', n: 'Cena', hora: '21:00', min: 45, bloquea: true, aviso: 15 },
   ],
   trabajo: { n: 'Muchtek', area: 'Muchtek', dias: [0, 1, 2, 3, 4], desde: '09:00', hasta: '18:00', traslado: 30, aviso: 15 },
@@ -61,6 +62,8 @@ export async function leerBase(ctx) {
   // la pantalla de Tu base los tiene agarrados, y si se cambiaban por otros (pasaba cuando Familia
   // pedía el horario al arrancar) lo que escribías se perdía y volvía la hora anterior.
   const { trabajo, comidas, ...resto } = nuevo;
+  // 0.62: la merienda se suma a lo guardado antes (después del almuerzo).
+  if (!comidas.some(c => c.id === 'merienda')) comidas.splice(Math.max(0, comidas.findIndex(c => c.id === 'almuerzo') + 1), 0, structuredClone(INICIAL.comidas.find(c => c.id === 'merienda')));
   Object.assign(B, resto);
   Object.assign(B.trabajo, trabajo);
   comidas.forEach((c, i) => { if (B.comidas[i]) Object.assign(B.comidas[i], c); else B.comidas[i] = c; });
