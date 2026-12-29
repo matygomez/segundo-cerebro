@@ -12,7 +12,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { h, icono } from './ui.js';
-import { buscarEnModulos, capturar } from './registro.js';
+import { buscarEnModulos, capturar, dibujarVacioBusqueda } from './registro.js';
 
 // Anotar desde Buscar: lo escrito se puede mandar a la captura rápida (Bandeja) en vez de buscarlo.
 const ANOTAR_EN_BUSCAR = false;
@@ -85,9 +85,12 @@ export function abrirBusqueda(textoInicial = '') {
     if (!ayuda.palabras.length) {
       const rec = leerRecientes();
       filtros.replaceChildren();
-      zona.replaceChildren(rec.length
+      // Arriba, lo que los módulos quieran mostrar sin buscar (la Bandeja: lo que falta confirmar).
+      const deModulos = h('div', { class: 'bq-mods' });
+      zona.replaceChildren(deModulos, rec.length
         ? h('div', {}, h('h4', {}, 'Búsquedas recientes'), h('div', { class: 'bq-recientes' }, rec.map(x => h('button', { type: 'button', onclick: () => { entrada.value = x; correr(); } }, x))))
         : h('p', { class: 'nota bq-vacio' }, 'Busca en tareas, notas, películas, movimientos, hábitos y metas.'));
+      if (ANOTAR_EN_BUSCAR) dibujarVacioBusqueda(deModulos, { cerrar });
       return;
     }
     const grupos = [...new Set(resultados.map(r => r.grupo))];
@@ -163,9 +166,18 @@ export function barraBusqueda() {
 }
 
 // Botón de la barra de arriba y Ctrl + K.
+// Numerito sobre la lupa (como las notificaciones de una app): cuántas cosas hay para confirmar.
+// Lo avisa la Bandeja con el evento 'bandeja-cuenta'; acá se pinta en todas las lupas.
+let cuentaBandeja = 0;
+export const numeroLupa = () => h('b', { class: 'bq-num', hidden: !cuentaBandeja }, cuentaBandeja ? String(cuentaBandeja) : '');
+addEventListener('bandeja-cuenta', (e) => {
+  cuentaBandeja = ANOTAR_EN_BUSCAR ? Number(e.detail) || 0 : 0;
+  document.querySelectorAll('.bq-num').forEach(n => { n.textContent = cuentaBandeja > 99 ? '99+' : String(cuentaBandeja || ''); n.hidden = !cuentaBandeja; });
+});
+
 export function botonBusqueda() {
   const b = h('button', { type: 'button', class: 'bq-boton', 'aria-label': 'Buscar en todo', title: 'Buscar (Ctrl + K)', onclick: () => abrirBusqueda() },
-    icono('lupa'), h('span', {}, 'Buscar en todo…'), h('kbd', {}, 'Ctrl K'));
+    h('span', { class: 'bq-lupa' }, icono('lupa'), numeroLupa()), h('span', {}, 'Buscar en todo…'), h('kbd', {}, 'Ctrl K'));
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); abrirBusqueda(); }
   });

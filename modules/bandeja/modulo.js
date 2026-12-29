@@ -310,8 +310,10 @@ export default {
       lugar: 'aviso',
       async dibujar(cont, { mostrar, anfitrion } = {}) {
         cargarEstilos();
+        // En el celular no hay botón: lo pendiente aparece al tocar la lupa (vacioBusqueda), como pidió Matías.
+        const enCelular = matchMedia('(max-width: 899px)').matches;
         const pintar = async () => {
-          const n = (await ctx.datos('entradas').listar()).filter(x => x.estado === 'pendiente').length
+          const n = enCelular ? 0 : (await ctx.datos('entradas').listar()).filter(x => x.estado === 'pendiente').length
             + ((await ctx.pedir('para-revisar-lista').catch(() => [])) || []).length;
           if (!n) { mostrar?.(false); cont.replaceChildren(); return; }
           mostrar?.(true);
@@ -324,6 +326,40 @@ export default {
         return ctx.alCambiarDatos?.(() => pintar());
       },
     }];
+  },
+
+  // Avisa cuántas cosas hay para confirmar (el numerito de la lupa lo pinta la búsqueda).
+  alIniciar(ctx) {
+    const contar = async () => {
+      const n = (await ctx.datos('entradas').listar()).filter(x => x.estado === 'pendiente').length
+        + ((await ctx.pedir('para-revisar-lista').catch(() => [])) || []).length;
+      window.dispatchEvent(new CustomEvent('bandeja-cuenta', { detail: n }));
+    };
+    setTimeout(contar, 300);
+    ctx.alCambiarDatos?.(contar);
+    ctx.alCambiarDatosDe?.('bitacora', contar);
+  },
+
+  // Buscar sin escribir nada: arriba, lo que falta confirmar. Tocar algo abre la lista completa al costado del Inicio.
+  async vacioBusqueda(cont, ctx, { cerrar } = {}) {
+    cargarEstilos();
+    const { h } = ctx;
+    const anotadas = (await ctx.datos('entradas').listar()).filter(x => x.estado === 'pendiente').sort((a, b) => b.cuando - a.cuando);
+    const archivos = (await ctx.pedir('para-revisar-lista').catch(() => [])) || [];
+    const total = anotadas.length + archivos.length;
+    if (!total) return;
+    const abrir = (deAUna = false) => { E.deAUna = deAUna; E.grupo = ''; cerrar?.(); try { sessionStorage.setItem('bandeja-abrir', '1'); } catch {} location.hash = '#/bandeja'; };
+    const fila = (color, tipo, titulo, der) => h('button', { type: 'button', class: 'bq-r bj-bq', style: `--c:${color}`, onclick: () => abrir() },
+      h('i', { class: 'bj-bq-pto' }), h('span', {}, h('b', {}, titulo), h('small', {}, tipo)), der ? h('small', { class: 'bj-bq-der' }, der) : null);
+    const filas = [
+      ...anotadas.map(x => fila(TIPOS[x.tipo]?.color, TIPOS[x.tipo]?.nombre === 'Salud' ? 'Salud' : TIPOS[x.tipo]?.nombre || '', x.titulo, x.importe ? plata(x.importe) : haceCuanto(x.cuando))),
+      ...archivos.map(a => fila('#B9A2E0', 'Archivo de la Bitácora', a.titulo, '')),
+    ];
+    const max = 5;
+    cont.replaceChildren(h('section', { class: 'bj-bq-sec' },
+      h('h4', {}, `Para confirmar · ${total}`, h('button', { type: 'button', onclick: () => abrir(true) }, 'Confirmar de a una ›')),
+      ...filas.slice(0, max),
+      filas.length > max ? h('button', { type: 'button', class: 'bj-bq-mas', onclick: () => abrir() }, `Ver las ${filas.length} ›`) : null));
   },
 
   // Captura rápida (Buscar › Anotar esto, botón Anotar de Android): se ordena y se abre la lista en el Inicio.

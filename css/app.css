@@ -583,10 +583,10 @@ dialog.hoja::backdrop { background: rgb(10 15 18 / 0.45); }
   border: 1px solid var(--linea); background: var(--superficie); color: var(--tinta-2); cursor: pointer; font: inherit; flex: none;
 }
 .bq-boton .icono { width: 1rem; height: 1rem; }
-.bq-boton > span:not(.icono), .bq-boton kbd { display: none; }
+.bq-boton > span:not(.icono):not(.bq-lupa), .bq-boton kbd { display: none; }
 @media (min-width: 900px) {
   .bq-boton { width: auto; min-width: 16rem; height: auto; padding: 0.35rem 0.6rem; border-radius: 10px; justify-content: flex-start; font-size: 0.86rem; }
-  .bq-boton > span:not(.icono) { display: inline; }
+  .bq-boton > span:not(.icono):not(.bq-lupa) { display: inline; }
   .bq-boton kbd { display: inline; margin-left: auto; font-family: inherit; font-size: 0.7rem; border: 1px solid var(--linea); border-radius: 5px; padding: 0 5px; color: var(--tinta-2); opacity: 0.7; }
 }
 dialog.bq {
@@ -1066,3 +1066,6 @@ dialog.bq::backdrop { background: rgb(0 0 0 / 0.6); }
 .bq-anotar span { display: grid; flex: 1; }
 .bq-anotar small { color: var(--tinta-2); font-size: 12px; }
 .bq-anotar kbd { font-family: var(--fuente); font-size: 11px; color: var(--tinta-2); border: 0; }
+/* Numerito sobre la lupa: cuántas cosas hay para confirmar (Bandeja). */
+.bq-lupa { position: relative; display: inline-grid; place-items: center; flex: none; }
+.bq-num { position: absolute; top: -7px; right: -9px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--laton); color: #111; font: 700 10px/16px var(--fuente); text-align: center; box-shadow: 0 0 0 2px var(--papel); }

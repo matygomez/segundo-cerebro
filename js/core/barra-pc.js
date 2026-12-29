@@ -16,6 +16,7 @@
 import { h, icono } from './ui.js';
 import { listaModulos } from './registro.js';
 import { escuchar } from './eventos.js';
+import { numeroLupa } from './busqueda.js';
 
 const CLAVE = 'sc-barras-pc';
 const leer = () => { try { return JSON.parse(localStorage.getItem(CLAVE) || '{}'); } catch { return {}; } };
@@ -45,7 +46,7 @@ export function armarBarraPC(op) {
     h('button', { type: 'button', class: 'pc-logo', title: 'Agrandar o achicar la barra', onclick: alternarRail },
       h('span', { class: 'pc-logo-cuad' }, h('span', { class: 'marca-signo' })), h('span', { class: 'pc-tx pc-logo-tx' }, 'Segundo Cerebro')),
     h('button', { type: 'button', class: 'pc-it pc-bus', 'data-tip': 'Buscar (Ctrl K)', 'aria-label': 'Buscar en todo (Ctrl K)', onclick: () => opciones.alBuscar() },
-      icono('lupa'), h('span', { class: 'pc-tx' }, 'Buscar'), h('kbd', { class: 'pc-tx' }, 'Ctrl K')),
+      h('span', { class: 'bq-lupa' }, icono('lupa'), numeroLupa()), h('span', { class: 'pc-tx' }, 'Buscar'), h('kbd', { class: 'pc-tx' }, 'Ctrl K')),
     lista,
     pie,
     h('button', { type: 'button', class: 'pc-us', 'data-tip': 'Mi cuenta', 'aria-label': 'Tu cuenta', onclick: (e) => { e.stopPropagation(); abrirMenuUsuario(); } },

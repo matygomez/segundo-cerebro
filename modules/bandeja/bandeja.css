@@ -54,3 +54,13 @@
 /* La lista dentro del panel al costado del Inicio. */
 .bj-panel { display: grid; gap: 10px; align-content: start; }
 .bj-panel .bj-deauna { margin: 0; }
+/* Lo que falta confirmar, arriba del buscador vacío. */
+.bj-bq-sec { margin-bottom: 14px; }
+.bj-bq-sec h4 { display: flex; align-items: center; justify-content: space-between; color: var(--laton); }
+.bj-bq-sec h4 button { background: none; border: 0; color: var(--laton); font: inherit; font-size: 12.5px; cursor: pointer; }
+.bj-bq { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; }
+.bj-bq-pto { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
+.bj-bq span { display: grid; flex: 1; min-width: 0; }
+.bj-bq span b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bj-bq span small, .bj-bq-der { color: var(--tinta-2); font-size: 12px; }
+.bj-bq-mas { background: none; border: 0; color: var(--tinta-2); font: inherit; font-size: 13px; padding: 6px 0; cursor: pointer; text-decoration: underline; }
