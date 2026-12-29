@@ -361,3 +361,7 @@ button.as-tl-b { cursor: pointer; }
 .id-ritmo { grid-column: 1 / -1; color: var(--tinta-2); font-size: 11px; }
 .id-meta { flex-wrap: wrap; }
 .id-meta .id-ritmo { flex-basis: 100%; margin-top: -2px; }
+.id-meta .id-meta-t { flex-basis: 100%; max-width: none; white-space: normal; }
+.id-meta .id-barra { flex: 1; }
+.id-obj { display: flex; align-items: baseline; gap: 6px; font-size: 13px; }
+.id-obj span { min-width: 0; }
