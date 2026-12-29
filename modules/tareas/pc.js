@@ -353,6 +353,9 @@ export function crearPC(E) {
     if (r !== false && !vuelve && esFijo(t)) {
       const hab = d.tarea(habitoDeBloque(t.origen.clave));
       if (hab && !hecha(hab) && hab.fecha && hab.fecha <= hoy()) await E.completar(hab);
+      // Una comida (0.62): Familia abre el cuadro "¿Qué comiste?" para registrarla.
+      const [, bloque, fechaB] = String(t.origen.clave).split(':');
+      if (['desayuno', 'almuerzo', 'merienda', 'cena'].includes(bloque) && await ctx.existeAccion?.('familia-registrar-comida')) ctx.pedir('familia-registrar-comida', { fecha: fechaB, comida: bloque }).catch(() => {});
     }
     if (r === false) { caja.classList.remove('saliendo'); caja.style.maxHeight = ''; el.classList.toggle('hecha', vuelve); el.style.maxHeight = ''; el.querySelector('.tp-ck')?.removeAttribute('disabled'); recienHechas.delete(t.id); }
   }
