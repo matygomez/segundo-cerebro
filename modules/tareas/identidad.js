@@ -214,7 +214,7 @@ export async function configuracionIdentidad(contenedor, ctx) {
       det.cuerpo.replaceChildren(h('div', { class: 'id-det' },
         campo('Nombre', h('input', { class: 'id-in', value: x.nombre, placeholder: 'Ej.: Llegar a 20 millones de patrimonio', oninput: (e) => { x.nombre = e.target.value; } })),
         campo('¿De dónde sale el número?', h('span', { class: 'seg-vis id-seg' }, [['dato', 'Un dato de la app'], ['tareas', 'Tareas que suman'], ['mano', 'A mano']].map(([v, t]) =>
-          h('button', { type: 'button', class: x.fuente === v ? 'activo' : '', onclick: () => { x.fuente = v; pintarO(); } }, t)))),
+          h('button', { type: 'button', class: x.fuente === v ? 'activo' : '', onclick: () => { x.fuente = v; if (v !== 'dato') x.unidad = ''; pintarO(); } }, t)))),
         x.fuente === 'dato' ? campo('Dato', h('select', { class: 'id-in', onchange: (e) => { x.dato = e.target.value; pintarO(); } },
           [...new Set(datos.map(d => d.grupo))].map(g => h('optgroup', { label: g }, datos.filter(d => d.grupo === g).map(d => h('option', { value: d.id, selected: d.id === x.dato }, d.nombre)))))) : null,
         x.fuente === 'dato' && actual !== null ? h('p', { class: 'id-nota' }, `Hoy: ${fmtNum(actual, x.unidad)}`) : null,
