@@ -641,6 +641,18 @@ export default {
   },
 
   acciones: {
+    // salud-datos-objetivo (0.63, para los Objetivos de Tareas): sin id → los datos que ofrece; con { id } → su valor hoy.
+    async 'salud-datos-objetivo'({ id } = {}, ctx) {
+      const lista = [{ id: 'peso', nombre: 'Peso (el último anotado)', unidad: 'kg' }, { id: 'entrenamientos-mes', nombre: 'Entrenamientos del mes', unidad: '' }, { id: 'km-mes', nombre: 'Km de cardio del mes', unidad: 'km' }];
+      if (!id) return lista;
+      const D2 = await S.cargar(ctx);
+      const mes = S.hoyISO().slice(0, 7);
+      if (id === 'peso') return Number(D2.numeros.filter(n => n.tipo === 'Peso').sort((a, b) => a.fecha.localeCompare(b.fecha)).at(-1)?.valor) || null;
+      const ses = D2.sesiones.filter(x => String(x.fecha).startsWith(mes));
+      if (id === 'entrenamientos-mes') return ses.length;
+      if (id === 'km-mes') return Math.round(ses.reduce((t, x) => t + S.cardioDe(x).reduce((u, p) => u + (Number(p.medidas?.distancia) || 0), 0), 0) * 10) / 10;
+      return null;
+    },
     // salud-semana { lunes } → lo de esa semana para la revisión del viernes.
     async 'salud-semana'({ lunes } = {}, ctx) {
       const d = await S.cargar(ctx);

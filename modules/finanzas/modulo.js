@@ -137,6 +137,18 @@ export default {
       }
       return r;
     },
+    // finanzas-datos-objetivo (0.63, para los Objetivos de Tareas): sin id → los datos que ofrece; con { id } → su valor hoy.
+    async 'finanzas-datos-objetivo'({ id } = {}, ctx) {
+      const lista = [{ id: 'patrimonio', nombre: 'Patrimonio', unidad: '$' }, { id: 'ahorro-mes', nombre: 'Ahorro del mes (ingresos − gastos)', unidad: '$' }, { id: 'gasto-mes', nombre: 'Gasto del mes', unidad: '$' }];
+      if (!id) return lista;
+      if (id === 'patrimonio') return (await ctx.pedir('resumen-patrimonio', { meses: 0 })).total;
+      const d = await crearModelo(ctx).cargar();
+      const mes = new Date().toISOString().slice(0, 7);
+      const suma = (tipo) => d.movimientos.filter(x => x.tipo === tipo && !x.ajuste && String(x.fecha).startsWith(mes)).reduce((t, x) => t + (Number(x.importe) || 0), 0);
+      if (id === 'gasto-mes') return Math.round(suma('gasto'));
+      if (id === 'ahorro-mes') return Math.round(suma('ingreso') - suma('gasto'));
+      return null;
+    },
     // gastos-lista { desde, hasta, de: ['familia','pareja'] } → los gastos de esas personas (Familia › Gastos, 0.59).
     async 'gastos-lista'({ desde, hasta, de = ['familia', 'pareja'] } = {}, ctx) {
       const d = await crearModelo(ctx).cargar();

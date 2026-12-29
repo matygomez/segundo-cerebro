@@ -23,7 +23,7 @@ with sync_playwright() as p:
     # 0.52: sin revisión pendiente no hay globo arriba y se ve el memento; el tiempo es del Inicio,
     # "Quién quiero ser" de Tareas y "Tu mes y patrimonio" de Finanzas.
     chk(page.locator('.id-globo').count()==0 and page.locator('.ip-mm').is_visible(), 'sin revisión pendiente: memento (sin globo)')
-    chk(page.locator('.ip-habitos h2').inner_text()=='Quién quiero ser', 'Quién quiero ser en el lugar de hábitos')
+    chk(page.locator('.ip-habitos h2').inner_text()=='Quién quiero ser / Objetivos', 'Quién quiero ser / Objetivos en el lugar de hábitos')
     chk(page.locator('.ip-mes .ip-sec').count()>=1, 'Tu mes y patrimonio desde Finanzas')
     # Tocar un día de la semana lo muestra en Mi día; "Hoy" vuelve.
     page.locator('.clp-dia:not(.hoy)').first.click(); page.wait_for_timeout(800)
