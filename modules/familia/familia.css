@@ -241,3 +241,6 @@ button.fa-chip { cursor: pointer; }
 .fa-cayo { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); }
 .fa-tachado { text-decoration: line-through; color: var(--tinta-2) !important; font-weight: 400 !important; }
 .fa-real { color: var(--verde) !important; }
+.fa-autoc { display: block; }
+.fa-autoc input { width: 100%; }
+.fa-et { color: var(--tinta-2); font-size: 11.5px; }
