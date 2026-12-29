@@ -472,7 +472,7 @@ function verDia(ctx, d, quieto = false) {
 // Una celda de comida: lo planeado y, si ya lo registraste, lo que comiste (✓ si fue lo mismo; si no, lo planeado tachado).
 function celdaPlato(h, c) {
   const r = c.real;
-  const igual = r && r.p === c.p && (r.g || []).join() === (c.g || []).join();
+  const igual = r && r.p === c.p;   // mismo plato principal: no se tacha (las guarniciones pueden cambiar)
   const plato = (x, clase = '') => [h('b', { class: clase }, `${S.comidas.find(y => y.n === x.p)?.comodin ? '★ ' : ''}${x.p || '—'}`), x.g?.length ? h('small', { class: clase }, `con ${x.g.join(', ')}`) : null];
   if (!r) return plato(c);
   return [...(igual || !c.p ? [] : plato(c, 'fa-tachado')), ...plato(r), h('small', { class: 'fa-real' }, `✓ ${[r.bebida, { bien: 'cayó bien', medio: 'más o menos', mal: 'cayó mal' }[r.cayo]].filter(Boolean).join(' · ') || 'registrado'}`)];
