@@ -31,6 +31,8 @@
   .ip-mm-cargar { font-size: 12.5px; color: var(--laton); }
   .ip-aviso { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; min-width: 0; }
   .ip-aviso.lleno { flex: 1; margin-left: 0; }
+  .ip-av1 { display: contents; }
+  .ip-av1[hidden] { display: none; }
 
   /* ── Cuadrícula: Mi día a la izquierda (todo el alto), arriba tres paneles, abajo la semana y Seguir viendo ── */
   /* Cuadrícula y paneles: los del molde común (.mo, .mo-panel en css/app.css). Mi día a la izquierda
@@ -109,8 +111,8 @@
   .ip-cel .ip-mm-q { grid-column: 1 / -1; font-size: 12px; color: var(--ip-tenue); font-style: italic; quotes: none; }
   .ip-cel .ip-mm-cargar { grid-column: 1 / -1; font-size: 13px; color: var(--laton); }
   .ip-cel .ip-aviso { display: flex; gap: 8px; }
-  .ip-cel .ip-aviso:empty { display: none; }
-  .ip-cel .ip-aviso > .ip-bt { flex: 1; justify-content: center; padding: 9px 10px; font-size: 13.5px; border-radius: 10px; }
+  .ip-cel .ip-aviso:not(.lleno) { display: none; }
+  .ip-cel .ip-aviso > .ip-bt, .ip-cel .ip-av1 > .ip-bt { flex: 1; justify-content: center; padding: 9px 10px; font-size: 13.5px; border-radius: 10px; }
   /* Aviso del Resumen: tarjeta con título, números en dos columnas y botones abajo */
   .ip-cel .rsp-aviso { flex: 1; display: flex; flex-direction: column; align-items: stretch; gap: 10px; border: 1px solid color-mix(in srgb, var(--laton) 50%, transparent);
     background: linear-gradient(160deg, color-mix(in srgb, var(--laton) 16%, var(--superficie)), var(--superficie) 70%); border-radius: 16px; padding: 12px 14px; }

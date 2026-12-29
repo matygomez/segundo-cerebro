@@ -1123,6 +1123,18 @@ export default {
       registrarComida(ctx, fecha, k);
       return true;
     },
+    // familia-salud-agregar { tipo: medida|visita|vacuna|control, fecha, titulo, peso, altura, nota } → un registro en Salud del bebé
+    // (lo usa la Bandeja única: "Axel pesa 11,2 kg", "tiene fiebre"…).
+    async 'familia-salud-agregar'(x = {}, ctx) {
+      const num = (n) => Number(String(n || '').replace(',', '.')) || '';
+      const tipo = ['medida', 'visita', 'vacuna', 'control'].includes(x.tipo) ? x.tipo : 'visita';
+      const id = await ctx.datos('salud').crear({ tipo, fecha: x.fecha || hoyISO(), hora: '', titulo: (x.titulo || '').trim(), medico: '', motivo: tipo === 'visita' ? (x.titulo || '').trim() : '',
+        dijo: '', indicaciones: '', remedios: (x.remedios || '').trim(), peso: num(x.peso), altura: num(x.altura), nota: (x.nota || '').trim() });
+      await cargar(ctx); sincronizar(ctx);
+      return id;
+    },
+    // familia-bebe → el nombre del bebé (para que otros módulos lo reconozcan en lo que anotás).
+    async 'familia-bebe'(_, ctx) { await cargar(ctx); return S.cfg.bebe || 'Axel'; },
     // familia-pareja → el nombre de tu pareja (para el Destinatario de una tarea).
     async 'familia-pareja'(_, ctx) { await cargar(ctx); return pareja(); },
   },

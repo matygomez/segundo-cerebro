@@ -69,6 +69,8 @@ const ARCHIVOS = [
   './modules/tareas/sistema.css',
   './modules/familia/modulo.js',
   './modules/familia/familia.css',
+  './modules/bandeja/modulo.js',
+  './modules/bandeja/bandeja.css',
   './modules/salud/modulo.js',
   './modules/salud/modelo.js',
   './modules/salud/salud.css',
