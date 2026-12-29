@@ -1,0 +1,43 @@
+/* Bandeja: una sola puerta de entrada. Usa los paneles del molde común. */
+.bj .mo-cuerpo { overflow-y: auto; }
+.bj-anotar { display: grid; gap: 12px; }
+.bj-caja { background: var(--superficie-2); border: 1px solid var(--linea); border-radius: 14px; padding: 10px 12px; display: grid; gap: 8px; }
+.bj-caja:focus-within { border-color: var(--laton); }
+.bj-texto { width: 100%; min-height: 84px; resize: vertical; background: transparent; border: 0; outline: none; color: var(--tinta); font: inherit; font-size: 16px; line-height: 1.45; }
+.bj-fila { display: flex; align-items: center; gap: 10px; }
+.bj-fila small { color: var(--tinta-2); font-size: 12.5px; flex: 1; }
+.bj-ordenar { flex: none; }
+.bj-res, .bj-lista { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; }
+.bj-dijo { color: var(--tinta-2); font-size: 13px; }
+.bj-sub { font: 600 12px/1.2 var(--fuente); color: var(--tinta-2); margin: 8px 2px 0; }
+.bj-sub:first-child { margin-top: 0; }
+.bj-item { display: block; text-decoration: none; color: inherit; background: var(--superficie-2); border: 1px solid var(--linea); border-left: 4px solid var(--c); border-radius: 12px; padding: 9px 12px; animation: bj-entra .22s ease; }
+@keyframes bj-entra { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .bj-item { animation: none; } }
+.bj-item.grande { padding: 16px; }
+.bj-item.grande .bj-tit { font-size: 20px; }
+.bj-tipo { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--c); }
+.bj-tipo span:last-child { color: var(--tinta-2); font-weight: 400; }
+.bj-item.viejo .bj-hace, .bj-item.viejo .bj-tipo span:last-child { color: var(--rojo); }
+.bj-tit { font-weight: 600; font-size: 16px; line-height: 1.3; margin: 2px 0; }
+.bj-det { font-size: 13.5px; color: var(--tinta-2); }
+.bj-hace { font-size: 12px; color: var(--tinta-2); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bj-acc { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.bj-acc button { background: var(--superficie); border: 1px solid var(--linea); color: var(--tinta); border-radius: 8px; padding: 0 12px; height: 34px; font: inherit; font-size: 13.5px; cursor: pointer; }
+.bj-acc .bj-ok { background: var(--c); border-color: var(--c); color: #111; font-weight: 600; }
+.bj-acc button:disabled { opacity: .5; cursor: default; }
+.bj-todo { width: 100%; }
+.bj-deauna { width: 100%; margin: 0 0 10px; height: 40px; border-radius: 10px; border: 1px solid var(--laton); background: var(--laton-fondo); color: var(--laton); font: inherit; font-weight: 600; cursor: pointer; }
+.bj-link { background: none; border: 0; color: var(--tinta-2); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; justify-self: start; padding: 4px 0; }
+.bj-vacio { color: var(--tinta-2); text-align: center; padding: 28px 8px; }
+.bj-cuenta { color: var(--laton); font-weight: 600; }
+.bj-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.bj-chip { background: var(--superficie); border: 1px solid var(--linea); color: var(--tinta-2); border-radius: 14px; padding: 4px 11px; font: inherit; font-size: 13px; cursor: pointer; }
+.bj-chip.on { border-color: var(--c); color: var(--tinta); }
+.bj-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 8px; }
+.bj-campo { display: grid; gap: 3px; font-size: 12px; color: var(--tinta-2); }
+.bj-campo input { background: var(--superficie); border: 1px solid var(--linea); border-radius: 8px; color: var(--tinta); font: inherit; font-size: 15px; padding: 7px 9px; min-width: 0; }
+/* El aviso del Inicio. */
+.bj-aviso { gap: 7px; }
+.bj-num { background: #111; color: var(--laton); border-radius: 10px; min-width: 20px; padding: 0 6px; text-align: center; }
+.bj-item, .bj-anotar, .bj-caja { min-width: 0; }
