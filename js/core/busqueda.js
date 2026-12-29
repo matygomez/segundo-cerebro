@@ -97,7 +97,7 @@ export function abrirBusqueda(textoInicial = '') {
       ...grupos.map(g => h('button', { type: 'button', class: filtro === g ? 'sel' : '', onclick: () => { filtro = g; pintar(q); } }, g, h('small', {}, String(resultados.filter(r => r.grupo === g).length)))),
     ] : []));
     const anotar = ANOTAR_EN_BUSCAR && !filtro ? h('button', { type: 'button', class: 'bq-r bq-anotar', onclick: async () => { cerrar(); try { await capturar(q.trim()); } catch (e) { console.warn(e); } } },
-      icono('mas'), h('span', {}, h('b', {}, 'Anotar esto'), h('small', {}, 'La app lo separa en gasto, tarea, salud o idea')), h('kbd', {}, 'Enter')) : null;
+      icono('mas'), h('span', {}, h('b', {}, 'Anotar esto'), h('small', {}, 'La app lo separa en gastos, ingresos, tareas, salud o ideas')), h('kbd', {}, 'Enter')) : null;
     if (!resultados.length) { zona.replaceChildren(...[anotar, h('p', { class: 'nota bq-vacio' }, `No encontré nada con "${q.trim()}".`)].filter(Boolean)); return; }
     const max = filtro ? 200 : 4;
     zona.replaceChildren(...(anotar ? [anotar] : []), ...grupos.filter(g => !filtro || g === filtro).map(g => {

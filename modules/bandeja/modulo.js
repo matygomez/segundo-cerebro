@@ -6,7 +6,7 @@
 // bebé, idea, episodio visto) y cada una queda "para confirmar" con su
 // destino propuesto. Al confirmar, la Bandeja se la pide al módulo que
 // corresponde (nunca guarda en otro módulo por su cuenta):
-//   tarea → Tareas 'crear-tarea' · gasto → Finanzas 'nuevo-gasto' (abre el
+//   tarea → Tareas 'crear-tarea' · gasto/ingreso/transferencia → Finanzas 'nuevo-movimiento' (abre el
 //   formulario ya completo) · bebé → Familia 'familia-salud-agregar' ·
 //   idea → Bitácora 'crear-nota' · serie → Bitácora 'filmoteca-visto'.
 // Lo que no confirmás queda acá. También muestra los archivos de
@@ -19,6 +19,8 @@
 
 const TIPOS = {
   gasto: { nombre: 'Gasto', destino: 'Finanzas', color: 'var(--rojo)' },
+  ingreso: { nombre: 'Ingreso', destino: 'Finanzas', color: '#7FC48A' },
+  transferencia: { nombre: 'Transferencia', destino: 'Finanzas', color: '#C9A0DC' },
   tarea: { nombre: 'Tarea', destino: 'Tareas', color: 'var(--laton)' },
   bebe: { nombre: 'Salud', destino: 'Familia', color: 'var(--verde)' },
   nota: { nombre: 'Idea', destino: 'Bitácora', color: '#B9A2E0' },
@@ -61,9 +63,10 @@ const viejo = (ms) => Date.now() - ms > 7 * 864e5;
 function detalleDe(x, bebe) {
   const p = [];
   if (x.tipo === 'gasto') p.push(plata(x.importe), { vos: 'Tuyo', pareja: 'De tu pareja', familia: 'Familiar' }[x.de] || 'Tuyo');
+  if (x.tipo === 'ingreso' || x.tipo === 'transferencia') p.push(plata(x.importe));
   if (x.tipo === 'bebe') p.push(x.fecha ? '' : 'hoy');
   if (x.tipo === 'serie') p.push(x.temporada && x.episodio ? `T${x.temporada} E${x.episodio} visto` : 'Vista');
-  if (x.fecha && (x.tipo !== 'gasto' || x.fecha !== hoyISO())) p.push(fechaLinda(x.fecha));
+  if (x.fecha && (!['gasto', 'ingreso', 'transferencia'].includes(x.tipo) || x.fecha !== hoyISO())) p.push(fechaLinda(x.fecha));
   if (x.hora) p.push(x.hora);
   if (x.nota) p.push(x.nota);
   return p.filter(Boolean).join(' · ');
@@ -76,9 +79,9 @@ async function interpretar(ctx, texto) {
   const pareja = await ctx.pedir('familia-pareja').catch(() => 'mi pareja');
   const pedido = `Sos el asistente de una app personal en Argentina. Hoy es ${DIAS[hoy.getDay()]} ${hoyISO()}.
 El bebé se llama ${bebe} y la pareja ${pareja}. Separá lo que escribió el usuario en cosas sueltas y devolvé SOLO un JSON (sin texto alrededor):
-[{"tipo":"gasto|tarea|bebe|nota|serie","titulo":"corto, con verbo si es tarea","fecha":"AAAA-MM-DD o vacío","hora":"HH:MM o vacío",
+[{"tipo":"gasto|ingreso|transferencia|tarea|bebe|nota|serie","titulo":"corto, con verbo si es tarea","fecha":"AAAA-MM-DD o vacío","hora":"HH:MM o vacío",
 "importe":número o 0,"de":"vos|pareja|familia","peso":número o 0,"altura":número o 0,"temporada":número o 0,"episodio":número o 0,"nota":"dato extra corto o vacío"}]
-Reglas: gasto = algo que se pagó (fecha hoy si no dice; de "pareja" si lo pagó ${pareja}, "familia" si es de la casa o del bebé). tarea = algo para hacer
+Reglas: ingreso = plata que entró (sueldo, cobré, me pagaron, devolución). transferencia = plata que se pasó entre cuentas ("pasé 50.000 a Mercado Pago", pago de tarjeta, ahorro); titulo = desde/hacia dónde. gasto = algo que se pagó (fecha hoy si no dice; de "pareja" si lo pagó ${pareja}, "familia" si es de la casa o del bebé). tarea = algo para hacer
 (fechas relativas → fecha real). bebe = salud de ${bebe}: peso, altura, fiebre, remedio, vacuna (titulo corto, ej. "Fiebre 38 °C"). serie = episodio o película vista
 (titulo = nombre de la serie). nota = idea o algo para recordar que no es acción.
 Texto: """${texto}"""`;
@@ -92,9 +95,10 @@ Texto: """${texto}"""`;
 // ── Guardar una cosa en su módulo ──
 async function guardarEn(ctx, x) {
   if (x.tipo === 'tarea') { await ctx.pedir('crear-tarea', { titulo: x.titulo, fecha: x.fecha || '', hora: x.hora || '', notas: x.nota || '' }); return 'Tarea creada'; }
-  if (x.tipo === 'gasto') {
-    const ok = await ctx.pedir('nuevo-gasto', { importe: x.importe || '', descripcion: x.titulo, fecha: x.fecha || hoyISO() });
-    return ok ? 'Gasto guardado' : null;   // cerraste el formulario: queda en la Bandeja
+  if (['gasto', 'ingreso', 'transferencia'].includes(x.tipo)) {
+    // Abre el formulario de Finanzas ya completo (cuenta y categoría las elegís ahí).
+    const ok = await ctx.pedir('nuevo-movimiento', { tipo: x.tipo, importe: x.importe || '', descripcion: x.titulo, fecha: x.fecha || hoyISO() });
+    return ok ? `${TIPOS[x.tipo].nombre} guardado` : null;   // cerraste el formulario: queda para confirmar
   }
   if (x.tipo === 'bebe') {
     const tipo = x.peso || x.altura ? 'medida' : /vacuna/i.test(x.titulo) ? 'vacuna' : 'visita';
@@ -129,12 +133,13 @@ async function armarLista(ctx) {
     const t = TIPOS[x.tipo];
     const acciones = h('div', { class: 'bj-acc' },
       h('button', { type: 'button', class: 'bj-ok', onclick: async (e) => {
-        e.currentTarget.disabled = true;
+        const b = e.currentTarget;   // después de esperar ya no existe e.currentTarget
+        b.disabled = true;
         try {
           const dijo = await guardarEn(ctx, x);
           if (dijo) { await col.actualizar(x.id, { estado: 'guardado' }); ctx.aviso(dijo); alListo?.(); }
-          else e.currentTarget.disabled = false;
-        } catch (err) { ctx.aviso(err.message || 'No se pudo guardar'); e.currentTarget.disabled = false; }
+          else b.disabled = false;
+        } catch (err) { ctx.aviso(err.message || 'No se pudo guardar'); b.disabled = false; }
       } }, grande ? 'Guardar y seguir' : 'Guardar'),
       h('button', { type: 'button', onclick: () => { E.editando = x.id; pintar(); } }, 'Cambiar'),
       grande ? h('button', { type: 'button', onclick: () => alListo?.(true) }, 'Saltar') : h('button', { type: 'button', onclick: async () => { await col.actualizar(x.id, { estado: 'quitado' }); } }, 'Quitar'));
@@ -155,6 +160,8 @@ async function armarLista(ctx) {
     const extra = h('div', { class: 'bj-campos' });
     const dibujarExtra = () => extra.replaceChildren(...{
       gasto: [campo('Importe', 'importe', 'number'), campo('Fecha', 'fecha', 'date')],
+      ingreso: [campo('Importe', 'importe', 'number'), campo('Fecha', 'fecha', 'date')],
+      transferencia: [campo('Importe', 'importe', 'number'), campo('Fecha', 'fecha', 'date')],
       tarea: [campo('Fecha', 'fecha', 'date'), campo('Hora', 'hora', 'time')],
       bebe: [campo('Peso (kg)', 'peso', 'number'), campo('Altura (cm)', 'altura', 'number'), campo('Fecha', 'fecha', 'date')],
       nota: [campo('Nota', 'nota')],
@@ -184,7 +191,7 @@ async function armarLista(ctx) {
       h('div', { class: 'bj-dijo' }, `Encontré ${recien.length} ${recien.length === 1 ? 'cosa' : 'cosas'}. Si cerrás sin guardar, quedan acá para confirmar después.`),
       ...recien.map(x => tarjeta(x)),
       recien.length > 1 ? h('button', { type: 'button', class: 'boton bj-todo', onclick: async (e) => {
-        e.currentTarget.disabled = true;
+        const b = e.currentTarget; b.disabled = true;
         for (const x of recien) {
           try { const dijo = await guardarEn(ctx, x); if (dijo) await col.actualizar(x.id, { estado: 'guardado' }); } catch (err) { ctx.aviso(err.message); }
         }
