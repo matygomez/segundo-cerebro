@@ -1060,13 +1060,9 @@ dialog.bq::backdrop { background: rgb(0 0 0 / 0.6); }
   .mo-det-asa { display: none; }
 }
 
-/* Anotar (Bandeja única): botón fijo debajo de Buscar en la PC y junto a la lupa en el celular, con el número para confirmar. */
-.pc-anotar { margin-bottom: 8px; color: var(--laton); }
-.pc-anotar.activo { background: var(--superficie-2); }
-.anotar-num { position: absolute; top: 4px; right: 6px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--laton); color: #111; font-size: 0.68rem; line-height: 17px; text-align: center; font-weight: 700; }
-#app.rail-ab .pc-anotar .anotar-num { position: static; margin-left: auto; }
-.cel-anotar { position: relative; display: grid; place-items: center; width: 2.3rem; height: 2.3rem; color: var(--laton); border-radius: 10px; }
-.cel-anotar.activo { background: var(--superficie-2); }
-.cel-anotar .icono { width: 1.3rem; height: 1.3rem; }
-.cel-anotar .anotar-num { top: -2px; right: -4px; }
-@media (min-width: 900px) { .cel-anotar { display: none; } }
+/* Buscar › Anotar esto (si está prendido en busqueda.js): primera fila del buscador. */
+.bq-anotar { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--laton); background: var(--laton-fondo); color: var(--tinta); border-radius: 10px; font: inherit; cursor: pointer; }
+.bq-anotar .icono { color: var(--laton); width: 18px; height: 18px; flex: none; }
+.bq-anotar span { display: grid; flex: 1; }
+.bq-anotar small { color: var(--tinta-2); font-size: 12px; }
+.bq-anotar kbd { font-family: var(--fuente); font-size: 11px; color: var(--tinta-2); border: 0; }

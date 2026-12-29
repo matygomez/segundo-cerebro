@@ -68,12 +68,16 @@ export async function pantallaPC(contenedor, ctx, ay, { cel = false } = {}) {
     const zonaClima = h('div', { class: 'ip-clima' });
     const zonaMm = h('div', { class: 'ip-mm' }, memento(cfg));
     const zonaAviso = h('div', { class: 'ip-aviso' });
+    // Anotar (lo da el módulo Bandeja): un renglón para escribir lo que sea, siempre a mano en el Inicio.
+    const zonaAnotar = h('div', { class: 'ip-anotar' });
     // En el celular la fecha y el tiempo van en una fila, y el memento (o el aviso) abajo, a todo el ancho.
-    if (cel) franja.replaceChildren(h('div', { class: 'ip-f1' }, fecha, zonaClima), zonaMm, zonaAviso);
-    else franja.replaceChildren(fecha, zonaClima, zonaMm, zonaAviso);
+    if (cel) franja.replaceChildren(h('div', { class: 'ip-f1' }, fecha, zonaClima), zonaAnotar, zonaMm, zonaAviso);
+    else franja.replaceChildren(fecha, zonaClima, zonaAnotar, zonaMm, zonaAviso);
     const correr = async (p, zona, extra) => { try { guardar(await p.dibujar(zona, extra)); } catch (e) { console.error(e); } };
     const clima = de('clima');
     if (clima) correr(clima, zonaClima); else zonaClima.hidden = true;
+    const anotar = de('anotar');
+    if (anotar) correr(anotar, zonaAnotar, { anfitrion: contenedor }); else zonaAnotar.hidden = true;
     // Los avisos (la revisión de la semana, la Bandeja…), mientras haya alguno, ocupan el lugar del memento mori.
     const visibles = new Set();
     for (const aviso of paneles.filter(p => p.lugar === 'aviso' && !p.oculto)) {
@@ -83,7 +87,7 @@ export async function pantallaPC(contenedor, ctx, ay, { cel = false } = {}) {
         if (si) visibles.add(zona); else visibles.delete(zona);
         zona.hidden = !si; zonaMm.hidden = visibles.size > 0; zonaAviso.classList.toggle('lleno', visibles.size > 0);
       };
-      correr(aviso, zona, { mostrar });
+      correr(aviso, zona, { mostrar, anfitrion: contenedor });
     }
 
     // ── Cuadrícula ──

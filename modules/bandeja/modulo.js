@@ -24,6 +24,8 @@ const TIPOS = {
   nota: { nombre: 'Idea', destino: 'Bitácora', color: '#B9A2E0' },
   serie: { nombre: 'Filmoteca', destino: 'Bitácora', color: '#8DB4DC' },
 };
+// Dónde se escribe: true = caja Anotar arriba del Inicio; false = solo desde Buscar ("Anotar esto").
+const CAJA_EN_INICIO = true;
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const hoyISO = () => iso(new Date());
@@ -107,14 +109,14 @@ async function guardarEn(ctx, x) {
 // Estado de la pantalla mientras la app está abierta.
 const E = { grupo: '', ocupado: false, deAUna: false, editando: '' };
 
-async function pantalla(contenedor, ctx, sub = []) {
+// La lista "Para confirmar" (lo recién anotado arriba, después lo que espera y los archivos de la Bitácora).
+// Devuelve { nodo, pintar, cuenta }; se repinta sola cuando cambian los datos (cortar con apagar()).
+async function armarLista(ctx) {
   cargarEstilos();
   const { h } = ctx;
   const col = ctx.datos('entradas');
   const bebe = await ctx.pedir('familia-bebe').catch(() => 'Bebé');
 
-  const texto = h('textarea', { class: 'bj-texto', rows: 3, placeholder: '¿Qué tenés en la cabeza? Ej.: pagué 12.000 de farmacia, mañana llamar al pediatra a las 10', 'aria-label': 'Anotar' });
-  const ordenar = h('button', { type: 'button', class: 'boton primario bj-ordenar' }, 'Ordenar');
   const res = h('div', { class: 'bj-res' });
   const lista = h('div', { class: 'bj-lista' });
   const cuenta = h('small', { class: 'bj-cuenta' });
@@ -179,7 +181,7 @@ async function pantalla(contenedor, ctx, sub = []) {
 
     // Lo recién ordenado, debajo de donde escribiste.
     res.replaceChildren(...(recien.length ? [
-      h('div', { class: 'bj-dijo' }, `Encontré ${recien.length} ${recien.length === 1 ? 'cosa' : 'cosas'}. Si cerrás sin guardar, quedan en la Bandeja.`),
+      h('div', { class: 'bj-dijo' }, `Encontré ${recien.length} ${recien.length === 1 ? 'cosa' : 'cosas'}. Si cerrás sin guardar, quedan acá para confirmar después.`),
       ...recien.map(x => tarjeta(x)),
       recien.length > 1 ? h('button', { type: 'button', class: 'boton bj-todo', onclick: async (e) => {
         e.currentTarget.disabled = true;
@@ -218,83 +220,115 @@ async function pantalla(contenedor, ctx, sub = []) {
       ]));
   };
 
+  const nodo = h('div', { class: 'bj bj-panel' }, deAUna, res, lista);
+  await pintar();
+  const apagar = ctx.alCambiarDatos?.(() => pintar());
+  return { nodo, pintar, cuenta, apagar };
+}
+
+// Lo que escribiste → Gemini → cosas "para confirmar" (todas del mismo grupo). Si Gemini no anda, no se pierde: queda como idea.
+async function ordenarTexto(ctx, t) {
+  const col = ctx.datos('entradas');
+  const grupo = `g${Date.now()}`, cuando = Date.now();
+  try {
+    if (!(await ctx.pedir('gemini-hay-clave').catch(() => false))) throw new Error('Falta la clave de Gemini (Configuración › Claves).');
+    const cosas = await interpretar(ctx, t);
+    if (!cosas.length) throw new Error('No encontré nada para guardar.');
+    for (const x of cosas) await col.crear({ ...x, grupo, texto: t, estado: 'pendiente', cuando });
+  } catch (e) {
+    await col.crear({ tipo: 'nota', titulo: t.slice(0, 80), nota: t, grupo, texto: t, estado: 'pendiente', cuando });
+    ctx.aviso(`${e.message || 'Gemini no respondió.'} Lo dejé para confirmar como idea.`);
+  }
+  E.grupo = grupo; E.deAUna = false;
+}
+
+// El panel al costado del Inicio con la lista. Uno solo por Inicio dibujado.
+let lado = null;
+async function abrirLista(ctx, anfitrion) {
+  if (!lado || lado.anfitrion !== anfitrion) {
+    lado?.apagar?.();
+    const det = ctx.molde.detalle({ clave: 'bandeja', titulo: 'Para confirmar', etiqueta: 'Para confirmar', alCerrar: () => { lado?.apagar?.(); lado = null; E.grupo = ''; } });
+    lado = { det, anfitrion };
+  }
+  const L = await armarLista(ctx);
+  lado.apagar?.(); lado.apagar = L.apagar;
+  lado.det.cuerpo.replaceChildren(L.nodo);
+  lado.det.abrir(anfitrion);
+}
+
+// La caja "Anotar" del Inicio: un renglón que crece al escribir. Enter ordena (Shift+Enter, renglón nuevo).
+function cajaAnotar(ctx, anfitrion) {
+  const { h } = ctx;
+  const texto = h('textarea', { class: 'bj-texto', rows: 1, placeholder: 'Anotá lo que sea: un gasto, una tarea, algo de Axel, una idea…', 'aria-label': 'Anotar' });
+  const ordenar = h('button', { type: 'button', class: 'bj-ordenar', 'aria-label': 'Ordenar', title: 'Ordenar (Enter)' }, ctx.icono('enviar'));
+  const crecer = () => { texto.style.height = 'auto'; texto.style.height = `${Math.min(texto.scrollHeight, 140)}px`; };
   ordenar.onclick = async () => {
     const t = texto.value.trim();
     if (!t || E.ocupado) return;
-    if (!(await ctx.pedir('gemini-hay-clave').catch(() => false))) { ctx.aviso('Falta la clave de Gemini (Configuración › Claves)'); return; }
-    E.ocupado = true; ordenar.disabled = true; ordenar.textContent = 'Ordenando…';
-    try {
-      const cosas = await interpretar(ctx, t);
-      if (!cosas.length) { ctx.aviso('No encontré nada para guardar. Probá decirlo de otra forma.'); return; }
-      const grupo = `g${Date.now()}`, cuando = Date.now();
-      for (const x of cosas) await col.crear({ ...x, grupo, texto: t, estado: 'pendiente', cuando });
-      E.grupo = grupo; E.deAUna = false; texto.value = '';
-    } catch (e) {
-      // Si Gemini no anda, no se pierde: queda como idea para confirmar.
-      const grupo = `g${Date.now()}`;
-      await col.crear({ tipo: 'nota', titulo: t.slice(0, 80), nota: t, grupo, texto: t, estado: 'pendiente', cuando: Date.now() });
-      E.grupo = grupo; texto.value = '';
-      ctx.aviso(`${e.message || 'Gemini no respondió'} Lo dejé en la Bandeja para ordenarlo después.`);
-    } finally { E.ocupado = false; ordenar.disabled = false; ordenar.textContent = 'Ordenar'; }
+    E.ocupado = true; ordenar.disabled = true; caja.classList.add('pensando');
+    try { await ordenarTexto(ctx, t); texto.value = ''; crecer(); await abrirLista(ctx, anfitrion); }
+    finally { E.ocupado = false; ordenar.disabled = false; caja.classList.remove('pensando'); }
   };
-  texto.onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) ordenar.click(); };
+  texto.oninput = crecer;
+  texto.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ordenar.click(); } };
+  const caja = h('div', { class: 'bj-caja bj-linea' }, ctx.icono('mas'), texto, ordenar);
+  return caja;
+}
 
-  const m = ctx.molde;
-  contenedor.replaceChildren(m.pantalla([
-    m.panel({ titulo: 'Anotar', sub: 'Escribí o dictá con el micrófono del teclado', cuerpo: h('div', { class: 'bj-anotar' },
-      h('div', { class: 'bj-caja' }, texto, h('div', { class: 'bj-fila' }, h('small', {}, 'Gasto, tarea, salud, idea o serie: la app lo separa sola.'), ordenar)), res), ancho: 1 }),
-    m.panel({ titulo: 'Para confirmar', extra: h('div', { class: 'bj-der' }, cuenta), arriba: deAUna, cuerpo: lista, ancho: 2 }),
-  ], { columnas: 3, clase: 'bj' }));
-  // Desde el botón Anotar se escribe directo; desde el aviso del Inicio (#/bandeja/confirmar) se mira la lista.
-  if (sub[0] !== 'confirmar') setTimeout(() => texto.focus(), 50);
-  await pintar();
-  return ctx.alCambiarDatos?.(() => pintar());
+// Si alguien entra a #/bandeja (enlace viejo, búsqueda), va al Inicio con la lista abierta.
+async function pantalla(contenedor, ctx) {
+  try { sessionStorage.setItem('bandeja-abrir', '1'); } catch {}
+  ctx.navegar('');
 }
 
 export default {
   id: 'bandeja',
   nombre: 'Bandeja',
 
-  // No va en el menú (oculto en js/modulos.js): se abre con el botón Anotar junto a Buscar. Sin columna: la pantalla usa todo el ancho.
-  sinColumna: true,
-
+  // No va en el menú (oculto en js/modulos.js): vive en el Inicio.
   pantalla,
 
-  // Avisa a los botones Anotar cuántas cosas hay para confirmar (anotadas + archivos de la Bitácora).
-  alIniciar(ctx) {
-    const contar = async () => {
-      const n = (await ctx.datos('entradas').listar()).filter(x => x.estado === 'pendiente').length
-        + ((await ctx.pedir('para-revisar-lista').catch(() => [])) || []).length;
-      window.dispatchEvent(new CustomEvent('bandeja-cuenta', { detail: n }));
-    };
-    setTimeout(contar, 300);
-    ctx.alCambiarDatos?.(contar);
-    ctx.alCambiarDatosDe?.('bitacora', contar);
-  },
-
-  // En el Inicio: "N para confirmar", solo si hay algo esperando.
+  // En el Inicio: la caja Anotar arriba y el aviso "N para confirmar" (abre la lista al costado).
   panelesPC(ctx) {
     const { h } = ctx;
     return [{
+      lugar: 'anotar',
+      dibujar(cont, { anfitrion } = {}) {
+        cargarEstilos();
+        if (!CAJA_EN_INICIO) { cont.hidden = true; return null; }
+        cont.replaceChildren(cajaAnotar(ctx, anfitrion));
+        return () => { lado?.apagar?.(); lado = null; };
+      },
+    }, {
       lugar: 'aviso',
-      async dibujar(cont, { mostrar } = {}) {
+      async dibujar(cont, { mostrar, anfitrion } = {}) {
         cargarEstilos();
         const pintar = async () => {
           const n = (await ctx.datos('entradas').listar()).filter(x => x.estado === 'pendiente').length
             + ((await ctx.pedir('para-revisar-lista').catch(() => [])) || []).length;
           if (!n) { mostrar?.(false); cont.replaceChildren(); return; }
           mostrar?.(true);
-          cont.replaceChildren(h('a', { class: 'ip-bt p bj-aviso', href: '#/bandeja/confirmar' }, h('b', { class: 'bj-num' }, String(n)), 'para confirmar'));
+          cont.replaceChildren(h('button', { type: 'button', class: 'ip-bt p bj-aviso', onclick: () => abrirLista(ctx, anfitrion) }, h('b', { class: 'bj-num' }, String(n)), 'para confirmar'));
         };
         await pintar();
+        // Llegaste desde Buscar › Anotar (o un enlace a #/bandeja): la lista se abre sola.
+        let abrir = false; try { abrir = sessionStorage.getItem('bandeja-abrir') === '1'; sessionStorage.removeItem('bandeja-abrir'); } catch {}
+        if (abrir) setTimeout(() => abrirLista(ctx, anfitrion), 200);
         return ctx.alCambiarDatos?.(() => pintar());
       },
     }];
   },
 
+  // Captura rápida (Buscar › Anotar esto, botón Anotar de Android): se ordena y se abre la lista en el Inicio.
+  async capturar(texto, ctx) {
+    await ordenarTexto(ctx, texto);
+    try { sessionStorage.setItem('bandeja-abrir', '1'); } catch {}
+    location.hash = '#/bandeja';
+  },
+
   // Búsqueda general: lo que está esperando en la Bandeja.
   async buscar(texto, ctx, { coincide }) {
     return (await ctx.datos('entradas').listar()).filter(x => x.estado === 'pendiente' && (coincide(x.titulo) || coincide(x.texto)))
-      .map(x => ({ grupo: 'Bandeja', icono: 'mensaje', titulo: x.titulo, sub: `${TIPOS[x.tipo]?.nombre || ''} para confirmar`, abrir: () => ctx.navegar('bandeja/confirmar') }));
+      .map(x => ({ grupo: 'Bandeja', icono: 'mensaje', titulo: x.titulo, sub: `${TIPOS[x.tipo]?.nombre || ''} para confirmar`, abrir: () => ctx.navegar('bandeja') }));
   },
 };

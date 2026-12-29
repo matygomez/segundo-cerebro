@@ -12,7 +12,10 @@
 // ─────────────────────────────────────────────────────────────
 
 import { h, icono } from './ui.js';
-import { buscarEnModulos } from './registro.js';
+import { buscarEnModulos, capturar } from './registro.js';
+
+// Anotar desde Buscar: lo escrito se puede mandar a la captura rápida (Bandeja) en vez de buscarlo.
+const ANOTAR_EN_BUSCAR = false;
 
 export const sinTildes = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const RECIENTES = 'sc-busquedas';
@@ -69,7 +72,7 @@ let abierta = null;
 export function abrirBusqueda(textoInicial = '') {
   if (abierta) { abierta.querySelector('input').value = textoInicial || abierta.querySelector('input').value; abierta.querySelector('input').focus(); return; }
   let filtro = '', turno = 0, resultados = [];
-  const entrada = h('input', { type: 'search', value: textoInicial, placeholder: 'Buscar tareas, notas, gastos, hábitos…', autocomplete: 'off', enterkeyhint: 'search', 'aria-label': 'Buscar' });
+  const entrada = h('input', { type: 'search', value: textoInicial, placeholder: ANOTAR_EN_BUSCAR ? 'Buscar o anotar lo que sea…' : 'Buscar tareas, notas, gastos, hábitos…', autocomplete: 'off', enterkeyhint: 'search', 'aria-label': 'Buscar' });
   const filtros = h('div', { class: 'bq-filtros' });
   const zona = h('div', { class: 'bq-res' });
   const dlg = h('dialog', { class: 'bq' },
@@ -93,9 +96,11 @@ export function abrirBusqueda(textoInicial = '') {
       h('button', { type: 'button', class: filtro ? '' : 'sel', onclick: () => { filtro = ''; pintar(q); } }, 'Todo', h('small', {}, String(resultados.length))),
       ...grupos.map(g => h('button', { type: 'button', class: filtro === g ? 'sel' : '', onclick: () => { filtro = g; pintar(q); } }, g, h('small', {}, String(resultados.filter(r => r.grupo === g).length)))),
     ] : []));
-    if (!resultados.length) { zona.replaceChildren(h('p', { class: 'nota bq-vacio' }, `No encontré nada con "${q.trim()}".`)); return; }
+    const anotar = ANOTAR_EN_BUSCAR && !filtro ? h('button', { type: 'button', class: 'bq-r bq-anotar', onclick: async () => { cerrar(); try { await capturar(q.trim()); } catch (e) { console.warn(e); } } },
+      icono('mas'), h('span', {}, h('b', {}, 'Anotar esto'), h('small', {}, 'La app lo separa en gasto, tarea, salud o idea')), h('kbd', {}, 'Enter')) : null;
+    if (!resultados.length) { zona.replaceChildren(...[anotar, h('p', { class: 'nota bq-vacio' }, `No encontré nada con "${q.trim()}".`)].filter(Boolean)); return; }
     const max = filtro ? 200 : 4;
-    zona.replaceChildren(...grupos.filter(g => !filtro || g === filtro).map(g => {
+    zona.replaceChildren(...(anotar ? [anotar] : []), ...grupos.filter(g => !filtro || g === filtro).map(g => {
       const l = resultados.filter(r => r.grupo === g);
       return h('section', {},
         h('h4', {}, g, l.length > max ? h('button', { type: 'button', onclick: () => { filtro = g; pintar(q); zona.scrollTop = 0; } }, `Ver las ${l.length} ›`) : null),

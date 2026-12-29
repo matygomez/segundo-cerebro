@@ -171,9 +171,7 @@ function armarCascaron() {
   document.getElementById('app').replaceChildren(
     h('header', { class: 'barra' },
       marca,
-      h('div', { class: 'barra-der' }, mesCel,
-        h('a', { class: 'cel-anotar', href: '#/bandeja', 'data-anotar': '', 'aria-label': 'Anotar' }, icono('bandeja'), h('b', { class: 'anotar-num', hidden: true })),
-        botonBusqueda(), h('div', { id: 'estado-sync' }), fotoCel),
+      h('div', { class: 'barra-der' }, mesCel, botonBusqueda(), h('div', { id: 'estado-sync' }), fotoCel),
       pestanasCel),
     veloModulos,
     panelModulos,
@@ -192,10 +190,6 @@ function armarCascaron() {
   escuchar('preferencias', () => { dibujarMenu(); marcarBarraPC(leerRuta().id, true); });
   matchMedia('(min-width: 900px)').addEventListener('change', () => { abrirPanel(false); dibujarMenu(); });
   window.addEventListener('hashchange', () => abrirPanel(false));
-  // Botones Anotar (PC y celular): marcados cuando estás ahí, y con el número de cosas para confirmar.
-  const marcarAnotar = () => document.querySelectorAll('[data-anotar]').forEach(b => b.classList.toggle('activo', location.hash.startsWith('#/bandeja')));
-  window.addEventListener('hashchange', marcarAnotar); marcarAnotar();
-  window.addEventListener('bandeja-cuenta', (e) => document.querySelectorAll('.anotar-num').forEach(n => { n.textContent = e.detail || ''; n.hidden = !e.detail; }));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panelModulos.hidden) abrirPanel(false); });
 }
 

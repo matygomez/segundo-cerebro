@@ -31,6 +31,8 @@
   .ip-mm-cargar { font-size: 12.5px; color: var(--laton); }
   .ip-aviso { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; min-width: 0; }
   .ip-aviso.lleno { flex: 1; margin-left: 0; }
+  .ip-anotar { flex: 1 1 320px; max-width: 520px; min-width: 220px; }
+  .ip-cel .ip-anotar { max-width: none; min-width: 0; flex: none; }
   .ip-av1 { display: contents; }
   .ip-av1[hidden] { display: none; }
 

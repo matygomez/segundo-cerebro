@@ -41,3 +41,16 @@
 .bj-aviso { gap: 7px; }
 .bj-num { background: #111; color: var(--laton); border-radius: 10px; min-width: 20px; padding: 0 6px; text-align: center; }
 .bj-item, .bj-anotar, .bj-caja { min-width: 0; }
+/* La caja Anotar del Inicio: un renglón que crece al escribir. */
+.bj-linea { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border-radius: 12px; }
+.bj-linea > .icono { width: 16px; height: 16px; color: var(--laton); flex: none; }
+.bj-linea .bj-texto { min-height: 0; height: 34px; padding: 7px 0; resize: none; font-size: 15px; line-height: 1.35; }
+.bj-ordenar { flex: none; width: 34px; height: 34px; border-radius: 9px; border: 0; background: var(--laton); color: #111; display: grid; place-items: center; cursor: pointer; }
+.bj-ordenar .icono { width: 18px; height: 18px; }
+.bj-ordenar:disabled { opacity: .6; cursor: default; }
+.bj-linea.pensando { border-color: var(--laton); animation: bj-pensar 1s ease-in-out infinite alternate; }
+@keyframes bj-pensar { to { box-shadow: 0 0 0 3px var(--laton-fondo); } }
+@media (prefers-reduced-motion: reduce) { .bj-linea.pensando { animation: none; } }
+/* La lista dentro del panel al costado del Inicio. */
+.bj-panel { display: grid; gap: 10px; align-content: start; }
+.bj-panel .bj-deauna { margin: 0; }

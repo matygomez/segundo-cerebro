@@ -46,9 +46,6 @@ export function armarBarraPC(op) {
       h('span', { class: 'pc-logo-cuad' }, h('span', { class: 'marca-signo' })), h('span', { class: 'pc-tx pc-logo-tx' }, 'Segundo Cerebro')),
     h('button', { type: 'button', class: 'pc-it pc-bus', 'data-tip': 'Buscar (Ctrl K)', 'aria-label': 'Buscar en todo (Ctrl K)', onclick: () => opciones.alBuscar() },
       icono('lupa'), h('span', { class: 'pc-tx' }, 'Buscar'), h('kbd', { class: 'pc-tx' }, 'Ctrl K')),
-    // Anotar: la Bandeja única (escribís lo que sea y queda para confirmar). El número lo avisa el módulo con 'bandeja-cuenta'.
-    h('a', { class: 'pc-it pc-anotar', href: '#/bandeja', 'data-anotar': '', 'data-tip': 'Anotar', 'aria-label': 'Anotar' },
-      icono('bandeja'), h('span', { class: 'pc-tx' }, 'Anotar'), h('b', { class: 'anotar-num', hidden: true })),
     lista,
     pie,
     h('button', { type: 'button', class: 'pc-us', 'data-tip': 'Mi cuenta', 'aria-label': 'Tu cuenta', onclick: (e) => { e.stopPropagation(); abrirMenuUsuario(); } },
