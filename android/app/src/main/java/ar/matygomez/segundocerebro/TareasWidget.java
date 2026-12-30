@@ -17,13 +17,19 @@ public class TareasWidget extends AppWidgetProvider {
 
     // ↻: actualiza sin abrir la app (SincronizarFondo). Mientras tanto gira una ruedita en su lugar.
     static final String ACCION_ACTUALIZAR = "ar.matygomez.segundocerebro.ACTUALIZAR_WIDGET";
-    static final String ACTUALIZANDO = "widget-actualizando";
+    static final String ACTUALIZANDO = "widget-girando-desde";   // cuándo se tocó ↻ (ms); se borra recién al terminar
+    static final String FALLO = "widget-fallo";                  // la última vuelta no terminó: ↻ en rojo
+
+    static boolean girando(Context ctx) {
+        return Avisos.prefs(ctx).getLong(ACTUALIZANDO, 0) > 0;
+    }
 
     @Override
     public void onReceive(Context ctx, Intent intent) {
         super.onReceive(ctx, intent);
         if (ACCION_ACTUALIZAR.equals(intent.getAction())) {
-            Avisos.prefs(ctx).edit().putBoolean(ACTUALIZANDO, true).apply();
+            // La ruedita gira hasta que termine de verdad (o falle: entonces ↻ queda en rojo).
+            Avisos.prefs(ctx).edit().putLong(ACTUALIZANDO, System.currentTimeMillis()).remove(FALLO).apply();
             actualizarTodos(ctx);
             SincronizarFondo.ahora(ctx);
         }
@@ -82,9 +88,10 @@ public class TareasWidget extends AppWidgetProvider {
 
     static void actualizar(Context ctx, AppWidgetManager am, int id) {
         RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.widget_tareas);
-        boolean actualizando = Avisos.prefs(ctx).getBoolean(ACTUALIZANDO, false);
+        boolean actualizando = girando(ctx);
         v.setTextViewText(R.id.w_lista, nombreLista(lista(ctx, id)) + " ▾");
         v.setViewVisibility(R.id.w_actualizar, actualizando ? android.view.View.INVISIBLE : android.view.View.VISIBLE);
+        v.setImageViewResource(R.id.w_actualizar, Avisos.prefs(ctx).getBoolean(FALLO, false) ? R.drawable.ic_actualizar_error : R.drawable.ic_actualizar);
         v.setViewVisibility(R.id.w_girando, actualizando ? android.view.View.VISIBLE : android.view.View.GONE);
 
         Intent servicio = new Intent(ctx, WidgetServicio.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);

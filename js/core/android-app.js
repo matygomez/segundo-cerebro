@@ -28,8 +28,21 @@ export async function abrirVentana(cual) {
   // manda las tareas al widget y avisa que terminó. Sin Drive: eso queda para cuando abras la app.
   if (cual === 'fondo') {
     let ok = false;
-    try { await Promise.race([pasada(), esperar(30000)]); await procesarNotificaciones(); await enviarTareas(); ok = true; }
-    catch (e) { console.warn('Widget en segundo plano:', e); }
+    try {
+      android.paso('trayendo del servidor');
+      // Si no llega a traer lo del servidor, falla (↻ queda en rojo): no se manda al widget algo viejo como si fuera nuevo.
+      const trajo = await Promise.race([pasada().then(() => true), esperar(40000).then(() => false)]);
+      if (!trajo) throw new Error('el servidor no respondió');
+      android.paso('leyendo notificaciones');
+      await procesarNotificaciones();
+      android.paso('mandando las tareas al widget');
+      await enviarTareas();
+      ok = true;
+      // Lo anotado sin ordenar se ordena después de actualizar el widget (así ↻ no espera a Gemini) y se sube.
+      android.paso('ordenando lo anotado');
+      if (await existeAccion('ordenar-pendientes') && await Promise.race([pedir('ordenar-pendientes'), esperar(25000).then(() => 0)])) await Promise.race([pasada(), esperar(8000)]).catch(() => {});
+      android.paso('listo');
+    } catch (e) { console.warn('Widget en segundo plano:', e); android.paso(`error: ${e?.message || e}`); }
     android.cerrarVentana(ok);
     return;
   }
@@ -48,8 +61,10 @@ export async function abrirVentana(cual) {
       guardado = !!hecho;
     }
     else if ((cual === 'anotar' || cual === 'dictar') && await existeAccion('anotar-ventana')) {
-      // La Bandeja: escribís o dictás (el micrófono del widget empieza escuchando) y confirmás ahí mismo.
+      // La Bandeja: escribís o dictás (el micrófono del widget empieza escuchando) y se guarda al toque.
       guardado = await pedir('anotar-ventana', { dictar: android.puedeDictar() ? android.dictar : null, empezarDictando: cual === 'dictar' });
+      // Ordenar con Gemini y subir lo hace el segundo plano: la ventanita se cierra sin esperar.
+      if (guardado && android.puedeOrdenarEnFondo()) { android.ordenarEnFondo(); android.cerrarVentana(true); return; }
     }
     else if (cual === 'anotar' || cual === 'dictar') {
       const r = await abrirFormulario({ titulo: 'Anotar', textoGuardar: 'Guardar', campos: [{ id: 'texto', etiqueta: 'Anotá algo', tipo: 'parrafo', requerido: true }] });
@@ -204,6 +219,15 @@ export function seccionAjustes() {
   let cuentas = null;
   existeAccion('metas-cuentas').then(si => si && pedir('metas-cuentas')).then(r => { cuentas = r?.cuentas || []; dibujar(); }).catch(() => { cuentas = []; });
 
+  // Cómo le fue a la última actualización en segundo plano (para saber si anda y, si no, dónde se corta).
+  function ultimaVuelta() {
+    const u = android.fondoUltima();
+    if (!u?.cuando) return null;
+    const min = Math.round((Date.now() - u.cuando) / 6e4);
+    const hace = min < 1 ? 'recién' : min < 60 ? `hace ${min} min` : `hace ${Math.round(min / 60)} h`;
+    return h('small', { class: u.ok ? 'aj-estado-ok' : 'aj-estado-mal' }, u.ok ? `Última actualización: ${hace} ✓` : `La última (${hace}) no terminó: se cortó ${u.paso || 'cargando'}.`);
+  }
+
   // Widget (cada cuánto se actualiza solo) y gastos desde notificaciones (permiso, qué apps y adónde va cada una).
   function seccionNotificaciones(fila, interruptor, estadoTexto, redibujar) {
     const n = android.notificacionesEstado();
@@ -229,7 +253,8 @@ export function seccionAjustes() {
     const apps = [...(n.apps || [])].sort((a, b) => Number(b.elegida) - Number(a.elegida) || a.nombre.localeCompare(b.nombre));
     return [
       ...(cada === undefined ? [] : [h('div', { class: 'an-app an-widget' }, h('span', { class: 'aj-nombre' }, 'Actualizar el widget'), selCada,
-        h('small', { class: 'nota' }, 'Solo, en segundo plano. Android no deja menos de 15 minutos; lo que cambies en este celular se ve al instante.'))]),
+        h('small', { class: 'nota' }, 'Solo, en segundo plano. Android no deja menos de 15 minutos; lo que cambies en este celular se ve al instante.'),
+        ultimaVuelta())]),
       h('h3', {}, 'Gastos desde notificaciones'),
       h('p', { class: 'nota' }, 'Cuando una app elegida (Mercado Pago, tu banco…) te avisa de un pago o un cobro, la app lo anota solo y queda para confirmar en la lupa. Solo lee las apps que prendas acá.'),
       fila('Permiso para leer notificaciones', 'Android lo pide aparte, en sus ajustes', n.permiso

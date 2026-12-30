@@ -76,3 +76,5 @@
 .bj-v-res { margin-top: 12px; }
 .bj-v-res:empty { display: none; }
 .bj-v-pie { display: flex; justify-content: flex-end; margin-top: 12px; }
+.bj-crudo .bj-tit { font-weight: 400; font-size: 15px; }
+.bj-crudo .bj-tipo span:first-child { color: var(--laton); }

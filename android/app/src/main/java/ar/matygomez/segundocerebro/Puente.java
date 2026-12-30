@@ -86,6 +86,18 @@ public class Puente {
         if (permitido()) SincronizarFondo.elegirCada(act.getApplicationContext(), minutos);
     }
 
+    // Ordenar lo anotado en segundo plano (sin ruedita): la ventanita Anotar se cierra al toque.
+    @JavascriptInterface
+    public void ordenarEnFondo() {
+        if (permitido()) SincronizarFondo.ahora(act.getApplicationContext());
+    }
+
+    // Cómo le fue a la última actualización en segundo plano: { cuando, ok, paso } o "".
+    @JavascriptInterface
+    public String fondoUltima() {
+        return permitido() ? Avisos.prefs(act.getApplicationContext()).getString(SincronizarFondo.ULTIMA, "") : "";
+    }
+
     @JavascriptInterface
     public void permisoLeerNotificaciones() {
         if (!permitido()) return;

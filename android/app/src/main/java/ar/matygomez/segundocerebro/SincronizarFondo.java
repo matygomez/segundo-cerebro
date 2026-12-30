@@ -21,7 +21,9 @@ public class SincronizarFondo extends JobService {
 
     private static final int CADA_RATO = 41;      // id del trabajo que se repite
     private static final int AHORA = 42;          // id del pedido del botón ↻
-    private static final long MAXIMO = 45_000;    // si la web no termina en 45 s, se corta
+    private static final long MAXIMO = 90_000;    // si la web no termina en 90 s, falla (↻ en rojo)
+    // Cómo le fue a la última vuelta (se ve en Configuración › Este dispositivo): { cuando, ok, paso }.
+    static final String ULTIMA = "fondo-ultima";
 
     // Cada cuántos minutos se actualiza solo (15, 30, 60; 0 = solo al tocar ↻). Android no deja menos de 15.
     static final String CADA = "widget-cada-min";
@@ -71,6 +73,8 @@ public class SincronizarFondo extends JobService {
     public boolean onStartJob(JobParameters p) {
         if (web != null) return false;   // ya hay una vuelta en curso
         actual = p;
+        paso = "cargando la app";
+        tareasListas = false;
         web = new WebView(getApplicationContext());
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -89,11 +93,19 @@ public class SincronizarFondo extends JobService {
         return true;   // Android lo vuelve a intentar más tarde
     }
 
+    private String paso = "cargando la app";
+    private boolean tareasListas = false;   // ya llegaron las tareas nuevas al widget
+
     private void terminar(boolean ok) {
         if (actual == null) return;
         JobParameters p = actual;
         limpiar();
-        Avisos.prefs(this).edit().putBoolean(TareasWidget.ACTUALIZANDO, false).apply();
+        try {
+            // Terminó de verdad: la ruedita para. Si falló, ↻ queda en rojo (no se hace como que actualizó).
+            Avisos.prefs(this).edit()
+                    .putString(ULTIMA, new org.json.JSONObject().put("cuando", System.currentTimeMillis()).put("ok", ok).put("paso", paso).toString())
+                    .remove(TareasWidget.ACTUALIZANDO).putBoolean(TareasWidget.FALLO, !ok && !tareasListas).apply();
+        } catch (org.json.JSONException e) { /* nada */ }
         TareasWidget.actualizarTodos(this);
         jobFinished(p, !ok);
     }
@@ -108,8 +120,17 @@ public class SincronizarFondo extends JobService {
     private class Puente {
         @JavascriptInterface public int version() { return BuildConfig.VERSION_CODE; }
         @JavascriptInterface public String ventana() { return "fondo"; }
-        @JavascriptInterface public void guardarTareas(String json) { Avisos.guardarTareas(getApplicationContext(), json); }
+        // Con las tareas ya llegó lo que muestra el widget: la ruedita para acá (lo que sigue, ordenar lo anotado, no se espera).
+        // Llegaron las tareas nuevas (ya trajo lo del servidor): el widget está al día y la ruedita para.
+        // Lo que sigue (ordenar lo anotado) no se espera.
+        @JavascriptInterface public void guardarTareas(String json) {
+            tareasListas = paso.startsWith("mandando");
+            if (tareasListas) Avisos.prefs(getApplicationContext()).edit().remove(TareasWidget.ACTUALIZANDO).remove(TareasWidget.FALLO).apply();
+            Avisos.guardarTareas(getApplicationContext(), json);
+        }
         @JavascriptInterface public String tomarNotificaciones() { return NotificacionesEscucha.tomar(getApplicationContext()); }
+        // La web cuenta por dónde va (si se corta, en Configuración se ve dónde quedó).
+        @JavascriptInterface public void paso(String que) { paso = que == null ? "" : que; }
         @JavascriptInterface public void cerrarVentana(boolean ok) { principal.post(() -> terminar(ok)); }
     }
 }

@@ -95,3 +95,9 @@ export const widgetCada = () => llamar('widgetCada');
 export const elegirWidgetCada = (min) => llamar('elegirWidgetCada', Number(min) || 0);
 // Lo que llegó de las apps elegidas desde la última vez: [{ app, texto, cuando }] (Android las borra al darlas).
 export const tomarNotificaciones = () => json(llamar('tomarNotificaciones'), []) || [];
+
+// Segundo plano (APK 8): ordenar lo anotado ya, contar por dónde va y cómo le fue a la última vuelta.
+export const puedeOrdenarEnFondo = () => typeof nativo()?.ordenarEnFondo === 'function';
+export const ordenarEnFondo = () => llamar('ordenarEnFondo');
+export const paso = (que) => llamar('paso', que);
+export const fondoUltima = () => json(llamar('fondoUltima'), null);

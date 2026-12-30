@@ -25,6 +25,8 @@ const TIPOS = {
   bebe: { nombre: 'Salud', destino: 'Familia', color: 'var(--verde)' },
   nota: { nombre: 'Idea', destino: 'Bitácora', color: '#B9A2E0' },
   serie: { nombre: 'Filmoteca', destino: 'Bitácora', color: '#8DB4DC' },
+  // Recién anotado, todavía sin ordenar (Gemini lo separa en segundo plano).
+  crudo: { nombre: 'Ordenando…', destino: '', color: 'var(--tinta-2)' },
 };
 // Dónde se escribe: true = caja Anotar arriba del Inicio; false = solo desde Buscar ("Anotar esto").
 const CAJA_EN_INICIO = false;
@@ -126,11 +128,20 @@ async function armarLista(ctx, { soloRecien = false } = {}) {
   const cuenta = h('small', { class: 'bj-cuenta' });
   const deAUna = h('button', { type: 'button', class: 'bj-deauna' }, 'Confirmar de a una');
 
-  const pendientes = async () => (await col.listar()).filter(x => x.estado === 'pendiente').sort((a, b) => a.cuando - b.cuando);
+  const esperando = (x) => x.estado === 'pendiente' || x.estado === 'sin-ordenar';
+  const pendientes = async () => (await col.listar()).filter(esperando).sort((a, b) => a.cuando - b.cuando);
 
   // Una tarjeta: tipo y destino, título, lo entendido y Guardar / Cambiar / Quitar.
   const tarjeta = (x, { grande = false, alListo = null } = {}) => {
     const t = TIPOS[x.tipo];
+    // Todavía sin ordenar: se ve lo que anotaste y que la app lo está separando (solo se puede quitar).
+    if (x.tipo === 'crudo') {
+      return h('div', { class: 'bj-item bj-crudo', style: `--c:${t.color}` },
+        h('div', { class: 'bj-tipo' }, h('span', {}, 'Ordenando…'), h('span', {}, haceCuanto(x.cuando))),
+        h('div', { class: 'bj-tit' }, x.texto.length > 120 ? `${x.texto.slice(0, 120)}…` : x.texto),
+        h('div', { class: 'bj-det' }, 'Se separa solo en gasto, tarea, idea… y queda acá para confirmar. Sin internet, apenas vuelva.'),
+        h('div', { class: 'bj-acc' }, h('button', { type: 'button', onclick: () => col.actualizar(x.id, { estado: 'quitado' }) }, 'Quitar')));
+    }
     const acciones = h('div', { class: 'bj-acc' },
       h('button', { type: 'button', class: 'bj-ok', onclick: async (e) => {
         const b = e.currentTarget;   // después de esperar ya no existe e.currentTarget
@@ -238,18 +249,41 @@ async function armarLista(ctx, { soloRecien = false } = {}) {
 
 // Lo que escribiste → Gemini → cosas "para confirmar" (todas del mismo grupo). Si Gemini no anda, no se pierde: queda como idea.
 async function ordenarTexto(ctx, t) {
-  const col = ctx.datos('entradas');
-  const grupo = `g${Date.now()}`, cuando = Date.now();
-  try {
-    if (!(await ctx.pedir('gemini-hay-clave').catch(() => false))) throw new Error('Falta la clave de Gemini (Configuración › Claves).');
-    const cosas = await interpretar(ctx, t);
-    if (!cosas.length) throw new Error('No encontré nada para guardar.');
-    for (const x of cosas) await col.crear({ ...x, grupo, texto: t, estado: 'pendiente', cuando });
-  } catch (e) {
-    await col.crear({ tipo: 'nota', titulo: t.slice(0, 80), nota: t, grupo, texto: t, estado: 'pendiente', cuando });
-    ctx.aviso(`${e.message || 'Gemini no respondió.'} Lo dejé para confirmar como idea.`);
-  }
-  E.grupo = grupo; E.deAUna = false;
+  // Se guarda al instante tal cual lo escribiste/dictaste y se ordena en segundo plano: no hay que esperar a Gemini.
+  E.grupo = await guardarSinOrdenar(ctx, t); E.deAUna = false;
+  ordenarPendientes(ctx).catch(e => console.warn('Bandeja:', e));
+}
+
+async function guardarSinOrdenar(ctx, t) {
+  const grupo = `g${Date.now()}`;
+  await ctx.datos('entradas').crear({ tipo: 'crudo', titulo: t.slice(0, 80), texto: t, grupo, estado: 'sin-ordenar', cuando: Date.now() });
+  return grupo;
+}
+
+// Ordena lo que quedó "sin ordenar" (de este equipo o de otro): Gemini lo separa y cada cosa queda para confirmar,
+// con el mismo grupo. Si Gemini no anda, se deja como está y se reintenta la próxima vez (al abrir la app,
+// cuando vuelve internet o en el segundo plano de Android). Devuelve cuántos ordenó.
+let ordenando = null;
+function ordenarPendientes(ctx) {
+  if (ordenando) return ordenando;
+  ordenando = (async () => {
+    const col = ctx.datos('entradas');
+    let n = 0;
+    try {
+      const crudos = (await col.listar()).filter(x => x.estado === 'sin-ordenar').sort((a, b) => a.cuando - b.cuando);
+      if (!crudos.length || !(await ctx.pedir('gemini-hay-clave').catch(() => false))) return 0;
+      for (const x of crudos) {
+        let cosas;
+        try { cosas = await interpretar(ctx, x.texto); } catch (e) { console.warn('Bandeja: Gemini', e); break; }
+        if (!cosas.length) cosas = [{ tipo: 'nota', titulo: x.texto.slice(0, 80), nota: x.texto }];
+        for (const c of cosas) await col.crear({ ...c, grupo: x.grupo, texto: x.texto, estado: 'pendiente', cuando: x.cuando });
+        await col.actualizar(x.id, { estado: 'ordenado' });
+        n++;
+      }
+    } finally { ordenando = null; }
+    return n;
+  })();
+  return ordenando;
 }
 
 // Notificaciones de las apps elegidas (Android): cada una se ordena sola; si no es plata, no se anota.
@@ -321,54 +355,50 @@ function cajaAnotar(ctx, anfitrion) {
 }
 
 // ── Ventanita "Anotar" (widget, botón del panel y Compartir de Android) ──
-// Escribís o dictás, se ordena y confirmás ahí mismo; lo que no confirmes queda para la lupa.
+// Escribís o dictás y se guarda al instante; se ordena en segundo plano y queda en la lupa para confirmar.
 // dictar: función de la app de Android (o null) que devuelve lo que entendió; empezarDictando: el micrófono del widget.
 // Devuelve true si se anotó algo.
 function ventanaAnotar(ctx, { texto: inicial = '', dictar = null, empezarDictando = false } = {}) {
   cargarEstilos();
   const { h } = ctx;
   return new Promise((listo) => {
-    let anoto = false, L = null;
+    let anoto = false;
     const texto = h('textarea', { class: 'bj-texto', rows: 3, placeholder: 'Un gasto, una tarea, algo de Axel, una idea…', 'aria-label': 'Anotar' });
     texto.value = inicial;
-    const ordenar = h('button', { type: 'button', class: 'boton primario bj-ordenar-v' }, 'Ordenar');
-    const mic = dictar ? h('button', { type: 'button', class: 'boton bj-mic', 'aria-label': 'Dictar' }, ctx.icono('mic'), 'Dictar') : null;
-    const zona = h('div', { class: 'bj-v-res' });
-    const cerrarBtn = h('button', { type: 'button', class: 'boton bj-v-listo' }, 'Cerrar');
+    const guardar = h('button', { type: 'button', class: 'boton primario bj-ordenar-v' }, 'Guardar');
+    const mic = dictar ? h('button', { type: 'button', class: 'boton bj-mic', 'aria-label': 'Dictar' }, ctx.icono('mic'), h('span', {}, 'Dictar')) : null;
+    const cancelar = h('button', { type: 'button', class: 'boton bj-v-listo' }, 'Cancelar');
     const dlg = h('dialog', { class: 'bj-ventana' },
-      h('div', { class: 'bj-v-cab' }, h('h2', {}, 'Anotar'), h('small', {}, 'La app lo separa sola. Lo que no guardes queda en la lupa.')),
-      h('div', { class: 'bj-caja' }, texto, h('div', { class: 'bj-fila' }, mic || h('span'), ordenar)),
-      zona, h('div', { class: 'bj-v-pie' }, cerrarBtn));
-    const terminar = () => { L?.apagar?.(); dlg.close(); };
+      h('div', { class: 'bj-v-cab' }, h('h2', {}, 'Anotar'), h('small', {}, 'Se guarda al toque; la app lo ordena sola y queda en la lupa para confirmar.')),
+      h('div', { class: 'bj-caja' }, texto, h('div', { class: 'bj-fila' }, mic || h('span'), guardar)),
+      h('div', { class: 'bj-v-pie' }, cancelar));
     dlg.addEventListener('close', () => { dlg.remove(); listo(anoto); });
-    cerrarBtn.onclick = terminar;
+    cancelar.onclick = () => dlg.close();
+    // Guardar no espera a Gemini: queda "sin ordenar" y se ordena en segundo plano.
+    guardar.onclick = async () => {
+      const t = texto.value.trim();
+      if (!t || anoto) return;
+      guardar.disabled = true;
+      await guardarSinOrdenar(ctx, t);
+      anoto = true;
+      ctx.aviso('Anotado ✓');
+      setTimeout(() => dlg.close(), 500);
+    };
     const escuchar = async () => {
       if (!dictar) return;
       mic.disabled = true; mic.lastChild.textContent = 'Escuchando…';
-      try {
-        const dicho = await dictar();
-        if (dicho === null) ctx.aviso('Este celular no tiene dictado por voz. Usá el micrófono del teclado.');
-        else if (dicho) texto.value = texto.value.trim() ? `${texto.value.trim()} ${dicho}` : dicho;
-      } finally { mic.disabled = false; mic.lastChild.textContent = 'Dictar'; }
-      if (texto.value.trim()) ordenar.click();   // dictado del widget: se ordena solo
+      let dicho = '';
+      try { dicho = await dictar(); } finally { mic.disabled = false; mic.lastChild.textContent = 'Dictar'; }
+      if (dicho === null) { ctx.aviso('Este celular no tiene dictado por voz. Usá el micrófono del teclado.'); return; }
+      if (!dicho) { if (empezarDictando && !texto.value.trim()) dlg.close(); return; }   // cancelaste el dictado del widget
+      texto.value = texto.value.trim() ? `${texto.value.trim()} ${dicho}` : dicho;
+      if (empezarDictando) guardar.click();   // micrófono del widget: hablás y listo
     };
     if (mic) mic.onclick = escuchar;
-    ordenar.onclick = async () => {
-      const t = texto.value.trim();
-      if (!t || E.ocupado) return;
-      E.ocupado = true; ordenar.disabled = true; ordenar.textContent = 'Ordenando…';
-      try {
-        await ordenarTexto(ctx, t); anoto = true; texto.value = '';
-        L?.apagar?.();
-        L = await armarLista(ctx, { soloRecien: true });
-        zona.replaceChildren(L.nodo);
-        cerrarBtn.textContent = 'Listo';
-      } finally { E.ocupado = false; ordenar.disabled = false; ordenar.textContent = 'Ordenar'; }
-    };
+    texto.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); guardar.click(); } };
     document.body.append(dlg);
     dlg.showModal();
     if (empezarDictando && dictar) escuchar();
-    else if (inicial) ordenar.click();
     else setTimeout(() => texto.focus(), 50);
   });
 }
@@ -404,7 +434,7 @@ export default {
         // En el celular no hay botón: lo pendiente aparece al tocar la lupa (vacioBusqueda), como pidió Matías.
         const enCelular = matchMedia('(max-width: 899px)').matches;
         const pintar = async () => {
-          const n = enCelular ? 0 : (await ctx.datos('entradas').listar()).filter(x => x.estado === 'pendiente').length
+          const n = enCelular ? 0 : (await ctx.datos('entradas').listar()).filter(x => x.estado === 'pendiente' || x.estado === 'sin-ordenar').length
             + ((await ctx.pedir('para-revisar-lista').catch(() => [])) || []).length;
           if (!n) { mostrar?.(false); cont.replaceChildren(); return; }
           mostrar?.(true);
@@ -422,11 +452,14 @@ export default {
   // Avisa cuántas cosas hay para confirmar (el numerito de la lupa lo pinta la búsqueda).
   alIniciar(ctx) {
     const contar = async () => {
-      const n = (await ctx.datos('entradas').listar()).filter(x => x.estado === 'pendiente').length
+      const n = (await ctx.datos('entradas').listar()).filter(x => x.estado === 'pendiente' || x.estado === 'sin-ordenar').length
         + ((await ctx.pedir('para-revisar-lista').catch(() => [])) || []).length;
       window.dispatchEvent(new CustomEvent('bandeja-cuenta', { detail: n }));
     };
     setTimeout(contar, 300);
+    // Lo anotado sin ordenar (en el celular, en otro equipo o sin internet) se ordena al abrir y al volver internet.
+    setTimeout(() => ordenarPendientes(ctx).catch(() => {}), 2500);
+    addEventListener('online', () => ordenarPendientes(ctx).catch(() => {}));
     ctx.alCambiarDatos?.(contar);
     ctx.alCambiarDatosDe?.('bitacora', contar);
   },
@@ -435,7 +468,7 @@ export default {
   async vacioBusqueda(cont, ctx, { cerrar } = {}) {
     cargarEstilos();
     const { h } = ctx;
-    const anotadas = (await ctx.datos('entradas').listar()).filter(x => x.estado === 'pendiente').sort((a, b) => b.cuando - a.cuando);
+    const anotadas = (await ctx.datos('entradas').listar()).filter(x => x.estado === 'pendiente' || x.estado === 'sin-ordenar').sort((a, b) => b.cuando - a.cuando);
     const archivos = (await ctx.pedir('para-revisar-lista').catch(() => [])) || [];
     const total = anotadas.length + archivos.length;
     if (!total) return;
@@ -458,6 +491,8 @@ export default {
     'anotar-ventana': (datos, ctx) => ventanaAnotar(ctx, datos || {}),
     // anotar-notificaciones { lista: [{ app, texto, cuando }] } → gastos/ingresos de las notificaciones, para confirmar. Devuelve cuántos.
     'anotar-notificaciones': ({ lista = [] } = {}, ctx) => anotarNotificaciones(ctx, lista),
+    // ordenar-pendientes → ordena lo anotado sin ordenar (lo usa el segundo plano de Android). Devuelve cuántos.
+    'ordenar-pendientes': (_, ctx) => ordenarPendientes(ctx),
   },
 
   // Captura rápida (Buscar › Anotar esto, botón Anotar de Android): se ordena y se abre la lista en el Inicio.
