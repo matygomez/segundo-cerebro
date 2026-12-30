@@ -6,7 +6,7 @@
 // ARCHIVOS los módulos nuevos).
 // ─────────────────────────────────────────────────────────────
 
-const VERSION = 'sc-0.66.0';
+const VERSION = 'sc-0.67.0';
 
 const ARCHIVOS = [
   './',

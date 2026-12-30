@@ -11,6 +11,11 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- Para encontrar el dictado de voz (Android 11+). -->
+    <queries>
+        <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
+    </queries>
+
     <application
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
@@ -69,6 +74,23 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tareas" />
         </receiver>
+
+        <!-- Lee las notificaciones de las apps que elijas (gastos e ingresos para confirmar). -->
+        <service
+            android:name=".NotificacionesEscucha"
+            android:exported="true"
+            android:label="Cerebro: gastos desde notificaciones"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Actualiza el widget en segundo plano (sin abrir la app). -->
+        <service
+            android:name=".SincronizarFondo"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <service
             android:name=".WidgetServicio"

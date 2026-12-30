@@ -8,6 +8,7 @@
 import * as android from './android.js';
 import { pedir, capturar, existeAccion } from './registro.js';
 import { sincronizar } from './sincronizacion.js';
+import { pasada } from './servidor.js';
 import { escuchar } from './eventos.js';
 import { abrirFormulario } from './formularios.js';
 import { h, aviso } from './ui.js';
@@ -23,6 +24,15 @@ async function subirADrive(maximo) {
 // Se abren encima de lo que estés haciendo: la página queda transparente
 // y solo se ve el formulario. Al cerrarlo, Android cierra la ventanita.
 export async function abrirVentana(cual) {
+  // Segundo plano (APK 7, SincronizarFondo): nadie ve esta página. Trae lo nuevo del servidor,
+  // manda las tareas al widget y avisa que terminó. Sin Drive: eso queda para cuando abras la app.
+  if (cual === 'fondo') {
+    let ok = false;
+    try { await Promise.race([pasada(), esperar(30000)]); await procesarNotificaciones(); await enviarTareas(); ok = true; }
+    catch (e) { console.warn('Widget en segundo plano:', e); }
+    android.cerrarVentana(ok);
+    return;
+  }
   const estilo = document.createElement('style');
   estilo.textContent = 'html, body { background: transparent !important; } #app { display: none !important; }';
   document.head.append(estilo);
@@ -37,7 +47,11 @@ export async function abrirVentana(cual) {
       if (hecho === 'abrir') { android.abrirEnApp(`abrir-tarea:${id}`); return; }
       guardado = !!hecho;
     }
-    else if (cual === 'anotar') {
+    else if ((cual === 'anotar' || cual === 'dictar') && await existeAccion('anotar-ventana')) {
+      // La Bandeja: escribís o dictás (el micrófono del widget empieza escuchando) y confirmás ahí mismo.
+      guardado = await pedir('anotar-ventana', { dictar: android.puedeDictar() ? android.dictar : null, empezarDictando: cual === 'dictar' });
+    }
+    else if (cual === 'anotar' || cual === 'dictar') {
       const r = await abrirFormulario({ titulo: 'Anotar', textoGuardar: 'Guardar', campos: [{ id: 'texto', etiqueta: 'Anotá algo', tipo: 'parrafo', requerido: true }] });
       const texto = String(r?.texto || '').trim();
       if (texto) { aviso(`Guardado en ${await capturar(texto)}`); guardado = true; }
@@ -52,6 +66,14 @@ export async function abrirVentana(cual) {
     await subirADrive(8000);
   }
   android.cerrarVentana(guardado);
+}
+
+// ── Gastos e ingresos desde las notificaciones de las apps elegidas ──
+// Android las junta; acá se mandan a la Bandeja, que las ordena con Gemini y las deja para confirmar (lupa).
+async function procesarNotificaciones() {
+  const lista = android.tomarNotificaciones();
+  if (!lista.length || !await existeAccion('anotar-notificaciones')) return;
+  await pedir('anotar-notificaciones', { lista });
 }
 
 // ── Tareas para el widget y los avisos ──
@@ -104,6 +126,13 @@ async function atenderAccion() {
 async function recibirCompartido() {
   const d = android.tomarCompartido();
   if (!d) return;
+  // Texto o link sin archivos (un mensaje de WhatsApp, una página): se anota y se separa como en la lupa.
+  // Fotos y archivos siguen yendo a la Bitácora (Para revisar, que también cuenta en la lupa).
+  if (!(d.archivos || []).length && (d.texto || d.url) && await existeAccion('anotar-ventana')) {
+    const texto = [d.titulo, d.texto, d.url && !String(d.texto || '').includes(d.url) ? d.url : ''].filter(Boolean).join(' — ');
+    await pedir('anotar-ventana', { texto, dictar: android.puedeDictar() ? android.dictar : null });
+    return;
+  }
   const c = await caches.open('sc-compartido');
   const base = new URL('./__compartido/', location.href).href;
   const archivos = [];
@@ -125,9 +154,10 @@ export function iniciarAndroid() {
   if (!android.esAndroid()) return;
   window.__cerebroAndroid.accion = () => atenderAccion();
   escuchar('datos', (e) => { if (e.modulo === 'tareas') programarEnvio(); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') atenderAccion(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { atenderAccion(); procesarNotificaciones().catch(() => {}); } });
   programarEnvio();
   atenderAccion();
+  procesarNotificaciones().catch(e => console.warn('Notificaciones:', e));
 }
 
 // ── Ajustes › App de Android ──
@@ -164,9 +194,51 @@ export function seccionAjustes() {
       fila('Aviso diario', 'Lo que vence hoy y lo vencido', h('span', { class: 'aj-dos' }, hora, interruptor(aj.diario, 'Aviso diario', () => cambiar('diario', !aj.diario)))),
       fila('Aviso a la hora de cada tarea', 'Solo las que tienen hora o recordatorio', interruptor(aj.porTarea, 'Aviso por tarea', () => cambiar('porTarea', !aj.porTarea))),
       fila('Notificación fija', 'Finanzas, Nueva tarea y Anotar siempre arriba', interruptor(aj.fija, 'Notificación fija', () => cambiar('fija', !aj.fija))),
+      ...seccionNotificaciones(fila, interruptor, estadoTexto, dibujar),
       h('p', { class: 'nota' }, 'Botones del panel: bajá el panel de arriba, tocá el lápiz y arrastrá Finanzas, Nueva tarea y Anotar. ',
         'Widget: mantené apretada la pantalla de inicio › Widgets › Cerebro.'),
     );
+  }
+
+  // Cuentas de Finanzas para "Directo a Finanzas" (se piden una vez y se redibuja).
+  let cuentas = null;
+  existeAccion('metas-cuentas').then(si => si && pedir('metas-cuentas')).then(r => { cuentas = r?.cuentas || []; dibujar(); }).catch(() => { cuentas = []; });
+
+  // Widget (cada cuánto se actualiza solo) y gastos desde notificaciones (permiso, qué apps y adónde va cada una).
+  function seccionNotificaciones(fila, interruptor, estadoTexto, redibujar) {
+    const n = android.notificacionesEstado();
+    if (!n) return [];
+    const cada = android.widgetCada();
+    const selCada = h('select', { 'aria-label': 'Cada cuánto se actualiza el widget', onchange: (e) => { android.elegirWidgetCada(e.target.value); aviso('Listo'); } },
+      [[15, 'Cada 15 minutos'], [30, 'Cada 30 minutos'], [60, 'Cada 1 hora'], [0, 'Solo al tocar ↻']].map(([v, t]) => h('option', { value: v, selected: Number(cada) === v }, t)));
+    const opcionesApp = (a) => {
+      if (!a.elegida) return null;
+      const directo = a.modo === 'finanzas';
+      const modo = h('div', { class: 'an-modo' }, ...[['confirmar', 'Para confirmar'], ['finanzas', 'Directo a Finanzas']].map(([k, t]) =>
+        h('button', { type: 'button', class: `boton chico${(k === 'finanzas') === directo ? ' on' : ''}`, 'aria-pressed': String((k === 'finanzas') === directo), onclick: () => {
+          android.configurarAppNotificaciones(a.paquete, k, a.cuenta || (k === 'finanzas' ? cuentas?.find(c => c.nombre.toLowerCase().replace(/\s/g, '').includes(a.nombre.toLowerCase().replace(/\s/g, '')))?.id : '') || '');
+          redibujar();
+        } }, t)));
+      const cuenta = directo ? h('select', { 'aria-label': `Cuenta de ${a.nombre}`, onchange: (e) => { android.configurarAppNotificaciones(a.paquete, 'finanzas', e.target.value); redibujar(); } },
+        h('option', { value: '' }, 'Elegí la cuenta…'), ...(cuentas || []).map(c => h('option', { value: c.id, selected: c.id === a.cuenta }, c.nombre))) : null;
+      return h('div', { class: 'an-app' }, modo, cuenta,
+        h('small', { class: 'nota' }, directo
+          ? (a.cuenta ? 'Se guarda solo en esa cuenta, con la categoría que mejor encaje. Si duda, queda para confirmar.' : 'Elegí la cuenta: sin cuenta queda para confirmar.')
+          : 'Queda en la lupa para que lo revises. Ideal para probar que lo lea bien.'));
+    };
+    const apps = [...(n.apps || [])].sort((a, b) => Number(b.elegida) - Number(a.elegida) || a.nombre.localeCompare(b.nombre));
+    return [
+      ...(cada === undefined ? [] : [h('div', { class: 'an-app an-widget' }, h('span', { class: 'aj-nombre' }, 'Actualizar el widget'), selCada,
+        h('small', { class: 'nota' }, 'Solo, en segundo plano. Android no deja menos de 15 minutos; lo que cambies en este celular se ve al instante.'))]),
+      h('h3', {}, 'Gastos desde notificaciones'),
+      h('p', { class: 'nota' }, 'Cuando una app elegida (Mercado Pago, tu banco…) te avisa de un pago o un cobro, la app lo anota solo y queda para confirmar en la lupa. Solo lee las apps que prendas acá.'),
+      fila('Permiso para leer notificaciones', 'Android lo pide aparte, en sus ajustes', n.permiso
+        ? estadoTexto(true, 'Activado')
+        : h('button', { type: 'button', class: 'boton chico', onclick: () => android.permisoLeerNotificaciones() }, 'Activar')),
+      ...(apps.length
+        ? apps.flatMap(a => [fila(a.nombre, null, interruptor(a.elegida, a.nombre, () => { android.elegirAppNotificaciones(a.paquete, !a.elegida); redibujar(); })), opcionesApp(a)].filter(Boolean))
+        : [h('p', { class: 'nota' }, n.permiso ? 'Todavía no llegó ninguna notificación: cada app aparece acá la primera vez que te avisa algo.' : '')]),
+    ];
   }
 
   function probar() {

@@ -59,6 +59,53 @@ public class Puente {
         return permitido() ? act.ventana() : "";
     }
 
+    // ── Gastos desde notificaciones (NotificacionesEscucha) ──
+    @JavascriptInterface
+    public String notificacionesEstado() {
+        return permitido() ? NotificacionesEscucha.estado(act.getApplicationContext()) : "";
+    }
+
+    @JavascriptInterface
+    public void elegirAppNotificaciones(String paquete, boolean si) {
+        if (permitido()) NotificacionesEscucha.elegir(act.getApplicationContext(), paquete, si);
+    }
+
+    @JavascriptInterface
+    public void configurarAppNotificaciones(String paquete, String modo, String cuenta) {
+        if (permitido()) NotificacionesEscucha.configurar(act.getApplicationContext(), paquete, modo, cuenta);
+    }
+
+    // Cada cuántos minutos se actualiza solo el widget (0 = solo al tocar ↻).
+    @JavascriptInterface
+    public int widgetCada() {
+        return permitido() ? SincronizarFondo.cada(act.getApplicationContext()) : 30;
+    }
+
+    @JavascriptInterface
+    public void elegirWidgetCada(int minutos) {
+        if (permitido()) SincronizarFondo.elegirCada(act.getApplicationContext(), minutos);
+    }
+
+    @JavascriptInterface
+    public void permisoLeerNotificaciones() {
+        if (!permitido()) return;
+        act.runOnUiThread(() -> {
+            try { act.startActivity(new android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); }
+            catch (android.content.ActivityNotFoundException e) { /* nada */ }
+        });
+    }
+
+    @JavascriptInterface
+    public String tomarNotificaciones() {
+        return permitido() ? NotificacionesEscucha.tomar(act.getApplicationContext()) : "[]";
+    }
+
+    // Abre el dictado de Android; contesta con window.__cerebroAndroid.dictado(texto).
+    @JavascriptInterface
+    public void dictar() {
+        if (permitido()) act.runOnUiThread(act::dictar);
+    }
+
     @JavascriptInterface
     public void cerrarVentana(boolean guardado) {
         if (permitido()) act.runOnUiThread(() -> act.cerrarVentana(guardado));

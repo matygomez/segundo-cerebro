@@ -73,7 +73,7 @@ function detalleDe(x, bebe) {
 }
 
 // ── Gemini: de texto libre a una lista de cosas ──
-async function interpretar(ctx, texto) {
+async function interpretar(ctx, texto, { deNotificacion = '', categorias = null } = {}) {
   const hoy = new Date();
   const bebe = await ctx.pedir('familia-bebe').catch(() => 'el bebé');
   const pareja = await ctx.pedir('familia-pareja').catch(() => 'mi pareja');
@@ -84,7 +84,7 @@ El bebé se llama ${bebe} y la pareja ${pareja}. Separá lo que escribió el usu
 Reglas: ingreso = plata que entró (sueldo, cobré, me pagaron, devolución). transferencia = plata que se pasó entre cuentas ("pasé 50.000 a Mercado Pago", pago de tarjeta, ahorro); titulo = desde/hacia dónde. gasto = algo que se pagó (fecha hoy si no dice; de "pareja" si lo pagó ${pareja}, si no "vos"). tarea = algo para hacer
 (fechas relativas → fecha real). bebe = salud de ${bebe}: peso, altura, fiebre, remedio, vacuna (titulo corto, ej. "Fiebre 38 °C"). serie = episodio o película vista
 (titulo = nombre de la serie). nota = idea o algo para recordar que no es acción.
-Texto: """${texto}"""`;
+${deNotificacion ? `Es una notificación de la app ${deNotificacion}: sacá SOLO gastos, ingresos o transferencias (el comercio o quien te pagó como titulo). Si no es un movimiento de plata (publicidad, código, aviso), devolvé [].\n` : ''}${categorias ? `Agregá "categoria" con el nombre EXACTO de una de estas (o vacío si ninguna encaja seguro). Gastos: ${categorias.gasto.join(', ')}. Ingresos: ${categorias.ingreso.join(', ')}.\n` : ''}Texto: """${texto}"""`;
   const r = await ctx.pedir('gemini-preguntar', { texto: pedido });
   const crudo = (r?.texto || '').replace(/^```(json)?/m, '').replace(/```\s*$/m, '').trim();
   let lista;
@@ -115,7 +115,7 @@ const E = { grupo: '', ocupado: false, deAUna: false, editando: '' };
 
 // La lista "Para confirmar" (lo recién anotado arriba, después lo que espera y los archivos de la Bitácora).
 // Devuelve { nodo, pintar, cuenta }; se repinta sola cuando cambian los datos (cortar con apagar()).
-async function armarLista(ctx) {
+async function armarLista(ctx, { soloRecien = false } = {}) {
   cargarEstilos();
   const { h } = ctx;
   const col = ctx.datos('entradas');
@@ -199,6 +199,9 @@ async function armarLista(ctx) {
       } }, 'Guardar todo') : null,
     ] : []));
 
+    // En la ventanita del celular (widget, Compartir) solo se ve lo recién anotado.
+    if (soloRecien) { lista.replaceChildren(); deAUna.hidden = true; return; }
+
     // "Confirmar de a una": una sola cosa grande por vez, hasta dejarla en cero.
     if (E.deAUna) {
       const cola = [...todas];
@@ -249,6 +252,41 @@ async function ordenarTexto(ctx, t) {
   E.grupo = grupo; E.deAUna = false;
 }
 
+// Notificaciones de las apps elegidas (Android): cada una se ordena sola; si no es plata, no se anota.
+// Si Gemini no anda, queda como idea con el texto, para no perderla.
+async function anotarNotificaciones(ctx, lista = []) {
+  const col = ctx.datos('entradas');
+  let n = 0;
+  for (const x of lista) {
+    const t = String(x?.texto || '').trim();
+    if (!t) continue;
+    const grupo = `n${x.cuando || Date.now()}`, cuando = Number(x.cuando) || Date.now(), texto = `${x.app}: ${t}`;
+    try {
+      if (!(await ctx.pedir('gemini-hay-clave').catch(() => false))) throw new Error('sin clave');
+      // "Directo a Finanzas" (elegido por app en Configuración): se pasan las categorías para que Gemini elija una.
+      const directo = x.modo === 'finanzas' && x.cuenta;
+      let categorias = null;
+      if (directo) {
+        const r = await ctx.pedir('metas-cuentas').catch(() => null);
+        if (r) categorias = { gasto: r.categorias.filter(c => c.tipo !== 'ingreso').map(c => c.nombre), ingreso: r.categorias.filter(c => c.tipo === 'ingreso').map(c => c.nombre) };
+      }
+      const cosas = (await interpretar(ctx, t, { deNotificacion: x.app || 'del banco', categorias })).filter(c => ['gasto', 'ingreso', 'transferencia'].includes(c.tipo));
+      for (const c of cosas) {
+        let estado = 'pendiente';
+        if (directo && c.tipo !== 'transferencia') {
+          // Si la cuenta o la categoría no encajan, no se inventa: queda para confirmar en la lupa.
+          const id = await ctx.pedir('crear-movimiento-directo', { tipo: c.tipo, importe: c.importe, descripcion: c.titulo, fecha: c.fecha || '', cuentaId: x.cuenta, categoria: c.categoria || '', de: c.de }).catch(() => null);
+          if (id) estado = 'guardado';
+        }
+        await col.crear({ ...c, grupo, texto, origen: 'notificacion', estado, cuando }); n++;
+      }
+    } catch {
+      await col.crear({ tipo: 'nota', titulo: texto.slice(0, 80), nota: texto, grupo, texto, origen: 'notificacion', estado: 'pendiente', cuando }); n++;
+    }
+  }
+  return n;
+}
+
 // El panel al costado del Inicio con la lista. Uno solo por Inicio dibujado.
 let lado = null;
 async function abrirLista(ctx, anfitrion) {
@@ -280,6 +318,59 @@ function cajaAnotar(ctx, anfitrion) {
   texto.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ordenar.click(); } };
   const caja = h('div', { class: 'bj-caja bj-linea' }, ctx.icono('mas'), texto, ordenar);
   return caja;
+}
+
+// ── Ventanita "Anotar" (widget, botón del panel y Compartir de Android) ──
+// Escribís o dictás, se ordena y confirmás ahí mismo; lo que no confirmes queda para la lupa.
+// dictar: función de la app de Android (o null) que devuelve lo que entendió; empezarDictando: el micrófono del widget.
+// Devuelve true si se anotó algo.
+function ventanaAnotar(ctx, { texto: inicial = '', dictar = null, empezarDictando = false } = {}) {
+  cargarEstilos();
+  const { h } = ctx;
+  return new Promise((listo) => {
+    let anoto = false, L = null;
+    const texto = h('textarea', { class: 'bj-texto', rows: 3, placeholder: 'Un gasto, una tarea, algo de Axel, una idea…', 'aria-label': 'Anotar' });
+    texto.value = inicial;
+    const ordenar = h('button', { type: 'button', class: 'boton primario bj-ordenar-v' }, 'Ordenar');
+    const mic = dictar ? h('button', { type: 'button', class: 'boton bj-mic', 'aria-label': 'Dictar' }, ctx.icono('mic'), 'Dictar') : null;
+    const zona = h('div', { class: 'bj-v-res' });
+    const cerrarBtn = h('button', { type: 'button', class: 'boton bj-v-listo' }, 'Cerrar');
+    const dlg = h('dialog', { class: 'bj-ventana' },
+      h('div', { class: 'bj-v-cab' }, h('h2', {}, 'Anotar'), h('small', {}, 'La app lo separa sola. Lo que no guardes queda en la lupa.')),
+      h('div', { class: 'bj-caja' }, texto, h('div', { class: 'bj-fila' }, mic || h('span'), ordenar)),
+      zona, h('div', { class: 'bj-v-pie' }, cerrarBtn));
+    const terminar = () => { L?.apagar?.(); dlg.close(); };
+    dlg.addEventListener('close', () => { dlg.remove(); listo(anoto); });
+    cerrarBtn.onclick = terminar;
+    const escuchar = async () => {
+      if (!dictar) return;
+      mic.disabled = true; mic.lastChild.textContent = 'Escuchando…';
+      try {
+        const dicho = await dictar();
+        if (dicho === null) ctx.aviso('Este celular no tiene dictado por voz. Usá el micrófono del teclado.');
+        else if (dicho) texto.value = texto.value.trim() ? `${texto.value.trim()} ${dicho}` : dicho;
+      } finally { mic.disabled = false; mic.lastChild.textContent = 'Dictar'; }
+      if (texto.value.trim()) ordenar.click();   // dictado del widget: se ordena solo
+    };
+    if (mic) mic.onclick = escuchar;
+    ordenar.onclick = async () => {
+      const t = texto.value.trim();
+      if (!t || E.ocupado) return;
+      E.ocupado = true; ordenar.disabled = true; ordenar.textContent = 'Ordenando…';
+      try {
+        await ordenarTexto(ctx, t); anoto = true; texto.value = '';
+        L?.apagar?.();
+        L = await armarLista(ctx, { soloRecien: true });
+        zona.replaceChildren(L.nodo);
+        cerrarBtn.textContent = 'Listo';
+      } finally { E.ocupado = false; ordenar.disabled = false; ordenar.textContent = 'Ordenar'; }
+    };
+    document.body.append(dlg);
+    dlg.showModal();
+    if (empezarDictando && dictar) escuchar();
+    else if (inicial) ordenar.click();
+    else setTimeout(() => texto.focus(), 50);
+  });
 }
 
 // Si alguien entra a #/bandeja (enlace viejo, búsqueda), va al Inicio con la lista abierta.
@@ -352,7 +443,7 @@ export default {
     const fila = (color, tipo, titulo, der) => h('button', { type: 'button', class: 'bq-r bj-bq', style: `--c:${color}`, onclick: () => abrir() },
       h('i', { class: 'bj-bq-pto' }), h('span', {}, h('b', {}, titulo), h('small', {}, tipo)), der ? h('small', { class: 'bj-bq-der' }, der) : null);
     const filas = [
-      ...anotadas.map(x => fila(TIPOS[x.tipo]?.color, TIPOS[x.tipo]?.nombre === 'Salud' ? 'Salud' : TIPOS[x.tipo]?.nombre || '', x.titulo, x.importe ? plata(x.importe) : haceCuanto(x.cuando))),
+      ...anotadas.map(x => fila(TIPOS[x.tipo]?.color, `${TIPOS[x.tipo]?.nombre || ''}${x.origen === 'notificacion' ? ` · aviso de ${String(x.texto || '').split(':')[0]}` : ''}`, x.titulo, x.importe ? plata(x.importe) : haceCuanto(x.cuando))),
       ...archivos.map(a => fila('#B9A2E0', 'Archivo de la Bitácora', a.titulo, '')),
     ];
     const max = 5;
@@ -360,6 +451,13 @@ export default {
       h('h4', {}, `Para confirmar · ${total}`, h('button', { type: 'button', onclick: () => abrir(true) }, 'Confirmar de a una ›')),
       ...filas.slice(0, max),
       filas.length > max ? h('button', { type: 'button', class: 'bj-bq-mas', onclick: () => abrir() }, `Ver las ${filas.length} ›`) : null));
+  },
+
+  acciones: {
+    // anotar-ventana { texto, dictar, empezarDictando } → la ventanita Anotar (la usa la app de Android). Devuelve true si se anotó algo.
+    'anotar-ventana': (datos, ctx) => ventanaAnotar(ctx, datos || {}),
+    // anotar-notificaciones { lista: [{ app, texto, cuando }] } → gastos/ingresos de las notificaciones, para confirmar. Devuelve cuántos.
+    'anotar-notificaciones': ({ lista = [] } = {}, ctx) => anotarNotificaciones(ctx, lista),
   },
 
   // Captura rápida (Buscar › Anotar esto, botón Anotar de Android): se ordena y se abre la lista en el Inicio.

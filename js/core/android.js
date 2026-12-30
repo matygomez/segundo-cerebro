@@ -16,9 +16,19 @@ export function versionAndroid() {
 
 // Android contesta llamando a window.__cerebroAndroid.token(respuesta).
 let esperando = null;
+let esperandoDictado = null;
 window.__cerebroAndroid = {
   token(r) { const p = esperando; esperando = null; p?.ok(r || {}); },
+  // Lo que entendió el dictado de Android ('' si cancelaste, null si el celular no tiene dictado).
+  dictado(t) { const ok = esperandoDictado; esperandoDictado = null; ok?.(t); },
 };
+
+// Dictado por voz de Android (APK 7+). Devuelve el texto, '' si cancelaste o null si no hay dictado.
+export const puedeDictar = () => typeof nativo()?.dictar === 'function';
+export function dictar() {
+  if (!puedeDictar()) return Promise.resolve(null);
+  return new Promise((ok) => { esperandoDictado = ok; nativo().dictar(); });
+}
 
 // Pide el permiso de Google con la cuenta del teléfono → { token, alcances } o { error }.
 export function pedirToken(alcances, cuenta, interactivo) {
@@ -72,3 +82,16 @@ export const pedirPermisoNotificaciones = () => llamar('pedirPermisoNotificacion
 export const abrirAjuste = (cual) => llamar('abrirAjuste', cual);
 export const probarNotificacion = () => llamar('probarNotificacion') || 'vieja';
 export const tomarCompartido = () => json(llamar('tomarCompartido'), null);
+
+// ── Gastos desde notificaciones (APK 7) ──
+// { permiso, apps: [{ paquete, nombre, elegida }] } o null si la app es vieja.
+export const notificacionesEstado = () => json(llamar('notificacionesEstado'), null);
+export const elegirAppNotificaciones = (paquete, si) => llamar('elegirAppNotificaciones', paquete, !!si);
+export const permisoLeerNotificaciones = () => llamar('permisoLeerNotificaciones');
+// Adónde va lo de esa app: 'confirmar' (lupa) o 'finanzas' (directo a esa cuenta).
+export const configurarAppNotificaciones = (paquete, modo, cuenta) => llamar('configurarAppNotificaciones', paquete, modo, cuenta || '');
+// Cada cuántos minutos se actualiza solo el widget (15, 30, 60; 0 = solo al tocar ↻). undefined si la app es vieja.
+export const widgetCada = () => llamar('widgetCada');
+export const elegirWidgetCada = (min) => llamar('elegirWidgetCada', Number(min) || 0);
+// Lo que llegó de las apps elegidas desde la última vez: [{ app, texto, cuando }] (Android las borra al darlas).
+export const tomarNotificaciones = () => json(llamar('tomarNotificaciones'), []) || [];

@@ -243,6 +243,21 @@ export default {
       return !!(await abrirMovimiento(ctx, m, await m.cargar(), tipo, null, { importe, descripcion, ...(fecha ? { fecha } : {}) }));
     },
 
+    // crear-movimiento-directo { tipo: gasto|ingreso, importe, descripcion, fecha, cuentaId, categoria (nombre), de } → lo guarda
+    // sin formulario (gastos desde notificaciones, "Directo a Finanzas"). Devuelve el id, o null si la cuenta o la categoría no existen.
+    async 'crear-movimiento-directo'({ tipo = 'gasto', importe = 0, descripcion = '', fecha = '', cuentaId = '', categoria = '', de = 'vos' } = {}, ctx) {
+      if (!['gasto', 'ingreso'].includes(tipo) || !(Number(importe) > 0)) return null;
+      const m = crearModelo(ctx), d = await m.cargar();
+      if (!d.cuenta(cuentaId)) return null;
+      const tipos = tipo === 'ingreso' ? ['ingreso'] : ['fijo', 'variable'];
+      const q = String(categoria).trim().toLowerCase();
+      const cat = q && d.categorias.find(c => !c.archivada && tipos.includes(c.tipo) && d.nombreCategoria(c.id).toLowerCase() === q);
+      if (!cat) return null;
+      const t = new Date(), hoyIso = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+      return m.col.movimientos.crear({ tipo, fecha: fecha || hoyIso, importe: Number(importe), descripcion: String(descripcion).trim(), cuentaId, creditoId: '', categoriaId: cat.id,
+        ...(tipo === 'gasto' ? { de: de === 'pareja' ? 'pareja' : 'vos', cuotas: 1 } : { sinDescontar: false }), origen: 'notificacion' });
+    },
+
     // Botón Finanzas de la app de Android: abre en gasto y deja cambiar el tipo.
     // Devuelve true si se guardó algo.
     'movimiento-rapido': ({ tipo = 'gasto' } = {}, ctx) => conPestanas(ctx, tipo),

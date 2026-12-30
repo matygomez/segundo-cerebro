@@ -8,6 +8,9 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
+import android.speech.RecognizerIntent;
+
+import org.json.JSONObject;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.ValueCallback;
@@ -56,6 +59,32 @@ public abstract class BaseWeb extends ComponentActivity {
                 }
                 avisarCambioALaWeb();
             });
+
+    // Dictado: el reconocedor de voz de Android (el de Google) y lo que entendió vuelve a la web.
+    private final ActivityResultLauncher<Intent> reconocerVoz = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), r -> {
+                String texto = "";
+                if (r.getResultCode() == RESULT_OK && r.getData() != null) {
+                    java.util.ArrayList<String> l = r.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                    if (l != null && !l.isEmpty()) texto = l.get(0);
+                }
+                entregarDictado(texto);
+            });
+
+    void dictar() {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-AR")
+                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Decí lo que quieras anotar");
+        try { reconocerVoz.launch(i); }
+        catch (ActivityNotFoundException e) { entregarDictado(null); }   // sin reconocedor: la web avisa
+    }
+
+    private void entregarDictado(String texto) {
+        String js = "window.__cerebroAndroid && window.__cerebroAndroid.dictado && window.__cerebroAndroid.dictado("
+                + (texto == null ? "null" : JSONObject.quote(texto)) + ")";
+        if (web != null) web.post(() -> web.evaluateJavascript(js, null));
+    }
 
     final ActivityResultLauncher<IntentSenderRequest> permisoGoogle = registerForActivityResult(
             new ActivityResultContracts.StartIntentSenderForResult(),
