@@ -42,7 +42,7 @@ Fijos: botón "No lo uso más este mes" (cat.cerrados): el presupuesto del mes q
 Disponible de un mes: el fondo para crédito se mira a fin de ese mes (`planCredito(hasta)`), así una transferencia al fondo ya cargada no se descuenta dos veces.
 Crédito: si el fondo cubre todo, dice cuánto sobra (`plan.sobra`).
 Crédito: "Controlar resumen" por tarjeta (tildar gastos/cuotas, total del banco, agregar faltante; `control.js`; Repartir muestra "Máximo pendiente", guarda `movimientos.controlado` y `creditos.totalBanco`).
-Gasto con "¿De quién es?" (`de`: vos | pareja | familia, 0.51). Acciones: `recordatorio-estado, recordatorio-pagar, nuevo-gasto, nuevo-movimiento (tipo gasto|ingreso|transferencia, 0.64), metas-cuentas, metas-valor, resumen-finanzas, gastos-por-persona`.
+Gasto con "¿De quién es?" (`de`: vos | pareja; 0.65 sacó "familia": los viejos cuentan como de Matías, `quien` en modulo.js). Acciones: `recordatorio-estado, recordatorio-pagar, nuevo-gasto, nuevo-movimiento (tipo gasto|ingreso|transferencia, 0.64), metas-cuentas, metas-valor, resumen-finanzas, gastos-por-persona`.
 
 ## Bitácora (`modules/bitacora`)
 Carpetas y bases (campos tipo Notion), notas Markdown, plantillas, recordatorios, espejo .md en Drive (todos en `Bitácora/Lecturas/<carpetas>`; afuera solo los archivos subidos: el espejo MUEVE el original desde `bitacora/adjuntos` (`original:` en espejo.js; sin copia), y vuelve ahí si la nota sale de la lista), Filmoteca (TMDB). Carpetas: botón lista ↔ miniaturas (por dispositivo, `bt-vista:<id>`; miniatura de Google vía `ctx.archivos.urlMiniatura`, pedida cada vez, nada guardado). "Para revisar" cuenta `d.totalRevisar` (pendientes + ya ubicados sin confirmar).

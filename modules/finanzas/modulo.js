@@ -32,6 +32,9 @@ async function conPestanas(ctx, tipo) {
   return false;
 }
 
+// De quién es un gasto: Matías ('vos') o su pareja. Desde 0.65 no hay "familia": los viejos y los sin dato cuentan como de Matías.
+const quien = (x) => (x.de === 'pareja' ? 'pareja' : 'vos');
+
 export default {
   id: 'finanzas',
   nombre: 'Finanzas',
@@ -129,10 +132,10 @@ export default {
     // (gastos por la fecha de compra, el total aunque sea en cuotas). Sin "de" = tuyo.
     async 'gastos-por-persona'({ desde, hasta } = {}, ctx) {
       const d = await crearModelo(ctx).cargar();
-      const r = { vos: 0, pareja: 0, familia: 0 };
+      const r = { vos: 0, pareja: 0 };
       for (const x of d.movimientos) {
         if (x.tipo !== 'gasto' || x.ajuste || x.fecha < desde || x.fecha > hasta) continue;
-        const k = ['vos', 'pareja', 'familia'].includes(x.de) ? x.de : 'vos';
+        const k = quien(x);
         r[k] += Number(x.importe) || 0;
       }
       return r;
@@ -149,13 +152,13 @@ export default {
       if (id === 'ahorro-mes') return Math.round(suma('ingreso') - suma('gasto'));
       return null;
     },
-    // gastos-lista { desde, hasta, de: ['familia','pareja'] } → los gastos de esas personas (Familia › Gastos, 0.59).
-    async 'gastos-lista'({ desde, hasta, de = ['familia', 'pareja'] } = {}, ctx) {
+    // gastos-lista { desde, hasta, de: ['vos','pareja'] } → los gastos de esas personas (Familia › Gastos, 0.59).
+    async 'gastos-lista'({ desde, hasta, de = ['pareja'] } = {}, ctx) {
       const d = await crearModelo(ctx).cargar();
       const cat = (id) => (d.categorias || []).find(c => c.id === id)?.nombre || '';
-      return d.movimientos.filter(x => x.tipo === 'gasto' && !x.ajuste && x.fecha >= desde && x.fecha <= hasta && de.includes(['vos', 'pareja', 'familia'].includes(x.de) ? x.de : 'vos'))
+      return d.movimientos.filter(x => x.tipo === 'gasto' && !x.ajuste && x.fecha >= desde && x.fecha <= hasta && de.includes(quien(x)))
         .sort((a, b) => b.fecha.localeCompare(a.fecha))
-        .map(x => ({ fecha: x.fecha, descripcion: x.descripcion || '', categoria: cat(x.categoriaId), importe: Number(x.importe) || 0, de: ['vos', 'pareja', 'familia'].includes(x.de) ? x.de : 'vos' }));
+        .map(x => ({ fecha: x.fecha, descripcion: x.descripcion || '', categoria: cat(x.categoriaId), importe: Number(x.importe) || 0, de: quien(x) }));
     },
     // Para el Resumen: gastado, ingresado y gastos por categoría (con su presupuesto) en cada período.
     async 'resumen-finanzas'({ periodos = [] } = {}, ctx) {

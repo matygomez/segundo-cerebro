@@ -77,10 +77,10 @@ export function abrirMovimiento(ctx, m, d, tipo, mov = null, base = {}) {
     valorCuota.addEventListener('blur', () => { const vc = evaluarCuenta(valorCuota.value); if (vc > 0) valorCuota.value = textoImporte(vc); });
     importe.addEventListener('input', () => { desdeCuota = false; });
     [medio, cuotas, importe, fecha].forEach(x => x.addEventListener('input', actualizar));
-    // De quién es el gasto (0.51): mío, de mi pareja o de la familia. Familia lo muestra por persona.
+    // De quién es el gasto: Matías o su pareja (0.65: sin "familia", los viejos cuentan como de Matías).
     const de = h('span', { class: 'seg-vis fz-de', role: 'group', 'aria-label': 'De quién es' });
-    let deValor = ['vos', 'pareja', 'familia'].includes(v.de) ? v.de : 'vos';
-    const pintarDe = (pareja = 'mi pareja') => de.replaceChildren(...[['vos', 'Mío'], ['pareja', `De ${pareja}`], ['familia', 'Familia']].map(([k, t]) =>
+    let deValor = v.de === 'pareja' ? 'pareja' : 'vos';
+    const pintarDe = (pareja = 'Mi pareja') => de.replaceChildren(...[['vos', 'Matías'], ['pareja', pareja]].map(([k, t]) =>
       h('button', { type: 'button', class: k === deValor ? 'activo' : '', 'aria-pressed': String(k === deValor), onclick: () => { deValor = k; pintarDe(pareja); } }, t)));
     pintarDe();
     ctx.existeAccion?.('familia-semana').then(si => si && ctx.pedir('familia-semana', {}).then(r => r?.pareja && pintarDe(r.pareja))).catch(() => {});

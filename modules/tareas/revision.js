@@ -122,7 +122,7 @@ export async function abrirRevision(E, datos, { areas }) {
           return h('div', { class: 'rv-l' }, `${t.titulo}: ${n} de ${dias.length}`, mi ? h('em', {}, ` (${mi} en mínima)`) : null);
         })),
         h('div', {}, h('h4', {}, 'Días difíciles'), M.dificiles.length ? M.dificiles.map(([x, k]) => h('div', { class: 'rv-l' }, `${fechaLarga(x)}: ${k === 'caido' ? 'día caído' : 'poca energía'}`)) : h('p', { class: 'rv-nota' }, 'Ninguno esta semana.')),
-        h('div', {}, h('h4', {}, 'Gastos de la semana'), G ? [['Vos', G.vos], [pareja.replace(/^./, c => c.toUpperCase()), G.pareja], ['Familia', G.familia]].map(([n, x]) => h('div', { class: 'rv-l' }, `${n}: `, h('b', {}, plata(x || 0)))) : h('p', { class: 'rv-nota' }, 'Finanzas no está disponible.')),
+        h('div', {}, h('h4', {}, 'Gastos de la semana'), G ? [['Matías', G.vos], [pareja.replace(/^./, c => c.toUpperCase()), G.pareja]].map(([n, x]) => h('div', { class: 'rv-l' }, `${n}: `, h('b', {}, plata(x || 0)))) : h('p', { class: 'rv-nota' }, 'Finanzas no está disponible.')),
         Sal ? h('div', {}, h('h4', {}, 'Salud'),
           h('div', { class: 'rv-l' }, 'Entrenamientos: ', h('b', {}, Sal.plan ? `${Sal.hechos} de ${Sal.plan}` : String(Sal.hechos)), Sal.minimas ? h('em', {}, ` (${Sal.minimas} en mínima)`) : null),
           Sal.peso ? h('div', { class: 'rv-l' }, 'Peso: ', h('b', {}, Sal.peso)) : null,

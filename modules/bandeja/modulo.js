@@ -62,7 +62,7 @@ const viejo = (ms) => Date.now() - ms > 7 * 864e5;
 // La línea chica debajo del título: lo que la app entendió.
 function detalleDe(x, bebe) {
   const p = [];
-  if (x.tipo === 'gasto') p.push(plata(x.importe), { vos: 'Tuyo', pareja: 'De tu pareja', familia: 'Familiar' }[x.de] || 'Tuyo');
+  if (x.tipo === 'gasto') p.push(plata(x.importe), x.de === 'pareja' ? 'De tu pareja' : 'Tuyo');
   if (x.tipo === 'ingreso' || x.tipo === 'transferencia') p.push(plata(x.importe));
   if (x.tipo === 'bebe') p.push(x.fecha ? '' : 'hoy');
   if (x.tipo === 'serie') p.push(x.temporada && x.episodio ? `T${x.temporada} E${x.episodio} visto` : 'Vista');
@@ -80,8 +80,8 @@ async function interpretar(ctx, texto) {
   const pedido = `Sos el asistente de una app personal en Argentina. Hoy es ${DIAS[hoy.getDay()]} ${hoyISO()}.
 El bebé se llama ${bebe} y la pareja ${pareja}. Separá lo que escribió el usuario en cosas sueltas y devolvé SOLO un JSON (sin texto alrededor):
 [{"tipo":"gasto|ingreso|transferencia|tarea|bebe|nota|serie","titulo":"corto, con verbo si es tarea","fecha":"AAAA-MM-DD o vacío","hora":"HH:MM o vacío",
-"importe":número o 0,"de":"vos|pareja|familia","peso":número o 0,"altura":número o 0,"temporada":número o 0,"episodio":número o 0,"nota":"dato extra corto o vacío"}]
-Reglas: ingreso = plata que entró (sueldo, cobré, me pagaron, devolución). transferencia = plata que se pasó entre cuentas ("pasé 50.000 a Mercado Pago", pago de tarjeta, ahorro); titulo = desde/hacia dónde. gasto = algo que se pagó (fecha hoy si no dice; de "pareja" si lo pagó ${pareja}, "familia" si es de la casa o del bebé). tarea = algo para hacer
+"importe":número o 0,"de":"vos|pareja","peso":número o 0,"altura":número o 0,"temporada":número o 0,"episodio":número o 0,"nota":"dato extra corto o vacío"}]
+Reglas: ingreso = plata que entró (sueldo, cobré, me pagaron, devolución). transferencia = plata que se pasó entre cuentas ("pasé 50.000 a Mercado Pago", pago de tarjeta, ahorro); titulo = desde/hacia dónde. gasto = algo que se pagó (fecha hoy si no dice; de "pareja" si lo pagó ${pareja}, si no "vos"). tarea = algo para hacer
 (fechas relativas → fecha real). bebe = salud de ${bebe}: peso, altura, fiebre, remedio, vacuna (titulo corto, ej. "Fiebre 38 °C"). serie = episodio o película vista
 (titulo = nombre de la serie). nota = idea o algo para recordar que no es acción.
 Texto: """${texto}"""`;

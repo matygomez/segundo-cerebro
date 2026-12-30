@@ -893,15 +893,15 @@ function vistaTareas(ctx) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Gastos: cuánto gastó cada uno (vos, Paula, la familia) en la semana y en el mes. Se cargan en Finanzas.
+// Gastos: cuánto gastó cada uno (Matías y Paula) en la semana y en el mes. Se cargan en Finanzas.
 // ─────────────────────────────────────────────────────────────
 function totalesGastos(h, G) {
   if (!G) return [nota(h, 'Finanzas no está disponible.')];
-  const tot = (G.vos || 0) + (G.pareja || 0) + (G.familia || 0);
-  return [h('div', { class: 'fa-totales chico' }, [['vos', 'Vos', 'a'], ['pareja', pareja(), 'g'], ['familia', 'Familia', 'v']].map(([k, n, c]) => h('div', { class: `fa-total ${c}` }, h('small', {}, n), h('b', {}, plata(G[k]))))),
-    tot ? h('div', { class: 'fa-barra' }, [['vos', 'a'], ['pareja', 'g'], ['familia', 'v']].map(([k, c]) => h('span', { class: c, style: `flex:${G[k] || 0}` }))) : nota(h, 'Sin gastos.')];
+  const tot = (G.vos || 0) + (G.pareja || 0);
+  return [h('div', { class: 'fa-totales chico' }, [['vos', 'Matías', 'a'], ['pareja', pareja(), 'g']].map(([k, n, c]) => h('div', { class: `fa-total ${c}` }, h('small', {}, n), h('b', {}, plata(G[k]))))),
+    tot ? h('div', { class: 'fa-barra' }, [['vos', 'a'], ['pareja', 'g']].map(([k, c]) => h('span', { class: c, style: `flex:${G[k] || 0}` }))) : nota(h, 'Sin gastos.')];
 }
-// El análisis sale de la lista de gastos de Finanzas de los últimos 6 meses (vos, Paula y la familia).
+// El análisis sale de la lista de gastos de Finanzas de los últimos 6 meses (Matías y Paula).
 function vistaGastos(ctx) {
   const { h, molde: M } = ctx;
   const hoy = hoyISO(), mes = `${hoy.slice(0, 7)}-01`;
@@ -910,22 +910,22 @@ function vistaGastos(ctx) {
   const cSem = cargando(h), cMes = cargando(h), c6 = cargando(h), cCat = cargando(h), cTop = cargando(h);
   pedir(ctx, 'gastos-por-persona', { desde: S.inicio, hasta: sumar(S.inicio, 6) }).then(G => cSem.replaceChildren(...totalesGastos(h, G)));
   pedir(ctx, 'gastos-por-persona', { desde: mes, hasta: hoy }).then(G => cMes.replaceChildren(...totalesGastos(h, G)));
-  const COL = { vos: 'a', pareja: 'g', familia: 'v' };
-  pedir(ctx, 'gastos-lista', { desde: hace6, hasta: hoy, de: ['vos', 'pareja', 'familia'] }, null).then(L => {
+  const COL = { vos: 'a', pareja: 'g' };
+  pedir(ctx, 'gastos-lista', { desde: hace6, hasta: hoy, de: ['vos', 'pareja'] }, null).then(L => {
     if (L === null) { for (const c of [c6, cCat, cTop]) c.replaceChildren(nota(h, 'Finanzas no está disponible.')); return; }
-    // Seis meses: una barra por mes, partida en vos / Paula / familia.
+    // Seis meses: una barra por mes, partida en Matías / Paula.
     const meses = Array.from({ length: 6 }, (_, i) => { const f = new Date(`${hace6}T12:00`); f.setMonth(f.getMonth() + i); return iso(f).slice(0, 7); });
-    const porMes = meses.map(m => { const r = { m, vos: 0, pareja: 0, familia: 0 }; for (const x of L.filter(y => y.fecha.startsWith(m))) r[x.de] += x.importe; r.tot = r.vos + r.pareja + r.familia; return r; });
+    const porMes = meses.map(m => { const r = { m, vos: 0, pareja: 0 }; for (const x of L.filter(y => y.fecha.startsWith(m))) r[x.de === 'pareja' ? 'pareja' : 'vos'] += x.importe; r.tot = r.vos + r.pareja; return r; });
     const max = Math.max(1, ...porMes.map(r => r.tot));
     const prom = porMes.slice(0, 5).filter(r => r.tot).reduce((t, r, _, a) => t + r.tot / a.length, 0);
     c6.replaceChildren(h('div', { class: 'fa-meses' }, porMes.map(r => h('div', { class: 'fa-mes' },
       h('small', {}, MESES[Number(r.m.slice(5)) - 1]),
-      h('div', { class: 'fa-mes-barra' }, ['familia', 'pareja', 'vos'].map(k => h('span', { class: COL[k], style: `width:${r[k] / max * 100}%` }))),
+      h('div', { class: 'fa-mes-barra' }, ['pareja', 'vos'].map(k => h('span', { class: COL[k], style: `width:${r[k] / max * 100}%` }))),
       h('b', {}, plata(r.tot))))),
       h('p', { class: 'fa-nota' }, prom ? `Promedio de los 5 meses anteriores: ${plata(prom)}. Este mes vas ${plata(porMes[5].tot)}${porMes[5].tot > prom ? ' (más que el promedio)' : ''}.` : 'Todavía no hay meses anteriores para comparar.'),
-      h('span', { class: 'fa-ley' }, tag(h, 'Vos', 'a'), tag(h, pareja(), 'g'), tag(h, 'Familia', 'v')));
-    // Categorías de la familia y de Paula: este mes contra el anterior.
-    const casa = L.filter(x => x.de !== 'vos');
+      h('span', { class: 'fa-ley' }, tag(h, 'Matías', 'a'), tag(h, pareja(), 'g')));
+    // Categorías de los dos: este mes contra el anterior.
+    const casa = L;   // los dos (0.65: sin "familia")
     const cat = (desde, hasta) => { const r = {}; for (const x of casa.filter(y => y.fecha >= desde && y.fecha <= hasta)) r[x.categoria || 'Sin categoría'] = (r[x.categoria || 'Sin categoría'] || 0) + x.importe; return r; };
     const este = cat(mes, hoy), ant = cat(mesAnt, sumar(mes, -1));
     const nombres = [...new Set([...Object.keys(este), ...Object.keys(ant)])].sort((a, b) => (este[b] || 0) - (este[a] || 0)).slice(0, 8);
@@ -935,18 +935,18 @@ function vistaGastos(ctx) {
       return h('div', { class: 'fa-cat' }, h('span', { class: 'fa-tx' }, n, h('small', {}, `mes pasado ${plata(ant[n] || 0)}`)),
         h('div', { class: 'fa-cat-barras' }, h('span', { class: 'ant', style: `width:${(ant[n] || 0) / maxC * 100}%` }), h('span', { class: 'v', style: `width:${(este[n] || 0) / maxC * 100}%` })),
         h('b', {}, plata(este[n] || 0), dif ? h('small', { class: dif > 0 ? 'fa-sube' : 'fa-baja' }, ` ${dif > 0 ? '+' : '−'}${plata(Math.abs(dif)).replace('$ ', '$')}`) : null));
-    }) : [nota(h, 'Sin gastos de la familia ni de Paula en estos dos meses.')]));
-    // Los más grandes del mes (familia y Paula).
+    }) : [nota(h, `Sin gastos tuyos ni de ${pareja()} en estos dos meses.`)]));
+    // Los más grandes del mes (los dos).
     const top = casa.filter(x => x.fecha >= mes).sort((a, b) => b.importe - a.importe).slice(0, 8);
-    cTop.replaceChildren(...(top.length ? top.map(x => fila(h, { tit: x.descripcion || x.categoria || 'Gasto', sub: `${fechaCorta(x.fecha)}${x.categoria && x.descripcion ? ` · ${x.categoria}` : ''}`, der: h('span', { class: 'fa-der' }, tag(h, x.de === 'pareja' ? pareja() : 'Familia', COL[x.de]), h('b', {}, plata(x.importe))), clase: 'chica' }))
-      : [nota(h, `Este mes no hay gastos de la familia ni de ${pareja()}. En Finanzas, al cargar un gasto elegís "¿De quién es?".`)]));
+    cTop.replaceChildren(...(top.length ? top.map(x => fila(h, { tit: x.descripcion || x.categoria || 'Gasto', sub: `${fechaCorta(x.fecha)}${x.categoria && x.descripcion ? ` · ${x.categoria}` : ''}`, der: h('span', { class: 'fa-der' }, tag(h, x.de === 'pareja' ? pareja() : 'Matías', COL[x.de === 'pareja' ? 'pareja' : 'vos']), h('b', {}, plata(x.importe))), clase: 'chica' }))
+      : [nota(h, `Este mes no hay gastos tuyos ni de ${pareja()}. En Finanzas, al cargar un gasto elegís "¿De quién es?".`)]));
   });
   return { paneles: [
     M.panel({ titulo: 'Últimos 6 meses', sub: 'Todo lo gastado, de quién es', enlace: { texto: 'Finanzas', href: '#/finanzas' }, ancho: 6, alto: 2, cuerpo: c6 }),
     M.panel({ titulo: 'Esta semana', sub: `Sábado ${Number(S.inicio.slice(8))} a viernes ${Number(sumar(S.inicio, 6).slice(8))}`, ancho: 3, alto: 2, cuerpo: cSem }),
     M.panel({ titulo: 'Este mes', ancho: 3, alto: 2, cuerpo: cMes }),
-    M.panel({ titulo: 'En qué se va la plata de la casa', sub: `Familia y ${pareja()}: este mes (verde) contra el anterior (gris)`, ancho: 6, alto: 2, cuerpo: cCat }),
-    M.panel({ titulo: 'Los gastos más grandes del mes', sub: `Familia y ${pareja()}`, ancho: 6, alto: 2, cuerpo: cTop }),
+    M.panel({ titulo: 'En qué se va la plata de la casa', sub: `Matías y ${pareja()}: este mes (verde) contra el anterior (gris)`, ancho: 6, alto: 2, cuerpo: cCat }),
+    M.panel({ titulo: 'Los gastos más grandes del mes', sub: `Matías y ${pareja()}`, ancho: 6, alto: 2, cuerpo: cTop }),
   ], filas: 4 };
 }
 
