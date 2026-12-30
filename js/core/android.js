@@ -88,5 +88,10 @@ export const tomarCompartido = () => json(llamar('tomarCompartido'), null);
 export const notificacionesEstado = () => json(llamar('notificacionesEstado'), null);
 export const elegirAppNotificaciones = (paquete, si) => llamar('elegirAppNotificaciones', paquete, !!si);
 export const permisoLeerNotificaciones = () => llamar('permisoLeerNotificaciones');
+// Adónde va lo de esa app: 'confirmar' (lupa) o 'finanzas' (directo a esa cuenta).
+export const configurarAppNotificaciones = (paquete, modo, cuenta) => llamar('configurarAppNotificaciones', paquete, modo, cuenta || '');
+// Cada cuántos minutos se actualiza solo el widget (15, 30, 60; 0 = solo al tocar ↻). undefined si la app es vieja.
+export const widgetCada = () => llamar('widgetCada');
+export const elegirWidgetCada = (min) => llamar('elegirWidgetCada', Number(min) || 0);
 // Lo que llegó de las apps elegidas desde la última vez: [{ app, texto, cuando }] (Android las borra al darlas).
 export const tomarNotificaciones = () => json(llamar('tomarNotificaciones'), []) || [];

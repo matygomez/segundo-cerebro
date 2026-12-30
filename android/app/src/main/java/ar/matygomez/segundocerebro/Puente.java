@@ -71,6 +71,22 @@ public class Puente {
     }
 
     @JavascriptInterface
+    public void configurarAppNotificaciones(String paquete, String modo, String cuenta) {
+        if (permitido()) NotificacionesEscucha.configurar(act.getApplicationContext(), paquete, modo, cuenta);
+    }
+
+    // Cada cuántos minutos se actualiza solo el widget (0 = solo al tocar ↻).
+    @JavascriptInterface
+    public int widgetCada() {
+        return permitido() ? SincronizarFondo.cada(act.getApplicationContext()) : 30;
+    }
+
+    @JavascriptInterface
+    public void elegirWidgetCada(int minutos) {
+        if (permitido()) SincronizarFondo.elegirCada(act.getApplicationContext(), minutos);
+    }
+
+    @JavascriptInterface
     public void permisoLeerNotificaciones() {
         if (!permitido()) return;
         act.runOnUiThread(() -> {

@@ -15,19 +15,40 @@ import android.webkit.WebView;
 
 // Actualiza el widget sin abrir la app: carga la app web en una ventana invisible (nadie la ve),
 // la web trae lo nuevo del servidor, manda las tareas (guardarTareas) y avisa que terminó.
-// Corre sola cada 30 minutos con internet, y al instante al tocar ↻ en el widget.
+// Corre sola cada tanto (lo elegís en Configuración: 15, 30 o 60 min), al instante al tocar ↻ y cuando llega
+// una notificación de una app elegida (gastos).
 public class SincronizarFondo extends JobService {
 
     private static final int CADA_RATO = 41;      // id del trabajo que se repite
     private static final int AHORA = 42;          // id del pedido del botón ↻
     private static final long MAXIMO = 45_000;    // si la web no termina en 45 s, se corta
 
+    // Cada cuántos minutos se actualiza solo (15, 30, 60; 0 = solo al tocar ↻). Android no deja menos de 15.
+    static final String CADA = "widget-cada-min";
+
+    static int cada(Context ctx) {
+        return Avisos.prefs(ctx).getInt(CADA, 30);
+    }
+
+    static void elegirCada(Context ctx, int minutos) {
+        Avisos.prefs(ctx).edit().putInt(CADA, minutos <= 0 ? 0 : Math.max(15, minutos)).apply();
+        programar(ctx, true);
+    }
+
     static void programar(Context ctx) {
+        programar(ctx, false);
+    }
+
+    static void programar(Context ctx, boolean rehacer) {
         JobScheduler js = ctx.getSystemService(JobScheduler.class);
-        if (js == null || js.getPendingJob(CADA_RATO) != null) return;
+        if (js == null) return;
+        if (!rehacer && js.getPendingJob(CADA_RATO) != null) return;
+        js.cancel(CADA_RATO);
+        int min = cada(ctx);
+        if (min <= 0) return;
         js.schedule(new JobInfo.Builder(CADA_RATO, new ComponentName(ctx, SincronizarFondo.class))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setPeriodic(30 * 60_000L)
+                .setPeriodic(min * 60_000L)
                 .setPersisted(true)
                 .build());
     }

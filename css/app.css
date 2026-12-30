@@ -1070,3 +1070,10 @@ dialog.bq::backdrop { background: rgb(0 0 0 / 0.6); }
 /* Numerito sobre la lupa: cuántas cosas hay para confirmar (Bandeja). */
 .bq-lupa { position: relative; display: inline-grid; place-items: center; flex: none; }
 .bq-num { position: absolute; top: -7px; right: -9px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--laton); color: #111; font: 700 10px/16px var(--fuente); text-align: center; box-shadow: 0 0 0 2px var(--papel); }
+/* Configuración › Este dispositivo: widget y apps de "Gastos desde notificaciones" (cada bloque apilado, entra en el celular). */
+.an-app { display: grid; gap: 8px; padding: 4px 0 14px 14px; border-bottom: 1px solid var(--linea); }
+.an-widget { padding-left: 0; padding-top: 12px; }
+.an-app select { width: 100%; font: inherit; font-size: 15px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--linea); background: var(--superficie-2); color: var(--tinta); }
+.an-modo { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.an-modo .boton { width: 100%; justify-content: center; }
+.an-modo .boton.on { background: var(--laton-fondo); border-color: var(--laton); color: var(--laton); font-weight: 600; }

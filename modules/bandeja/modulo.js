@@ -73,7 +73,7 @@ function detalleDe(x, bebe) {
 }
 
 // ── Gemini: de texto libre a una lista de cosas ──
-async function interpretar(ctx, texto, { deNotificacion = '' } = {}) {
+async function interpretar(ctx, texto, { deNotificacion = '', categorias = null } = {}) {
   const hoy = new Date();
   const bebe = await ctx.pedir('familia-bebe').catch(() => 'el bebé');
   const pareja = await ctx.pedir('familia-pareja').catch(() => 'mi pareja');
@@ -84,7 +84,7 @@ El bebé se llama ${bebe} y la pareja ${pareja}. Separá lo que escribió el usu
 Reglas: ingreso = plata que entró (sueldo, cobré, me pagaron, devolución). transferencia = plata que se pasó entre cuentas ("pasé 50.000 a Mercado Pago", pago de tarjeta, ahorro); titulo = desde/hacia dónde. gasto = algo que se pagó (fecha hoy si no dice; de "pareja" si lo pagó ${pareja}, si no "vos"). tarea = algo para hacer
 (fechas relativas → fecha real). bebe = salud de ${bebe}: peso, altura, fiebre, remedio, vacuna (titulo corto, ej. "Fiebre 38 °C"). serie = episodio o película vista
 (titulo = nombre de la serie). nota = idea o algo para recordar que no es acción.
-${deNotificacion ? `Es una notificación de la app ${deNotificacion}: sacá SOLO gastos, ingresos o transferencias (el comercio o quien te pagó como titulo). Si no es un movimiento de plata (publicidad, código, aviso), devolvé [].\n` : ''}Texto: """${texto}"""`;
+${deNotificacion ? `Es una notificación de la app ${deNotificacion}: sacá SOLO gastos, ingresos o transferencias (el comercio o quien te pagó como titulo). Si no es un movimiento de plata (publicidad, código, aviso), devolvé [].\n` : ''}${categorias ? `Agregá "categoria" con el nombre EXACTO de una de estas (o vacío si ninguna encaja seguro). Gastos: ${categorias.gasto.join(', ')}. Ingresos: ${categorias.ingreso.join(', ')}.\n` : ''}Texto: """${texto}"""`;
   const r = await ctx.pedir('gemini-preguntar', { texto: pedido });
   const crudo = (r?.texto || '').replace(/^```(json)?/m, '').replace(/```\s*$/m, '').trim();
   let lista;
@@ -263,8 +263,23 @@ async function anotarNotificaciones(ctx, lista = []) {
     const grupo = `n${x.cuando || Date.now()}`, cuando = Number(x.cuando) || Date.now(), texto = `${x.app}: ${t}`;
     try {
       if (!(await ctx.pedir('gemini-hay-clave').catch(() => false))) throw new Error('sin clave');
-      const cosas = (await interpretar(ctx, t, { deNotificacion: x.app || 'del banco' })).filter(c => ['gasto', 'ingreso', 'transferencia'].includes(c.tipo));
-      for (const c of cosas) { await col.crear({ ...c, grupo, texto, origen: 'notificacion', estado: 'pendiente', cuando }); n++; }
+      // "Directo a Finanzas" (elegido por app en Configuración): se pasan las categorías para que Gemini elija una.
+      const directo = x.modo === 'finanzas' && x.cuenta;
+      let categorias = null;
+      if (directo) {
+        const r = await ctx.pedir('metas-cuentas').catch(() => null);
+        if (r) categorias = { gasto: r.categorias.filter(c => c.tipo !== 'ingreso').map(c => c.nombre), ingreso: r.categorias.filter(c => c.tipo === 'ingreso').map(c => c.nombre) };
+      }
+      const cosas = (await interpretar(ctx, t, { deNotificacion: x.app || 'del banco', categorias })).filter(c => ['gasto', 'ingreso', 'transferencia'].includes(c.tipo));
+      for (const c of cosas) {
+        let estado = 'pendiente';
+        if (directo && c.tipo !== 'transferencia') {
+          // Si la cuenta o la categoría no encajan, no se inventa: queda para confirmar en la lupa.
+          const id = await ctx.pedir('crear-movimiento-directo', { tipo: c.tipo, importe: c.importe, descripcion: c.titulo, fecha: c.fecha || '', cuentaId: x.cuenta, categoria: c.categoria || '', de: c.de }).catch(() => null);
+          if (id) estado = 'guardado';
+        }
+        await col.crear({ ...c, grupo, texto, origen: 'notificacion', estado, cuando }); n++;
+      }
     } catch {
       await col.crear({ tipo: 'nota', titulo: texto.slice(0, 80), nota: texto, grupo, texto, origen: 'notificacion', estado: 'pendiente', cuando }); n++;
     }

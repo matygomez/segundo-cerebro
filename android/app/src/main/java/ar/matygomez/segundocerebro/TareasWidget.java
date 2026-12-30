@@ -15,7 +15,7 @@ import android.widget.RemoteViews;
 // Tocar una tarea abre una ventanita con su detalle y el botón Completar.
 public class TareasWidget extends AppWidgetProvider {
 
-    // ↻: actualiza sin abrir la app (SincronizarFondo). Mientras tanto el título dice "Actualizando…".
+    // ↻: actualiza sin abrir la app (SincronizarFondo). Mientras tanto gira una ruedita en su lugar.
     static final String ACCION_ACTUALIZAR = "ar.matygomez.segundocerebro.ACTUALIZAR_WIDGET";
     static final String ACTUALIZANDO = "widget-actualizando";
 
@@ -83,7 +83,9 @@ public class TareasWidget extends AppWidgetProvider {
     static void actualizar(Context ctx, AppWidgetManager am, int id) {
         RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.widget_tareas);
         boolean actualizando = Avisos.prefs(ctx).getBoolean(ACTUALIZANDO, false);
-        v.setTextViewText(R.id.w_lista, nombreLista(lista(ctx, id)) + (actualizando ? " · actualizando…" : " ▾"));
+        v.setTextViewText(R.id.w_lista, nombreLista(lista(ctx, id)) + " ▾");
+        v.setViewVisibility(R.id.w_actualizar, actualizando ? android.view.View.INVISIBLE : android.view.View.VISIBLE);
+        v.setViewVisibility(R.id.w_girando, actualizando ? android.view.View.VISIBLE : android.view.View.GONE);
 
         Intent servicio = new Intent(ctx, WidgetServicio.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
         servicio.setData(Uri.parse(servicio.toUri(Intent.URI_INTENT_SCHEME)));

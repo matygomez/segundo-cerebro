@@ -17,7 +17,7 @@ import org.json.JSONObject;
 
 // Gastos e ingresos desde las notificaciones: Android le pasa a la app las notificaciones de las apps
 // que elegiste (Mercado Pago, el banco…). Se guardan en una cola; la web las ordena con Gemini y
-// quedan para confirmar en la lupa. Solo lee las elegidas; de las demás anota el nombre de la app,
+// quedan para confirmar en la lupa (o van directo a Finanzas, si elegiste eso para esa app). Solo lee las elegidas; de las demás anota el nombre de la app,
 // para que puedas elegirla en Configuración (nunca el contenido).
 public class NotificacionesEscucha extends NotificationListenerService {
 
@@ -26,6 +26,7 @@ public class NotificacionesEscucha extends NotificationListenerService {
     private static final String VISTAS = "vistas";       // JSON { paquete: nombre }
     private static final String COLA = "cola";           // JSON array { app, texto, cuando }
     private static final String ULTIMA = "ultima";       // para no anotar dos veces la misma
+    private static final String CONFIG = "config";       // JSON { paquete: { modo: confirmar|finanzas, cuenta } }
 
     static SharedPreferences prefs(Context ctx) {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -54,7 +55,10 @@ public class NotificacionesEscucha extends NotificationListenerService {
         if (huella.equals(p.getString(ULTIMA, ""))) return;
         try {
             JSONArray cola = new JSONArray(p.getString(COLA, "[]"));
-            cola.put(new JSONObject().put("app", nombre(pkg)).put("texto", todo).put("cuando", System.currentTimeMillis()));
+            JSONObject cfg = new JSONObject(p.getString(CONFIG, "{}")).optJSONObject(pkg);
+            cola.put(new JSONObject().put("app", nombre(pkg)).put("texto", todo).put("cuando", System.currentTimeMillis())
+                    .put("modo", cfg == null ? "confirmar" : cfg.optString("modo", "confirmar"))
+                    .put("cuenta", cfg == null ? "" : cfg.optString("cuenta", "")));
             p.edit().putString(COLA, cola.toString()).putString(ULTIMA, huella).apply();
         } catch (JSONException ex) { return; }
         SincronizarFondo.ahora(this);   // se ordena enseguida y aparece en la lupa
@@ -95,12 +99,15 @@ public class NotificacionesEscucha extends NotificationListenerService {
         try {
             o.put("permiso", permiso(ctx));
             JSONObject vistas = new JSONObject(p.getString(VISTAS, "{}"));
+            JSONObject config = new JSONObject(p.getString(CONFIG, "{}"));
             String elegidas = elegidas(p);
             JSONArray apps = new JSONArray();
             for (java.util.Iterator<String> it = vistas.keys(); it.hasNext(); ) {
                 String pkg = it.next();
                 apps.put(new JSONObject().put("paquete", pkg).put("nombre", vistas.optString(pkg, pkg))
-                        .put("elegida", elegidas.contains("\"" + pkg + "\"")));
+                        .put("elegida", elegidas.contains("\"" + pkg + "\""))
+                        .put("modo", config.optJSONObject(pkg) == null ? "confirmar" : config.optJSONObject(pkg).optString("modo", "confirmar"))
+                        .put("cuenta", config.optJSONObject(pkg) == null ? "" : config.optJSONObject(pkg).optString("cuenta", "")));
             }
             o.put("apps", apps);
         } catch (JSONException ex) { /* nada */ }
@@ -114,6 +121,16 @@ public class NotificacionesEscucha extends NotificationListenerService {
             for (int i = 0; i < viejas.length(); i++) if (!pkg.equals(viejas.optString(i))) nuevas.put(viejas.optString(i));
             if (si) nuevas.put(pkg);
             p.edit().putString(ELEGIDAS, nuevas.toString()).apply();
+        } catch (JSONException ex) { /* nada */ }
+    }
+
+    // Adónde va lo de esa app: "confirmar" (la lupa) o "finanzas" (directo, a esa cuenta).
+    static void configurar(Context ctx, String pkg, String modo, String cuenta) {
+        SharedPreferences p = prefs(ctx);
+        try {
+            JSONObject config = new JSONObject(p.getString(CONFIG, "{}"));
+            config.put(pkg, new JSONObject().put("modo", "finanzas".equals(modo) ? "finanzas" : "confirmar").put("cuenta", cuenta == null ? "" : cuenta));
+            p.edit().putString(CONFIG, config.toString()).apply();
         } catch (JSONException ex) { /* nada */ }
     }
 
