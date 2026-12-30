@@ -1,0 +1,94 @@
+package ar.matygomez.segundocerebro;
+
+import android.annotation.SuppressLint;
+import android.app.job.JobInfo;
+import android.app.job.JobParameters;
+import android.app.job.JobScheduler;
+import android.app.job.JobService;
+import android.content.ComponentName;
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+
+// Actualiza el widget sin abrir la app: carga la app web en una ventana invisible (nadie la ve),
+// la web trae lo nuevo del servidor, manda las tareas (guardarTareas) y avisa que terminó.
+// Corre sola cada 30 minutos con internet, y al instante al tocar ↻ en el widget.
+public class SincronizarFondo extends JobService {
+
+    private static final int CADA_RATO = 41;      // id del trabajo que se repite
+    private static final int AHORA = 42;          // id del pedido del botón ↻
+    private static final long MAXIMO = 45_000;    // si la web no termina en 45 s, se corta
+
+    static void programar(Context ctx) {
+        JobScheduler js = ctx.getSystemService(JobScheduler.class);
+        if (js == null || js.getPendingJob(CADA_RATO) != null) return;
+        js.schedule(new JobInfo.Builder(CADA_RATO, new ComponentName(ctx, SincronizarFondo.class))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setPeriodic(30 * 60_000L)
+                .setPersisted(true)
+                .build());
+    }
+
+    static void ahora(Context ctx) {
+        JobScheduler js = ctx.getSystemService(JobScheduler.class);
+        if (js == null) return;
+        js.schedule(new JobInfo.Builder(AHORA, new ComponentName(ctx, SincronizarFondo.class))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setOverrideDeadline(0)
+                .build());
+    }
+
+    private WebView web;
+    private JobParameters actual;
+    private final Handler principal = new Handler(Looper.getMainLooper());
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Override
+    public boolean onStartJob(JobParameters p) {
+        if (web != null) return false;   // ya hay una vuelta en curso
+        actual = p;
+        web = new WebView(getApplicationContext());
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setUserAgentString(s.getUserAgentString() + " SegundoCerebroAndroid/" + BuildConfig.VERSION_CODE);
+        web.addJavascriptInterface(new Puente(), "CerebroAndroid");
+        web.loadUrl(BaseWeb.INICIO);
+        principal.postDelayed(() -> terminar(false), MAXIMO);
+        return true;
+    }
+
+    @Override
+    public boolean onStopJob(JobParameters p) {
+        limpiar();
+        return true;   // Android lo vuelve a intentar más tarde
+    }
+
+    private void terminar(boolean ok) {
+        if (actual == null) return;
+        JobParameters p = actual;
+        limpiar();
+        Avisos.prefs(this).edit().putBoolean(TareasWidget.ACTUALIZANDO, false).apply();
+        TareasWidget.actualizarTodos(this);
+        jobFinished(p, !ok);
+    }
+
+    private void limpiar() {
+        principal.removeCallbacksAndMessages(null);
+        actual = null;
+        if (web != null) { web.destroy(); web = null; }
+    }
+
+    // Lo poquito que la web necesita en segundo plano (el resto del puente no existe acá y la web lo saltea).
+    private class Puente {
+        @JavascriptInterface public int version() { return BuildConfig.VERSION_CODE; }
+        @JavascriptInterface public String ventana() { return "fondo"; }
+        @JavascriptInterface public void guardarTareas(String json) { Avisos.guardarTareas(getApplicationContext(), json); }
+        @JavascriptInterface public String tomarNotificaciones() { return NotificacionesEscucha.tomar(getApplicationContext()); }
+        @JavascriptInterface public void cerrarVentana(boolean ok) { principal.post(() -> terminar(ok)); }
+    }
+}

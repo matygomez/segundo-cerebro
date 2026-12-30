@@ -59,6 +59,31 @@ public class Puente {
         return permitido() ? act.ventana() : "";
     }
 
+    // ── Gastos desde notificaciones (NotificacionesEscucha) ──
+    @JavascriptInterface
+    public String notificacionesEstado() {
+        return permitido() ? NotificacionesEscucha.estado(act.getApplicationContext()) : "";
+    }
+
+    @JavascriptInterface
+    public void elegirAppNotificaciones(String paquete, boolean si) {
+        if (permitido()) NotificacionesEscucha.elegir(act.getApplicationContext(), paquete, si);
+    }
+
+    @JavascriptInterface
+    public void permisoLeerNotificaciones() {
+        if (!permitido()) return;
+        act.runOnUiThread(() -> {
+            try { act.startActivity(new android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); }
+            catch (android.content.ActivityNotFoundException e) { /* nada */ }
+        });
+    }
+
+    @JavascriptInterface
+    public String tomarNotificaciones() {
+        return permitido() ? NotificacionesEscucha.tomar(act.getApplicationContext()) : "[]";
+    }
+
     // Abre el dictado de Android; contesta con window.__cerebroAndroid.dictado(texto).
     @JavascriptInterface
     public void dictar() {

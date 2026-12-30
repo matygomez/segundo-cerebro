@@ -73,7 +73,7 @@ function detalleDe(x, bebe) {
 }
 
 // ── Gemini: de texto libre a una lista de cosas ──
-async function interpretar(ctx, texto) {
+async function interpretar(ctx, texto, { deNotificacion = '' } = {}) {
   const hoy = new Date();
   const bebe = await ctx.pedir('familia-bebe').catch(() => 'el bebé');
   const pareja = await ctx.pedir('familia-pareja').catch(() => 'mi pareja');
@@ -84,7 +84,7 @@ El bebé se llama ${bebe} y la pareja ${pareja}. Separá lo que escribió el usu
 Reglas: ingreso = plata que entró (sueldo, cobré, me pagaron, devolución). transferencia = plata que se pasó entre cuentas ("pasé 50.000 a Mercado Pago", pago de tarjeta, ahorro); titulo = desde/hacia dónde. gasto = algo que se pagó (fecha hoy si no dice; de "pareja" si lo pagó ${pareja}, si no "vos"). tarea = algo para hacer
 (fechas relativas → fecha real). bebe = salud de ${bebe}: peso, altura, fiebre, remedio, vacuna (titulo corto, ej. "Fiebre 38 °C"). serie = episodio o película vista
 (titulo = nombre de la serie). nota = idea o algo para recordar que no es acción.
-Texto: """${texto}"""`;
+${deNotificacion ? `Es una notificación de la app ${deNotificacion}: sacá SOLO gastos, ingresos o transferencias (el comercio o quien te pagó como titulo). Si no es un movimiento de plata (publicidad, código, aviso), devolvé [].\n` : ''}Texto: """${texto}"""`;
   const r = await ctx.pedir('gemini-preguntar', { texto: pedido });
   const crudo = (r?.texto || '').replace(/^```(json)?/m, '').replace(/```\s*$/m, '').trim();
   let lista;
@@ -252,6 +252,26 @@ async function ordenarTexto(ctx, t) {
   E.grupo = grupo; E.deAUna = false;
 }
 
+// Notificaciones de las apps elegidas (Android): cada una se ordena sola; si no es plata, no se anota.
+// Si Gemini no anda, queda como idea con el texto, para no perderla.
+async function anotarNotificaciones(ctx, lista = []) {
+  const col = ctx.datos('entradas');
+  let n = 0;
+  for (const x of lista) {
+    const t = String(x?.texto || '').trim();
+    if (!t) continue;
+    const grupo = `n${x.cuando || Date.now()}`, cuando = Number(x.cuando) || Date.now(), texto = `${x.app}: ${t}`;
+    try {
+      if (!(await ctx.pedir('gemini-hay-clave').catch(() => false))) throw new Error('sin clave');
+      const cosas = (await interpretar(ctx, t, { deNotificacion: x.app || 'del banco' })).filter(c => ['gasto', 'ingreso', 'transferencia'].includes(c.tipo));
+      for (const c of cosas) { await col.crear({ ...c, grupo, texto, origen: 'notificacion', estado: 'pendiente', cuando }); n++; }
+    } catch {
+      await col.crear({ tipo: 'nota', titulo: texto.slice(0, 80), nota: texto, grupo, texto, origen: 'notificacion', estado: 'pendiente', cuando }); n++;
+    }
+  }
+  return n;
+}
+
 // El panel al costado del Inicio con la lista. Uno solo por Inicio dibujado.
 let lado = null;
 async function abrirLista(ctx, anfitrion) {
@@ -408,7 +428,7 @@ export default {
     const fila = (color, tipo, titulo, der) => h('button', { type: 'button', class: 'bq-r bj-bq', style: `--c:${color}`, onclick: () => abrir() },
       h('i', { class: 'bj-bq-pto' }), h('span', {}, h('b', {}, titulo), h('small', {}, tipo)), der ? h('small', { class: 'bj-bq-der' }, der) : null);
     const filas = [
-      ...anotadas.map(x => fila(TIPOS[x.tipo]?.color, TIPOS[x.tipo]?.nombre === 'Salud' ? 'Salud' : TIPOS[x.tipo]?.nombre || '', x.titulo, x.importe ? plata(x.importe) : haceCuanto(x.cuando))),
+      ...anotadas.map(x => fila(TIPOS[x.tipo]?.color, `${TIPOS[x.tipo]?.nombre || ''}${x.origen === 'notificacion' ? ` · aviso de ${String(x.texto || '').split(':')[0]}` : ''}`, x.titulo, x.importe ? plata(x.importe) : haceCuanto(x.cuando))),
       ...archivos.map(a => fila('#B9A2E0', 'Archivo de la Bitácora', a.titulo, '')),
     ];
     const max = 5;
@@ -421,6 +441,8 @@ export default {
   acciones: {
     // anotar-ventana { texto, dictar, empezarDictando } → la ventanita Anotar (la usa la app de Android). Devuelve true si se anotó algo.
     'anotar-ventana': (datos, ctx) => ventanaAnotar(ctx, datos || {}),
+    // anotar-notificaciones { lista: [{ app, texto, cuando }] } → gastos/ingresos de las notificaciones, para confirmar. Devuelve cuántos.
+    'anotar-notificaciones': ({ lista = [] } = {}, ctx) => anotarNotificaciones(ctx, lista),
   },
 
   // Captura rápida (Buscar › Anotar esto, botón Anotar de Android): se ordena y se abre la lista en el Inicio.

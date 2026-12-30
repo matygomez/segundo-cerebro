@@ -82,3 +82,11 @@ export const pedirPermisoNotificaciones = () => llamar('pedirPermisoNotificacion
 export const abrirAjuste = (cual) => llamar('abrirAjuste', cual);
 export const probarNotificacion = () => llamar('probarNotificacion') || 'vieja';
 export const tomarCompartido = () => json(llamar('tomarCompartido'), null);
+
+// ── Gastos desde notificaciones (APK 7) ──
+// { permiso, apps: [{ paquete, nombre, elegida }] } o null si la app es vieja.
+export const notificacionesEstado = () => json(llamar('notificacionesEstado'), null);
+export const elegirAppNotificaciones = (paquete, si) => llamar('elegirAppNotificaciones', paquete, !!si);
+export const permisoLeerNotificaciones = () => llamar('permisoLeerNotificaciones');
+// Lo que llegó de las apps elegidas desde la última vez: [{ app, texto, cuando }] (Android las borra al darlas).
+export const tomarNotificaciones = () => json(llamar('tomarNotificaciones'), []) || [];

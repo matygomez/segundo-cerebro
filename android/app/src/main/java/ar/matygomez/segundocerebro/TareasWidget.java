@@ -15,6 +15,25 @@ import android.widget.RemoteViews;
 // Tocar una tarea abre una ventanita con su detalle y el botón Completar.
 public class TareasWidget extends AppWidgetProvider {
 
+    // ↻: actualiza sin abrir la app (SincronizarFondo). Mientras tanto el título dice "Actualizando…".
+    static final String ACCION_ACTUALIZAR = "ar.matygomez.segundocerebro.ACTUALIZAR_WIDGET";
+    static final String ACTUALIZANDO = "widget-actualizando";
+
+    @Override
+    public void onReceive(Context ctx, Intent intent) {
+        super.onReceive(ctx, intent);
+        if (ACCION_ACTUALIZAR.equals(intent.getAction())) {
+            Avisos.prefs(ctx).edit().putBoolean(ACTUALIZANDO, true).apply();
+            actualizarTodos(ctx);
+            SincronizarFondo.ahora(ctx);
+        }
+    }
+
+    @Override
+    public void onEnabled(Context ctx) {
+        SincronizarFondo.programar(ctx);
+    }
+
     // Listas: 'hoy' (hoy y vencidas), 'semana', 'todas' o 'area:<nombre>'. Modo: 'ampliado' o 'compacto'.
     static String lista(Context ctx, int id) {
         return opciones(ctx).getString("lista-" + id, "hoy");
@@ -50,6 +69,7 @@ public class TareasWidget extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context ctx, AppWidgetManager am, int[] ids) {
+        SincronizarFondo.programar(ctx);
         for (int id : ids) actualizar(ctx, am, id);
     }
 
@@ -62,7 +82,8 @@ public class TareasWidget extends AppWidgetProvider {
 
     static void actualizar(Context ctx, AppWidgetManager am, int id) {
         RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.widget_tareas);
-        v.setTextViewText(R.id.w_lista, nombreLista(lista(ctx, id)) + " ▾");
+        boolean actualizando = Avisos.prefs(ctx).getBoolean(ACTUALIZANDO, false);
+        v.setTextViewText(R.id.w_lista, nombreLista(lista(ctx, id)) + (actualizando ? " · actualizando…" : " ▾"));
 
         Intent servicio = new Intent(ctx, WidgetServicio.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
         servicio.setData(Uri.parse(servicio.toUri(Intent.URI_INTENT_SCHEME)));
@@ -78,7 +99,9 @@ public class TareasWidget extends AppWidgetProvider {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         v.setOnClickPendingIntent(R.id.w_lista, PendingIntent.getActivity(ctx, 6000 + id, opcionesLista,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
-        v.setOnClickPendingIntent(R.id.w_actualizar, Avisos.abrir(ctx, "actualizar"));
+        Intent refrescar = new Intent(ctx, TareasWidget.class).setAction(ACCION_ACTUALIZAR);
+        v.setOnClickPendingIntent(R.id.w_actualizar, PendingIntent.getBroadcast(ctx, 7000, refrescar,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         v.setOnClickPendingIntent(R.id.w_mas, Avisos.ventanita(ctx, "tarea"));
         v.setOnClickPendingIntent(R.id.w_anotar, Avisos.ventanita(ctx, "dictar"));
         v.setOnClickPendingIntent(R.id.w_logo, Avisos.abrir(ctx, "tareas"));

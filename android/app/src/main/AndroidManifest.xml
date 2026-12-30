@@ -75,6 +75,23 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tareas" />
         </receiver>
 
+        <!-- Lee las notificaciones de las apps que elijas (gastos e ingresos para confirmar). -->
+        <service
+            android:name=".NotificacionesEscucha"
+            android:exported="true"
+            android:label="Cerebro: gastos desde notificaciones"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Actualiza el widget en segundo plano (sin abrir la app). -->
+        <service
+            android:name=".SincronizarFondo"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <service
             android:name=".WidgetServicio"
             android:exported="false"
