@@ -115,7 +115,7 @@ const E = { grupo: '', ocupado: false, deAUna: false, editando: '' };
 
 // La lista "Para confirmar" (lo recién anotado arriba, después lo que espera y los archivos de la Bitácora).
 // Devuelve { nodo, pintar, cuenta }; se repinta sola cuando cambian los datos (cortar con apagar()).
-async function armarLista(ctx) {
+async function armarLista(ctx, { soloRecien = false } = {}) {
   cargarEstilos();
   const { h } = ctx;
   const col = ctx.datos('entradas');
@@ -198,6 +198,9 @@ async function armarLista(ctx) {
         ctx.aviso('Listo');
       } }, 'Guardar todo') : null,
     ] : []));
+
+    // En la ventanita del celular (widget, Compartir) solo se ve lo recién anotado.
+    if (soloRecien) { lista.replaceChildren(); deAUna.hidden = true; return; }
 
     // "Confirmar de a una": una sola cosa grande por vez, hasta dejarla en cero.
     if (E.deAUna) {
@@ -282,6 +285,59 @@ function cajaAnotar(ctx, anfitrion) {
   return caja;
 }
 
+// ── Ventanita "Anotar" (widget, botón del panel y Compartir de Android) ──
+// Escribís o dictás, se ordena y confirmás ahí mismo; lo que no confirmes queda para la lupa.
+// dictar: función de la app de Android (o null) que devuelve lo que entendió; empezarDictando: el micrófono del widget.
+// Devuelve true si se anotó algo.
+function ventanaAnotar(ctx, { texto: inicial = '', dictar = null, empezarDictando = false } = {}) {
+  cargarEstilos();
+  const { h } = ctx;
+  return new Promise((listo) => {
+    let anoto = false, L = null;
+    const texto = h('textarea', { class: 'bj-texto', rows: 3, placeholder: 'Un gasto, una tarea, algo de Axel, una idea…', 'aria-label': 'Anotar' });
+    texto.value = inicial;
+    const ordenar = h('button', { type: 'button', class: 'boton primario bj-ordenar-v' }, 'Ordenar');
+    const mic = dictar ? h('button', { type: 'button', class: 'boton bj-mic', 'aria-label': 'Dictar' }, ctx.icono('mic'), 'Dictar') : null;
+    const zona = h('div', { class: 'bj-v-res' });
+    const cerrarBtn = h('button', { type: 'button', class: 'boton bj-v-listo' }, 'Cerrar');
+    const dlg = h('dialog', { class: 'bj-ventana' },
+      h('div', { class: 'bj-v-cab' }, h('h2', {}, 'Anotar'), h('small', {}, 'La app lo separa sola. Lo que no guardes queda en la lupa.')),
+      h('div', { class: 'bj-caja' }, texto, h('div', { class: 'bj-fila' }, mic || h('span'), ordenar)),
+      zona, h('div', { class: 'bj-v-pie' }, cerrarBtn));
+    const terminar = () => { L?.apagar?.(); dlg.close(); };
+    dlg.addEventListener('close', () => { dlg.remove(); listo(anoto); });
+    cerrarBtn.onclick = terminar;
+    const escuchar = async () => {
+      if (!dictar) return;
+      mic.disabled = true; mic.lastChild.textContent = 'Escuchando…';
+      try {
+        const dicho = await dictar();
+        if (dicho === null) ctx.aviso('Este celular no tiene dictado por voz. Usá el micrófono del teclado.');
+        else if (dicho) texto.value = texto.value.trim() ? `${texto.value.trim()} ${dicho}` : dicho;
+      } finally { mic.disabled = false; mic.lastChild.textContent = 'Dictar'; }
+      if (texto.value.trim()) ordenar.click();   // dictado del widget: se ordena solo
+    };
+    if (mic) mic.onclick = escuchar;
+    ordenar.onclick = async () => {
+      const t = texto.value.trim();
+      if (!t || E.ocupado) return;
+      E.ocupado = true; ordenar.disabled = true; ordenar.textContent = 'Ordenando…';
+      try {
+        await ordenarTexto(ctx, t); anoto = true; texto.value = '';
+        L?.apagar?.();
+        L = await armarLista(ctx, { soloRecien: true });
+        zona.replaceChildren(L.nodo);
+        cerrarBtn.textContent = 'Listo';
+      } finally { E.ocupado = false; ordenar.disabled = false; ordenar.textContent = 'Ordenar'; }
+    };
+    document.body.append(dlg);
+    dlg.showModal();
+    if (empezarDictando && dictar) escuchar();
+    else if (inicial) ordenar.click();
+    else setTimeout(() => texto.focus(), 50);
+  });
+}
+
 // Si alguien entra a #/bandeja (enlace viejo, búsqueda), va al Inicio con la lista abierta.
 async function pantalla(contenedor, ctx) {
   try { sessionStorage.setItem('bandeja-abrir', '1'); } catch {}
@@ -360,6 +416,11 @@ export default {
       h('h4', {}, `Para confirmar · ${total}`, h('button', { type: 'button', onclick: () => abrir(true) }, 'Confirmar de a una ›')),
       ...filas.slice(0, max),
       filas.length > max ? h('button', { type: 'button', class: 'bj-bq-mas', onclick: () => abrir() }, `Ver las ${filas.length} ›`) : null));
+  },
+
+  acciones: {
+    // anotar-ventana { texto, dictar, empezarDictando } → la ventanita Anotar (la usa la app de Android). Devuelve true si se anotó algo.
+    'anotar-ventana': (datos, ctx) => ventanaAnotar(ctx, datos || {}),
   },
 
   // Captura rápida (Buscar › Anotar esto, botón Anotar de Android): se ordena y se abre la lista en el Inicio.

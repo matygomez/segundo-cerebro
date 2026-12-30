@@ -80,6 +80,7 @@ public class TareasWidget extends AppWidgetProvider {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         v.setOnClickPendingIntent(R.id.w_actualizar, Avisos.abrir(ctx, "actualizar"));
         v.setOnClickPendingIntent(R.id.w_mas, Avisos.ventanita(ctx, "tarea"));
+        v.setOnClickPendingIntent(R.id.w_anotar, Avisos.ventanita(ctx, "dictar"));
         v.setOnClickPendingIntent(R.id.w_logo, Avisos.abrir(ctx, "tareas"));
 
         am.updateAppWidget(id, v);

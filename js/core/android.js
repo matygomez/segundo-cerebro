@@ -16,9 +16,19 @@ export function versionAndroid() {
 
 // Android contesta llamando a window.__cerebroAndroid.token(respuesta).
 let esperando = null;
+let esperandoDictado = null;
 window.__cerebroAndroid = {
   token(r) { const p = esperando; esperando = null; p?.ok(r || {}); },
+  // Lo que entendió el dictado de Android ('' si cancelaste, null si el celular no tiene dictado).
+  dictado(t) { const ok = esperandoDictado; esperandoDictado = null; ok?.(t); },
 };
+
+// Dictado por voz de Android (APK 7+). Devuelve el texto, '' si cancelaste o null si no hay dictado.
+export const puedeDictar = () => typeof nativo()?.dictar === 'function';
+export function dictar() {
+  if (!puedeDictar()) return Promise.resolve(null);
+  return new Promise((ok) => { esperandoDictado = ok; nativo().dictar(); });
+}
 
 // Pide el permiso de Google con la cuenta del teléfono → { token, alcances } o { error }.
 export function pedirToken(alcances, cuenta, interactivo) {

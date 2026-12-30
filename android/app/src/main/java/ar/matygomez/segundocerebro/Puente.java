@@ -59,6 +59,12 @@ public class Puente {
         return permitido() ? act.ventana() : "";
     }
 
+    // Abre el dictado de Android; contesta con window.__cerebroAndroid.dictado(texto).
+    @JavascriptInterface
+    public void dictar() {
+        if (permitido()) act.runOnUiThread(act::dictar);
+    }
+
     @JavascriptInterface
     public void cerrarVentana(boolean guardado) {
         if (permitido()) act.runOnUiThread(() -> act.cerrarVentana(guardado));

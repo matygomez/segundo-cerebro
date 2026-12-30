@@ -37,7 +37,11 @@ export async function abrirVentana(cual) {
       if (hecho === 'abrir') { android.abrirEnApp(`abrir-tarea:${id}`); return; }
       guardado = !!hecho;
     }
-    else if (cual === 'anotar') {
+    else if ((cual === 'anotar' || cual === 'dictar') && await existeAccion('anotar-ventana')) {
+      // La Bandeja: escribís o dictás (el micrófono del widget empieza escuchando) y confirmás ahí mismo.
+      guardado = await pedir('anotar-ventana', { dictar: android.puedeDictar() ? android.dictar : null, empezarDictando: cual === 'dictar' });
+    }
+    else if (cual === 'anotar' || cual === 'dictar') {
       const r = await abrirFormulario({ titulo: 'Anotar', textoGuardar: 'Guardar', campos: [{ id: 'texto', etiqueta: 'Anotá algo', tipo: 'parrafo', requerido: true }] });
       const texto = String(r?.texto || '').trim();
       if (texto) { aviso(`Guardado en ${await capturar(texto)}`); guardado = true; }
@@ -104,6 +108,13 @@ async function atenderAccion() {
 async function recibirCompartido() {
   const d = android.tomarCompartido();
   if (!d) return;
+  // Texto o link sin archivos (un mensaje de WhatsApp, una página): se anota y se separa como en la lupa.
+  // Fotos y archivos siguen yendo a la Bitácora (Para revisar, que también cuenta en la lupa).
+  if (!(d.archivos || []).length && (d.texto || d.url) && await existeAccion('anotar-ventana')) {
+    const texto = [d.titulo, d.texto, d.url && !String(d.texto || '').includes(d.url) ? d.url : ''].filter(Boolean).join(' — ');
+    await pedir('anotar-ventana', { texto, dictar: android.puedeDictar() ? android.dictar : null });
+    return;
+  }
   const c = await caches.open('sc-compartido');
   const base = new URL('./__compartido/', location.href).href;
   const archivos = [];
