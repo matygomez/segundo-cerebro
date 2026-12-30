@@ -17,29 +17,21 @@ public class TareasWidget extends AppWidgetProvider {
 
     // ↻: actualiza sin abrir la app (SincronizarFondo). Mientras tanto gira una ruedita en su lugar.
     static final String ACCION_ACTUALIZAR = "ar.matygomez.segundocerebro.ACTUALIZAR_WIDGET";
-    static final String ACTUALIZANDO = "widget-girando-desde";   // cuándo se tocó ↻ (ms)
-    static final String ACCION_FIN_GIRAR = "ar.matygomez.segundocerebro.FIN_GIRAR_WIDGET";
-    static final long GIRA_MAX = 50_000;
+    static final String ACTUALIZANDO = "widget-girando-desde";   // cuándo se tocó ↻ (ms); se borra recién al terminar
+    static final String FALLO = "widget-fallo";                  // la última vuelta no terminó: ↻ en rojo
 
     static boolean girando(Context ctx) {
-        long desde = Avisos.prefs(ctx).getLong(ACTUALIZANDO, 0);
-        return desde > 0 && System.currentTimeMillis() - desde < GIRA_MAX;
+        return Avisos.prefs(ctx).getLong(ACTUALIZANDO, 0) > 0;
     }
 
     @Override
     public void onReceive(Context ctx, Intent intent) {
         super.onReceive(ctx, intent);
         if (ACCION_ACTUALIZAR.equals(intent.getAction())) {
-            Avisos.prefs(ctx).edit().putLong(ACTUALIZANDO, System.currentTimeMillis()).apply();
+            // La ruedita gira hasta que termine de verdad (o falle: entonces ↻ queda en rojo).
+            Avisos.prefs(ctx).edit().putLong(ACTUALIZANDO, System.currentTimeMillis()).remove(FALLO).apply();
             actualizarTodos(ctx);
             SincronizarFondo.ahora(ctx);
-            // Pase lo que pase, la ruedita deja de girar al minuto (se redibuja sola).
-            android.app.AlarmManager am = ctx.getSystemService(android.app.AlarmManager.class);
-            Intent fin = new Intent(ctx, TareasWidget.class).setAction(ACCION_FIN_GIRAR);
-            if (am != null) am.set(android.app.AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + GIRA_MAX + 1000,
-                    PendingIntent.getBroadcast(ctx, 7001, fin, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
-        } else if (ACCION_FIN_GIRAR.equals(intent.getAction())) {
-            actualizarTodos(ctx);
         }
     }
 
@@ -99,6 +91,7 @@ public class TareasWidget extends AppWidgetProvider {
         boolean actualizando = girando(ctx);
         v.setTextViewText(R.id.w_lista, nombreLista(lista(ctx, id)) + " ▾");
         v.setViewVisibility(R.id.w_actualizar, actualizando ? android.view.View.INVISIBLE : android.view.View.VISIBLE);
+        v.setImageViewResource(R.id.w_actualizar, Avisos.prefs(ctx).getBoolean(FALLO, false) ? R.drawable.ic_actualizar_error : R.drawable.ic_actualizar);
         v.setViewVisibility(R.id.w_girando, actualizando ? android.view.View.VISIBLE : android.view.View.GONE);
 
         Intent servicio = new Intent(ctx, WidgetServicio.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);

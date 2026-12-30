@@ -30,7 +30,9 @@ export async function abrirVentana(cual) {
     let ok = false;
     try {
       android.paso('trayendo del servidor');
-      await Promise.race([pasada(), esperar(25000)]);
+      // Si no llega a traer lo del servidor, falla (↻ queda en rojo): no se manda al widget algo viejo como si fuera nuevo.
+      const trajo = await Promise.race([pasada().then(() => true), esperar(40000).then(() => false)]);
+      if (!trajo) throw new Error('el servidor no respondió');
       android.paso('leyendo notificaciones');
       await procesarNotificaciones();
       android.paso('mandando las tareas al widget');
