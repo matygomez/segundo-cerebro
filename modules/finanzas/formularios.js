@@ -45,7 +45,7 @@ export function abrirMovimiento(ctx, m, d, tipo, mov = null, base = {}) {
     const filaVencidas = h('label', { class: 'fila-campo casilla' }, vencidas,
       h('span', { class: 'etiqueta-campo' }, 'Las cuotas vencidas ya están pagadas', h('br'),
         h('span', { class: 'nota' }, 'Solo las que vencieron hasta hoy. Las que vencen después siguen siendo deuda hasta que registres el pago.')));
-    const cat = esAjuste ? null : selectorCategoria(ctx, d, ['fijo', 'variable'], v.categoriaId || '');
+    const cat = esAjuste ? null : selectorCategoria(ctx, d, ['fijo', 'variable'], v.categoriaId || '', m);
     const actualizar = () => {
       const credito = medio.value.startsWith('t:');
       filaCuotas.hidden = !credito;
@@ -108,7 +108,7 @@ export function abrirMovimiento(ctx, m, d, tipo, mov = null, base = {}) {
     };
   } else if (tipo === 'ingreso') {
     const cuenta = selectCuentas(ctx, d, { valor: v.sinDescontar ? 'y:' : v.cuentaId ? `c:${v.cuentaId}` : '', yaHecho: esAjuste ? null : 'Ya sumado' });
-    const cat = esAjuste ? null : selectorCategoria(ctx, d, ['ingreso'], v.categoriaId || '');
+    const cat = esAjuste ? null : selectorCategoria(ctx, d, ['ingreso'], v.categoriaId || '', m);
     filas.push(campo(ctx, 'Entra a', cuenta, esAjuste ? null : '"Ya sumado" (al final de la lista) es para ingresos que cobraste antes: suman al mes pero no tocan ninguna cuenta.'),
       esAjuste ? h('p', { class: 'nota' }, 'Categoría: Ajuste sin detalle') : h('div', { class: 'fila-campo' }, h('span', { class: 'etiqueta-campo' }, 'Categoría'), cat.elemento));
     validar = () => {
@@ -351,7 +351,7 @@ export function abrirClasificar(ctx, m, d, ajuste) {
   importe._extra(h('button', { type: 'button', class: 'fz-imp-todo', title: 'Usar todo lo que falta', onclick: (e) => { e.preventDefault(); importe.value = queda; importe.dispatchEvent(new Event('input', { bubbles: true })); error.textContent = ''; } }, 'Todo'));
   const fecha = h('input', { type: 'date', value: ajuste.fecha });
   const descripcion = h('input', { type: 'text', placeholder: 'Opcional', autocomplete: 'off' });
-  const cat = selectorCategoria(ctx, d, tipo === 'ingreso' ? ['ingreso'] : ['fijo', 'variable'], '');
+  const cat = selectorCategoria(ctx, d, tipo === 'ingreso' ? ['ingreso'] : ['fijo', 'variable'], '', m);
   // Si la plata fue (o vino) de otra cuenta, la línea es una transferencia y no lleva categoría.
   let esTransf = false;
   const otra = selectCuentas(ctx, d, tipo === 'gasto' ? { creditos: true, pagarCredito: true } : {});

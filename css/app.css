@@ -319,6 +319,7 @@ dialog.hoja::backdrop { background: rgb(10 15 18 / 0.45); }
 .hoja-cabecera h2 { font-family: var(--fuente-titulo); font-size: 1.5rem; }
 .hoja-cabecera .boton-icono { border: 0; background: transparent; }
 .hoja-texto { margin-bottom: 1rem; }
+.hoja-entrada { width: 100%; margin: -0.4rem 0 1rem; }
 .hoja-botones { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
 
 .formulario-campos { display: grid; gap: 0.9rem; }

@@ -255,10 +255,12 @@ export function selectCuentas(ctx, d, { tipos = ['cuenta', 'reserva', 'inversion
 // Campo de categoría con buscador: se escribe y la lista se filtra.
 // ↑ ↓ para moverse, Enter o Tab para elegir, Esc para cerrar.
 // El botón ▾ (o tocar el campo) muestra la lista completa.
+// Con m (el modelo), si lo escrito no existe ofrece "+ Crear categoría «…»"
+// (variable o de ingreso; un fijo necesita presupuesto y se crea en Configuración).
 // Devuelve { elemento, valor(), fijar(id) }.
 const sinAcentos = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-export function selectorCategoria(ctx, d, tipos, valor = '') {
+export function selectorCategoria(ctx, d, tipos, valor = '', m = null) {
   const { h } = ctx;
   let actual = valor;
   let opciones = [];
@@ -269,9 +271,9 @@ export function selectorCategoria(ctx, d, tipos, valor = '') {
   const todas = [];
   for (const tp of tipos) {
     const cats = d.categoriasDe(tp);
-    const grupos = tp === 'fijo' ? [['familia', 'Familia'], ['personal', 'Personal']] : [[null, null]];
+    const grupos = tp === 'fijo' ? d.gruposFijos().map(g => [g.id, g.nombre]) : [[null, null]];
     for (const [clave, sub] of grupos) {
-      const lista = clave ? cats.filter(c => (c.grupoFijo === 'personal' ? 'personal' : 'familia') === clave) : cats;
+      const lista = clave ? cats.filter(c => d.grupoFijoDe(c) === clave) : cats;
       const grupo = sub ? `${TITULOS[tp]} · ${sub}` : TITULOS[tp];
       for (const c of lista) {
         todas.push({ id: c.id, grupo, texto: c.nombre, padre: '' });
@@ -288,7 +290,9 @@ export function selectorCategoria(ctx, d, tipos, valor = '') {
   const abrir = h('button', { type: 'button', class: 'fz-combo-abrir', 'aria-label': 'Ver todas las categorías', tabindex: '-1' }, ic('abajo'));
   const elemento = h('div', { class: 'fz-combo' }, input, abrir, lista);
 
-  const textoDe = (id) => (id ? d.nombreCategoria(id) : '');
+  const creadas = new Map();      // categorías creadas desde acá (d todavía no las tiene)
+  const textoDe = (id) => (id ? creadas.get(id) || d.nombreCategoria(id) : '');
+  const tipoNueva = tipos.includes('variable') ? 'variable' : tipos.includes('ingreso') ? 'ingreso' : '';
   input.value = textoDe(actual);
 
   function marcarTexto(texto, q) {
@@ -302,15 +306,17 @@ export function selectorCategoria(ctx, d, tipos, valor = '') {
     const q = todo ? '' : input.value.trim();
     const nq = sinAcentos(q);
     opciones = todas.filter(o => !nq || sinAcentos(`${o.padre} ${o.texto}`).includes(nq));
+    if (m && tipoNueva && q && !todas.some(o => sinAcentos(o.texto) === nq)) opciones.push({ nueva: q, grupo: '', texto: q, padre: '' });
     activa = Math.max(0, opciones.findIndex(o => o.id === actual && todo));
     const hijos = [];
     let grupo = '';
     opciones.forEach((o, i) => {
+      if (o.nueva) { hijos.push(h('div', { class: `fz-combo-op fz-combo-nueva${i === activa ? ' activa' : ''}`, role: 'option', 'data-i': i }, `+ Crear categoría «${o.nueva}»`)); return; }
       if (o.grupo !== grupo) { hijos.push(h('div', { class: 'fz-combo-grupo' }, o.grupo)); grupo = o.grupo; }
       hijos.push(h('div', { class: `fz-combo-op${i === activa ? ' activa' : ''}${o.padre ? ' sub' : ''}`, role: 'option', 'data-i': i },
         o.padre ? h('span', { class: 'nota' }, marcarTexto(o.padre, q), ' › ') : null, marcarTexto(o.texto, q)));
     });
-    if (!todas.length) hijos.push(h('p', { class: 'nota fz-combo-vacio' }, 'Todavía no hay categorías. Crealas desde Configurar Finanzas (⚙).'));
+    if (!todas.length && !opciones.length) hijos.push(h('p', { class: 'nota fz-combo-vacio' }, m && tipoNueva ? 'Todavía no hay categorías. Escribí un nombre para crear la primera.' : 'Todavía no hay categorías. Crealas desde Configurar Finanzas (⚙).'));
     else if (!opciones.length) hijos.push(h('p', { class: 'nota fz-combo-vacio' }, 'No hay categorías con ese nombre.'));
     poner(lista, hijos);
     lista.hidden = false;
@@ -322,9 +328,20 @@ export function selectorCategoria(ctx, d, tipos, valor = '') {
     lista.querySelectorAll('.fz-combo-op').forEach(o => o.classList.toggle('activa', Number(o.dataset.i) === activa));
     lista.querySelector('.activa')?.scrollIntoView({ block: 'nearest' });
   }
+  async function crearNueva(nombre) {
+    cerrar();
+    const id = await m.crear('categorias', { nombre, tipo: tipoNueva, padreId: '', archivada: false });
+    creadas.set(id, nombre);
+    todas.push({ id, grupo: tipoNueva === 'ingreso' ? 'Ingresos' : 'Gastos variables', texto: nombre, padre: '' });
+    actual = id;
+    input.value = nombre;
+    ctx.aviso(`Categoría "${nombre}" creada`);
+    elemento.dispatchEvent(new Event('input', { bubbles: true }));
+  }
   function elegir(i) {
     const o = opciones[i];
     if (!o) return false;
+    if (o.nueva) { crearNueva(o.nueva); return true; }
     actual = o.id;
     input.value = textoDe(o.id);
     cerrar();
@@ -346,7 +363,7 @@ export function selectorCategoria(ctx, d, tipos, valor = '') {
     if (e.key === 'ArrowDown') { e.preventDefault(); activa = Math.min(activa + 1, opciones.length - 1); marcar(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); activa = Math.max(activa - 1, 0); marcar(); }
     else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); elegir(activa); }
-    else if (e.key === 'Tab') { if (input.value.trim() && !actual) elegir(activa); else cerrar(); }
+    else if (e.key === 'Tab') { if (input.value.trim() && !actual && !opciones[activa]?.nueva) elegir(activa); else cerrar(); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cerrar(); }
   });
   input.addEventListener('blur', () => setTimeout(() => {

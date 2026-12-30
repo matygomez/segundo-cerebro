@@ -66,7 +66,7 @@ import { MODULOS } from '../modulos.js';
 import { coleccion } from './datos.js';
 import { visible } from './preferencias.js';
 import { abrirFormulario } from './formularios.js';
-import { aviso, confirmar, h, icono } from './ui.js';
+import { aviso, confirmar, conNuevo, h, icono, pedirNombre } from './ui.js';
 import { escuchar } from './eventos.js';
 import * as archivos from './archivos.js';
 import * as calendario from './calendario.js';
@@ -124,6 +124,9 @@ export function contexto(moduloId) {
     formulario: abrirFormulario,
     aviso,
     confirmar,
+    // Desplegable con "+ Nuevo…" al final y ventanita para escribir un nombre.
+    conNuevo,
+    pedirNombre,
     h,
     icono,
     navegar: (ruta) => { location.hash = '#/' + ruta.replace(/^#?\/?/, ''); },
