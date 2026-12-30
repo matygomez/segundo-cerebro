@@ -264,17 +264,29 @@ async function guardarSinOrdenar(ctx, t) {
 // con el mismo grupo. Si Gemini no anda, se deja como está y se reintenta la próxima vez (al abrir la app,
 // cuando vuelve internet o en el segundo plano de Android). Devuelve cuántos ordenó.
 let ordenando = null;
+const RECLAMO = 3 * 60_000;   // si otro equipo lo está ordenando hace menos de esto, se lo deja
 function ordenarPendientes(ctx) {
   if (ordenando) return ordenando;
   ordenando = (async () => {
     const col = ctx.datos('entradas');
     let n = 0;
     try {
-      const crudos = (await col.listar()).filter(x => x.estado === 'sin-ordenar').sort((a, b) => a.cuando - b.cuando);
+      const yo = `${navigator.userAgent.length}-${Math.random().toString(36).slice(2, 7)}`;
+      const crudos = (await col.listar()).filter(x => x.estado === 'sin-ordenar' && !(x.reclamo && Date.now() - x.reclamo < RECLAMO))
+        .sort((a, b) => a.cuando - b.cuando);
       if (!crudos.length || !(await ctx.pedir('gemini-hay-clave').catch(() => false))) return 0;
       for (const x of crudos) {
+        // Se marca "lo ordeno yo" antes de llamar a Gemini, así otro equipo abierto no lo duplica.
+        await col.actualizar(x.id, { reclamo: Date.now(), reclamoDe: yo });
+        if (x.origen === 'notificacion') {
+          // Llegó por notificación (Android lo subió sin ordenar): solo plata, y "Directo a Finanzas" si así se eligió.
+          try { await anotarNotificaciones(ctx, [{ app: x.app, texto: x.mensaje || x.texto, cuando: x.cuando, modo: x.modo, cuenta: x.cuenta }], { grupo: x.grupo }); }
+          catch (e) { console.warn('Bandeja: notificación', e); await col.actualizar(x.id, { reclamo: 0 }); break; }
+          await col.actualizar(x.id, { estado: 'ordenado' }); n++;
+          continue;
+        }
         let cosas;
-        try { cosas = await interpretar(ctx, x.texto); } catch (e) { console.warn('Bandeja: Gemini', e); break; }
+        try { cosas = await interpretar(ctx, x.texto); } catch (e) { console.warn('Bandeja: Gemini', e); await col.actualizar(x.id, { reclamo: 0 }); break; }
         if (!cosas.length) cosas = [{ tipo: 'nota', titulo: x.texto.slice(0, 80), nota: x.texto }];
         for (const c of cosas) await col.crear({ ...c, grupo: x.grupo, texto: x.texto, estado: 'pendiente', cuando: x.cuando });
         await col.actualizar(x.id, { estado: 'ordenado' });
@@ -288,13 +300,13 @@ function ordenarPendientes(ctx) {
 
 // Notificaciones de las apps elegidas (Android): cada una se ordena sola; si no es plata, no se anota.
 // Si Gemini no anda, queda como idea con el texto, para no perderla.
-async function anotarNotificaciones(ctx, lista = []) {
+async function anotarNotificaciones(ctx, lista = [], { grupo: grupoFijo = '' } = {}) {
   const col = ctx.datos('entradas');
   let n = 0;
   for (const x of lista) {
     const t = String(x?.texto || '').trim();
     if (!t) continue;
-    const grupo = `n${x.cuando || Date.now()}`, cuando = Number(x.cuando) || Date.now(), texto = `${x.app}: ${t}`;
+    const grupo = grupoFijo || `n${x.cuando || Date.now()}`, cuando = Number(x.cuando) || Date.now(), texto = `${x.app}: ${t}`;
     try {
       if (!(await ctx.pedir('gemini-hay-clave').catch(() => false))) throw new Error('sin clave');
       // "Directo a Finanzas" (elegido por app en Configuración): se pasan las categorías para que Gemini elija una.
@@ -314,7 +326,8 @@ async function anotarNotificaciones(ctx, lista = []) {
         }
         await col.crear({ ...c, grupo, texto, origen: 'notificacion', estado, cuando }); n++;
       }
-    } catch {
+    } catch (e) {
+      if (grupoFijo) throw e;   // ya está guardada sin ordenar: se reintenta después
       await col.crear({ tipo: 'nota', titulo: texto.slice(0, 80), nota: texto, grupo, texto, origen: 'notificacion', estado: 'pendiente', cuando }); n++;
     }
   }
@@ -462,6 +475,9 @@ export default {
     addEventListener('online', () => ordenarPendientes(ctx).catch(() => {}));
     ctx.alCambiarDatos?.(contar);
     ctx.alCambiarDatosDe?.('bitacora', contar);
+    // Llegó algo sin ordenar (del celular, de una notificación): este equipo lo ordena si está abierto.
+    let espera = 0;
+    ctx.alCambiarDatos?.(() => { clearTimeout(espera); espera = setTimeout(() => ordenarPendientes(ctx).catch(() => {}), 1500); });
   },
 
   // Buscar sin escribir nada: arriba, lo que falta confirmar. Tocar algo abre la lista completa al costado del Inicio.

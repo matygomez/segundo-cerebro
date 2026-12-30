@@ -101,3 +101,5 @@ export const puedeOrdenarEnFondo = () => typeof nativo()?.ordenarEnFondo === 'fu
 export const ordenarEnFondo = () => llamar('ordenarEnFondo');
 export const paso = (que) => llamar('paso', que);
 export const fondoUltima = () => json(llamar('fondoUltima'), null);
+// Sesión del servidor para que Android actualice el widget solo, sin cargar la app (APK 9).
+export const guardarSesion = (datos) => llamar('guardarSesion', JSON.stringify(datos));

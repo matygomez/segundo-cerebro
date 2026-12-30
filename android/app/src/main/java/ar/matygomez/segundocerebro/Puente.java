@@ -86,6 +86,12 @@ public class Puente {
         if (permitido()) SincronizarFondo.elegirCada(act.getApplicationContext(), minutos);
     }
 
+    // La web pasa la sesión del servidor para que el segundo plano actualice el widget sin cargar la app.
+    @JavascriptInterface
+    public void guardarSesion(String json) {
+        if (permitido() && act instanceof MainActivity) SincronizarFondo.guardarSesion(act.getApplicationContext(), json);
+    }
+
     // Ordenar lo anotado en segundo plano (sin ruedita): la ventanita Anotar se cierra al toque.
     @JavascriptInterface
     public void ordenarEnFondo() {

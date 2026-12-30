@@ -134,6 +134,16 @@ public class NotificacionesEscucha extends NotificationListenerService {
         } catch (JSONException ex) { /* nada */ }
     }
 
+    // No se pudieron subir: vuelven adelante de la cola.
+    static synchronized void devolver(Context ctx, JSONArray items) {
+        SharedPreferences p = prefs(ctx);
+        try {
+            JSONArray cola = new JSONArray(p.getString(COLA, "[]"));
+            for (int i = 0; i < cola.length(); i++) items.put(cola.get(i));
+            p.edit().putString(COLA, items.toString()).apply();
+        } catch (JSONException ex) { /* nada */ }
+    }
+
     // Devuelve la cola y la vacía (la web ya la guardó para confirmar).
     static synchronized String tomar(Context ctx) {
         SharedPreferences p = prefs(ctx);

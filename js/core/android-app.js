@@ -8,7 +8,8 @@
 import * as android from './android.js';
 import { pedir, capturar, existeAccion } from './registro.js';
 import { sincronizar } from './sincronizacion.js';
-import { pasada } from './servidor.js';
+import { pasada, usuario } from './servidor.js';
+import { FIREBASE } from './firebase-config.js';
 import { escuchar } from './eventos.js';
 import { abrirFormulario } from './formularios.js';
 import { h, aviso } from './ui.js';
@@ -63,8 +64,8 @@ export async function abrirVentana(cual) {
     else if ((cual === 'anotar' || cual === 'dictar') && await existeAccion('anotar-ventana')) {
       // La Bandeja: escribís o dictás (el micrófono del widget empieza escuchando) y se guarda al toque.
       guardado = await pedir('anotar-ventana', { dictar: android.puedeDictar() ? android.dictar : null, empezarDictando: cual === 'dictar' });
-      // Ordenar con Gemini y subir lo hace el segundo plano: la ventanita se cierra sin esperar.
-      if (guardado && android.puedeOrdenarEnFondo()) { android.ordenarEnFondo(); android.cerrarVentana(true); return; }
+      // Se sube ya (un par de segundos) y se cierra: lo ordena con Gemini el primer equipo con la app abierta.
+      if (guardado) { await Promise.race([pasada(), esperar(6000)]).catch(() => {}); android.cerrarVentana(true); return; }
     }
     else if (cual === 'anotar' || cual === 'dictar') {
       const r = await abrirFormulario({ titulo: 'Anotar', textoGuardar: 'Guardar', campos: [{ id: 'texto', etiqueta: 'Anotá algo', tipo: 'parrafo', requerido: true }] });
@@ -172,6 +173,8 @@ export function iniciarAndroid() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { atenderAccion(); procesarNotificaciones().catch(() => {}); } });
   programarEnvio();
   atenderAccion();
+  // Android actualiza el widget solo hablando directo con el servidor: necesita tu sesión (no la contraseña).
+  usuario().then((u) => { if (u?.refreshToken) android.guardarSesion({ uid: u.uid, refresh: u.refreshToken, apiKey: FIREBASE.apiKey, proyecto: FIREBASE.projectId }); }).catch(() => {});
   procesarNotificaciones().catch(e => console.warn('Notificaciones:', e));
 }
 
