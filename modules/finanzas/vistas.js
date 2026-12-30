@@ -223,8 +223,8 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
     return falta ? h('span', { class: 'num neg' }, `Falta ${plata(falta)}`) : h('span', { class: 'num pos' }, 'Todo pagado');
   };
 
-  // Gastos fijos separados en Familia y Personal (solo los grupos que tienen algo).
-  const porGrupoFijo = (fijos) => [['Familia', fijos.filter(f => f.grupo === 'familia')], ['Personal', fijos.filter(f => f.grupo === 'personal')]].filter(([, l]) => l.length);
+  // Gastos fijos separados por grupo (Familia, Personal, Paula… los que tengas; solo los que tienen algo).
+  const porGrupoFijo = (fijos) => d.gruposFijos().map(g => [g.nombre, fijos.filter(f => f.grupo === g.id)]).filter(([, l]) => l.length);
 
   const invConSaldo = () => d.cuentasActivas('inversion').filter(c => d.inversionDelMes(c, mesVista).actual !== 0);
 

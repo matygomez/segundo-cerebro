@@ -377,6 +377,7 @@ dialog.fz-calc-hoja { max-width: 22rem; }
 .fz-combo-op { padding: 0.5rem 0.6rem; border-radius: 7px; cursor: pointer; }
 .fz-combo-op.sub { padding-left: 1rem; }
 .fz-combo-op.activa, .fz-combo-op:hover { background: var(--laton-fondo); }
+.fz-combo-nueva { color: var(--laton); font-weight: 600; border-top: 1px solid var(--linea); margin-top: 0.2rem; }
 .fz-combo-op mark { background: color-mix(in srgb, var(--laton) 30%, transparent); color: inherit; border-radius: 2px; }
 .fz-combo-vacio { padding: 0.6rem; }
 

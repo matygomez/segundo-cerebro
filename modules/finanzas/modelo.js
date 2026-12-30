@@ -25,6 +25,8 @@
 //   ajustes     { clave: 'panel', columnas: [[...], [...], [...]] (PC), celular: [...], orden: [...] (versión vieja) }
 //               { clave: 'credito-reparto', meses: { 'AAAA-MM': monto } }
 //               { clave: 'clasificacion', cats: { idCategoria: 'nec' | 'gus' } }  (regla 50/30/20)
+//               { clave: 'grupos-fijos', lista: [{ id, nombre }] }  grupos de los gastos fijos (0.66;
+//                 sin guardar = Familia y Personal). La categoría fija guarda su id en grupoFijo.
 //               (cuánto del vencimiento de ese mes se paga con la plata de ese mes
 //                y no con la del mes anterior)
 //
@@ -35,6 +37,8 @@ export const AJUSTE = 'ajuste';   // categoría virtual "Ajuste sin detalle"
 
 // Cuadros del panel y cómo se acomodan la primera vez.
 export const CUADROS_PANEL = { cuentas: 'Cuentas', fijos: 'Gastos fijos', credito: 'Crédito', variables: 'Gastos variables', inversiones: 'Inversiones', prestamos: 'Préstamos' };
+// Grupos de gastos fijos hasta que el usuario cambie la lista (0.66).
+export const GRUPOS_FIJOS_INICIALES = [{ id: 'familia', nombre: 'Familia' }, { id: 'personal', nombre: 'Personal' }];
 export const COLUMNAS_INICIALES = [['cuentas', 'credito'], ['fijos', 'variables'], ['inversiones', 'prestamos']];
 
 // ── Fechas y formato ────────────────────────────────────────
@@ -124,6 +128,24 @@ export function crearModelo(ctx) {
       const existente = (await col.ajustes.listar()).find(a => a.clave === 'clasificacion');
       if (existente) return col.ajustes.actualizar(existente.id, { cats });
       return col.ajustes.crear({ clave: 'clasificacion', cats });
+    },
+
+    // Suma un grupo de gastos fijos y devuelve su id (lee lo guardado, no lo que se mostró).
+    async agregarGrupoFijo(nombre) {
+      const existente = (await col.ajustes.listar()).find(a => a.clave === 'grupos-fijos');
+      const lista = existente?.lista?.length ? [...existente.lista] : GRUPOS_FIJOS_INICIALES.map(g => ({ ...g }));
+      const id = 'g' + Date.now().toString(36);
+      lista.push({ id, nombre });
+      if (existente) await col.ajustes.actualizar(existente.id, { lista });
+      else await col.ajustes.crear({ clave: 'grupos-fijos', lista });
+      return id;
+    },
+
+    // Grupos de los gastos fijos (lista entera, en orden).
+    async guardarGruposFijos(lista) {
+      const existente = (await col.ajustes.listar()).find(a => a.clave === 'grupos-fijos');
+      if (existente) return col.ajustes.actualizar(existente.id, { lista });
+      return col.ajustes.crear({ clave: 'grupos-fijos', lista });
     },
 
     // cambios: { columnas: [[…],[…],[…]] } para la PC y/o { celular: […] } para el celular.
@@ -255,6 +277,16 @@ export class Datos {
     const lista = base.filter(k => CUADROS_PANEL[k] && !vistos.has(k) && vistos.add(k));
     for (const k of Object.keys(CUADROS_PANEL)) if (!vistos.has(k)) lista.push(k);
     return lista;
+  }
+  // Grupos de gastos fijos. Sin guardar: los dos de siempre.
+  gruposFijos() {
+    const l = this.ajustes.find(a => a.clave === 'grupos-fijos')?.lista;
+    return Array.isArray(l) && l.length ? l : GRUPOS_FIJOS_INICIALES;
+  }
+  // Grupo de una categoría fija; si el suyo ya no existe (o nunca tuvo), cae en el primero.
+  grupoFijoDe(cat) {
+    const l = this.gruposFijos();
+    return l.some(g => g.id === cat?.grupoFijo) ? cat.grupoFijo : l[0].id;
   }
   repartos() { return this.ajustes.find(a => a.clave === 'credito-reparto')?.meses || {}; }
 
@@ -495,7 +527,7 @@ export class Datos {
       const cerrado = (cat.cerrados || []).includes(mes);
       const presupuesto = cerrado ? Math.min(normal, gastado) : normal;
       return {
-        cat, grupo: cat.grupoFijo === 'personal' ? 'personal' : 'familia', presupuesto, normal, cerrado, gastado,
+        cat, grupo: this.grupoFijoDe(cat), presupuesto, normal, cerrado, gastado,
         falta: redondear(Math.max(0, presupuesto - gastado)),
         excedido: normal > 0 && gastado > normal ? redondear(gastado - normal) : 0,
       };

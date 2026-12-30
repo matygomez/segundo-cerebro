@@ -191,6 +191,7 @@ export function abrirEditor(ctx, m, d, tarea = null, base = {}, opciones = {}) {
   const valorInicio = () => !ocultar.checked || !fecha.value ? ''
     : t.inicio && fecha.value === t.fecha && t.inicio <= fecha.value ? t.inicio : fecha.value;
 
+  const NUEVA = '@nueva';
   // ── Ubicación: proyecto y sección aparecen solo si hay (las subtareas siguen a su madre) ──
   const area = h('select', {});
   const proyecto = h('select', {});
@@ -212,14 +213,44 @@ export function abrirEditor(ctx, m, d, tarea = null, base = {}, opciones = {}) {
       .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0))
       .flatMap(p => [opcion(p.id, ruta ? `${ruta} › ${p.nombre}` : p.nombre, proyectoId), ...arbol(p.id, ruta ? `${ruta} › ${p.nombre}` : p.nombre)]);
     poner(proyecto, opcion('', 'Sin carpeta', proyectoId), arbol('', ''));
-    filaProyecto.hidden = !areaId || !proys.length;
+    // "+ Nueva…" al final: se crea sin salir de la tarea (0.66).
+    area.append(opcion(NUEVA, '+ Nueva área…', areaId));
+    proyecto.append(opcion(NUEVA, '+ Nueva carpeta…', proyectoId));
+    filaProyecto.hidden = !areaId;
     const secs = d.secciones.filter(s => s.proyectoId === proyectoId && (!s.archivada || s.id === seccionId));
     poner(seccion, opcion('', 'Ninguna', seccionId), secs.map(s => opcion(s.id, s.nombre, seccionId)));
     filaSeccion.hidden = filaProyecto.hidden || !proyectoId || !secs.length;
   }
   llenarUbicacion(t.areaId, t.proyectoId, t.seccionId);
-  area.addEventListener('change', () => llenarUbicacion(area.value, '', ''));
-  proyecto.addEventListener('change', () => llenarUbicacion(area.value, proyecto.value, ''));
+  let areaAntes = t.areaId || '', proyAntes = t.proyectoId || '';
+  area.addEventListener('change', async () => {
+    if (area.value === NUEVA) {
+      area.value = areaAntes;
+      const n = await ctx.pedirNombre('Nombre del área nueva', { placeholder: 'Ej.: Casa' });
+      if (!n) return;
+      const id = await m.crearArea(n);
+      d.areas.push({ id, nombre: n, archivada: false });
+      llenarUbicacion(id, '', '');
+      areaAntes = id; proyAntes = '';
+      return;
+    }
+    areaAntes = area.value; proyAntes = '';
+    llenarUbicacion(area.value, '', '');
+  });
+  proyecto.addEventListener('change', async () => {
+    if (proyecto.value === NUEVA) {
+      proyecto.value = proyAntes;
+      const n = await ctx.pedirNombre('Nombre de la carpeta nueva', { placeholder: 'Ej.: Mudanza' });
+      if (!n) return;
+      const id = await m.crearProyecto(area.value, n);
+      d.proyectos.push({ id, nombre: n, areaId: area.value, archivado: false, padreId: '' });
+      llenarUbicacion(area.value, id, '');
+      proyAntes = id;
+      return;
+    }
+    proyAntes = proyecto.value;
+    llenarUbicacion(area.value, proyecto.value, '');
+  });
   if (t.padreId) { filaArea.hidden = true; filaProyecto.hidden = true; filaSeccion.hidden = true; }
 
   // ── Adjuntos: las imágenes se ven como miniaturas; el resto como enlace ──

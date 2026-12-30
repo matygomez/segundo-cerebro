@@ -155,6 +155,25 @@ async function guardarConfig(ctx, cambios) {
   if (S.cfgId) await ctx.datos('config').actualizar(S.cfgId, cambios);
   else S.cfgId = await ctx.datos('config').crear({ ...S.cfg, ...cambios });
 }
+// Salud de Axel: tipos propios (0.66, Configuración › Familia o "+ Otro tipo…").
+// Se comportan como un turno mientras no llegó la fecha y como una visita después.
+const TIPOS_SALUD = [['control', 'Control'], ['turno', 'Turno'], ['vacuna', 'Vacuna'], ['visita', 'Visita médica'], ['medida', 'Peso y altura']];
+const tiposPropios = () => S.cfg.tiposSalud || [];
+const esPropio = (t) => tiposPropios().some(x => x.id === t);
+const nombreTipo = (t) => tiposPropios().find(x => x.id === t)?.nombre || t;
+const como = (t, lista) => lista.includes(t) || (esPropio(t) && (lista.includes('turno') || lista.includes('visita')));
+async function nuevoTipoSalud(ctx) {
+  const n = await ctx.pedirNombre('Nombre del tipo nuevo', { placeholder: 'Ej.: dentista, estudio' });
+  if (!n) return null;
+  const ya = tiposPropios().find(x => x.nombre.toLowerCase() === n.toLowerCase());
+  if (ya) return ya.id;
+  const id = 'p' + Date.now().toString(36);
+  await guardarConfig(ctx, { tiposSalud: [...tiposPropios(), { id, nombre: n }] });
+  return id;
+}
+// Ficha: datos propios además de los fijos (se guardan en salud['x:<nombre>']).
+const FICHA = [['pediatra', 'Pediatra'], ['telPediatra', 'Teléfono del pediatra'], ['obra', 'Obra social'], ['afiliado', 'N.º de afiliado'], ['sangre', 'Grupo sanguíneo'], ['alergias', 'Alergias'], ['notas', 'Notas']];
+const camposFicha = () => [...FICHA, ...(S.cfg.camposFicha || []).map(n => [`x:${n}`, n, true])];
 const fichaDe = (fecha) => S.dias.find(x => x.fecha === fecha) || null;
 async function guardarDia(ctx, fecha, cambios) {
   const s = fichaDe(fecha);
@@ -282,8 +301,8 @@ function tareasDeFamilia() {
     }
   }
   // Salud de Axel: los controles y vacunas que vienen, el día que tocan.
-  for (const x of S.salud.filter(x => ['control', 'vacuna', 'turno'].includes(x.tipo) && x.fecha && x.fecha >= hoy)) {
-    out.push({ clave: `familia:salud:${x.id}`, titulo: `${bebe()}: ${x.titulo || x.tipo}${x.medico ? ` (${x.medico})` : ''}`, fecha: x.fecha, hora: x.hora || '', duracion: 60, notas: x.nota || '' });
+  for (const x of S.salud.filter(x => como(x.tipo, ['control', 'vacuna', 'turno']) && x.fecha && x.fecha >= hoy)) {
+    out.push({ clave: `familia:salud:${x.id}`, titulo: `${bebe()}: ${x.titulo || nombreTipo(x.tipo)}${x.medico ? ` (${x.medico})` : ''}`, fecha: x.fecha, hora: x.hora || '', duracion: 60, notas: x.nota || '' });
   }
   // Cada tarea queda oculta hasta su día (como "Ocultar hasta ese día").
   return out.map(t => ({ ...t, inicio: t.fecha }));
@@ -634,8 +653,14 @@ function editarComida(ctx, r) {
     abrirDetalle(ctx, r ? 'Editar plato' : 'Nuevo plato', [
       h('label', { class: 'fa-campo' }, h('small', {}, 'Nombre'), h('input', { class: 'fa-in', value: x.n, placeholder: x.tipo === 'guarnicion' ? 'Ej.: puré' : x.tipo === 'desayuno' ? 'Ej.: tostadas con queso' : 'Ej.: milanesas', oninput: (e) => { x.n = e.target.value; } })),
       h('label', { class: 'fa-campo' }, h('small', {}, 'Tipo'), h('span', { class: 'seg-vis fa-seg' }, [['principal', 'Principal'], ['guarnicion', 'Guarnición'], ['desayuno', 'Desayuno o merienda'], ['bebida', 'Bebida']].map(([v, t]) => h('button', { type: 'button', class: x.tipo === v ? 'activo' : '', onclick: () => { x.tipo = v; pintar(); } }, t)))),
-      h('label', { class: 'fa-campo' }, h('small', {}, 'Categoría'), h('select', { class: 'fa-in', onchange: (e) => { x.cat = e.target.value; } },
-        h('option', { value: '' }, 'Sin categoría'), (S.cfg.categorias[x.tipo] || []).map(c => h('option', { value: c, selected: x.cat === c }, c)))),
+      h('label', { class: 'fa-campo' }, h('small', {}, 'Categoría'), ctx.conNuevo(h('select', { class: 'fa-in', onchange: (e) => { x.cat = e.target.value; } },
+        h('option', { value: '' }, 'Sin categoría'), (S.cfg.categorias[x.tipo] || []).map(c => h('option', { value: c, selected: x.cat === c }, c))),
+      // Categoría nueva sin salir del plato: se suma a la lista de Configuración › Familia.
+      { texto: '+ Nueva categoría…', titulo: 'Nombre de la categoría nueva', placeholder: 'Ej.: pastas', crear: async (n) => {
+        const lista = S.cfg.categorias[x.tipo] || [];
+        if (!lista.includes(n)) await guardarConfig(ctx, { categorias: { ...S.cfg.categorias, [x.tipo]: [...lista, n] } });
+        return n;
+      } })),
       x.tipo === 'principal' ? h('label', { class: 'fa-campo' }, h('small', {}, 'Para'), h('span', { class: 'seg-vis fa-seg' }, [['m', 'Almuerzo'], ['n', 'Cena'], ['a', 'Cualquiera']].map(([v, t]) => h('button', { type: 'button', class: x.momento === v ? 'activo' : '', onclick: () => { x.momento = v; pintar(); } }, t)))) : null,
       x.tipo === 'principal' ? h('label', { class: 'fa-check' }, h('input', { type: 'checkbox', checked: !!x.comodin, onchange: (e) => { x.comodin = e.target.checked; } }), 'Comodín: fácil y rápido para días complicados') : null,
       x.tipo === 'bebida' ? null : h('h4', { class: 'fa-h4' }, 'Lo que hay que hacer antes'),
@@ -754,14 +779,15 @@ function vistaSalud(ctx) {
   const hoy = hoyISO();
   const Sd = S.cfg.salud || {};
   const pFicha = M.panel({ titulo: 'Ficha', sub: 'Lo que hay que tener a mano', enlace: { texto: 'Editar', alTocar: () => editarFicha(ctx) }, ancho: 3, alto: 2,
-    cuerpo: [['Pediatra', [Sd.pediatra, Sd.telPediatra].filter(Boolean).join(' · ')], ['Obra social', [Sd.obra, Sd.afiliado].filter(Boolean).join(' · ')], ['Grupo sanguíneo', Sd.sangre], ['Alergias', Sd.alergias], ['Notas', Sd.notas]]
+    cuerpo: [['Pediatra', [Sd.pediatra, Sd.telPediatra].filter(Boolean).join(' · ')], ['Obra social', [Sd.obra, Sd.afiliado].filter(Boolean).join(' · ')], ['Grupo sanguíneo', Sd.sangre], ['Alergias', Sd.alergias], ['Notas', Sd.notas],
+      ...(S.cfg.camposFicha || []).map(n => [n, Sd[`x:${n}`]])]
       .map(([t, v]) => fila(h, { tit: v || '—', sub: t, clase: 'chica' })) });
-  const futuros = S.salud.filter(x => ['control', 'vacuna', 'turno'].includes(x.tipo) && x.fecha >= hoy).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const futuros = S.salud.filter(x => como(x.tipo, ['control', 'vacuna', 'turno']) && x.fecha >= hoy).sort((a, b) => a.fecha.localeCompare(b.fecha));
   const pProx = M.panel({ titulo: 'Lo que viene', sub: 'Controles, vacunas y turnos: te llegan a Tareas el día que tocan', enlace: { texto: '+ Agendar', alTocar: () => editarSalud(ctx, null, 'control') }, ancho: 3, alto: 2,
-    cuerpo: futuros.length ? futuros.map(x => fila(h, { tit: x.titulo || x.tipo, sub: `${fechaLarga(x.fecha)}${x.hora ? ` · ${corta(x.hora)}` : ''}`, der: tag(h, x.tipo, x.tipo === 'vacuna' ? 'v' : 'a'), alTocar: () => editarSalud(ctx, x), clase: 'chica' })) : [nota(h, 'Nada agendado.')] });
-  const visitas = S.salud.filter(x => x.tipo === 'visita' || x.tipo === 'nota' || (x.tipo === 'control' && x.fecha < hoy)).sort((a, b) => b.fecha.localeCompare(a.fecha));
+    cuerpo: futuros.length ? futuros.map(x => fila(h, { tit: x.titulo || nombreTipo(x.tipo), sub: `${fechaLarga(x.fecha)}${x.hora ? ` · ${corta(x.hora)}` : ''}`, der: tag(h, nombreTipo(x.tipo), x.tipo === 'vacuna' ? 'v' : 'a'), alTocar: () => editarSalud(ctx, x), clase: 'chica' })) : [nota(h, 'Nada agendado.')] });
+  const visitas = S.salud.filter(x => x.tipo === 'visita' || x.tipo === 'nota' || ((x.tipo === 'control' || esPropio(x.tipo)) && x.fecha < hoy)).sort((a, b) => b.fecha.localeCompare(a.fecha));
   const pVis = M.panel({ titulo: 'Visitas médicas', sub: 'Qué pasó, qué dijo el médico y qué indicó', enlace: { texto: '+ Visita', alTocar: () => editarSalud(ctx, null, 'visita') }, ancho: 6, alto: 2,
-    cuerpo: visitas.length ? visitas.map(x => fila(h, { tit: `${x.motivo || x.titulo || 'Consulta'}${x.medico ? ` · ${x.medico}` : ''}`, sub: [fechaLarga(x.fecha), x.dijo || x.nota, x.indicaciones, x.remedios ? `Remedios: ${x.remedios}` : ''].filter(Boolean).join(' · '), alTocar: () => editarSalud(ctx, x), clase: 'chica' }))
+    cuerpo: visitas.length ? visitas.map(x => fila(h, { tit: `${x.motivo || x.titulo || (esPropio(x.tipo) ? nombreTipo(x.tipo) : 'Consulta')}${x.medico ? ` · ${x.medico}` : ''}`, sub: [fechaLarga(x.fecha), x.dijo || x.nota, x.indicaciones, x.remedios ? `Remedios: ${x.remedios}` : ''].filter(Boolean).join(' · '), alTocar: () => editarSalud(ctx, x), clase: 'chica' }))
       : [nota(h, 'Anotá cada consulta: guardia, pediatra, especialista.')] });
   const vacunas = S.salud.filter(x => x.tipo === 'vacuna' && x.fecha < hoy).sort((a, b) => b.fecha.localeCompare(a.fecha));
   const pVac = M.panel({ titulo: 'Vacunas aplicadas', enlace: { texto: '+ Vacuna', alTocar: () => editarSalud(ctx, null, 'vacuna') }, ancho: 3, alto: 2,
@@ -815,30 +841,42 @@ function editarPersona(ctx, i) {
 function editarFicha(ctx) {
   const { h } = ctx;
   const Sd = { ...(S.cfg.salud || {}) };
-  const campos = [['pediatra', 'Pediatra'], ['telPediatra', 'Teléfono del pediatra'], ['obra', 'Obra social'], ['afiliado', 'N.º de afiliado'], ['sangre', 'Grupo sanguíneo'], ['alergias', 'Alergias'], ['notas', 'Notas']];
-  const ins = Object.fromEntries(campos.map(([k]) => [k, h('input', { class: 'fa-in', value: Sd[k] || '' })]));
-  abrirDetalle(ctx, `Salud de ${bebe()}`, [...campos.map(([k, t]) => h('label', { class: 'fa-campo' }, h('small', {}, t), ins[k])),
-    h('div', { class: 'fa-botones' }, h('span'), h('button', { type: 'button', class: 'boton primario', onclick: async () => {
-      await guardarConfig(ctx, { salud: Object.fromEntries(campos.map(([k]) => [k, ins[k].value.trim()])) }); det?.cerrar(); repintar();
-    } }, 'Guardar'))]);
+  let propios = [...(S.cfg.camposFicha || [])];
+  const pintar = () => {
+    const campos = [...FICHA, ...propios.map(n => [`x:${n}`, n, true])];
+    const fila = ([k, t, propio]) => h('label', { class: 'fa-campo' }, h('small', {}, t,
+      propio ? h('button', { type: 'button', class: 'fa-quitar fa-quitar-chico', 'aria-label': `Sacar ${t}`, onclick: (e) => { e.preventDefault(); propios = propios.filter(n => n !== t); delete Sd[k]; pintar(); } }, '×') : null),
+      h('input', { class: 'fa-in', value: Sd[k] || '', oninput: (e) => { Sd[k] = e.target.value; } }));
+    abrirDetalle(ctx, `Salud de ${bebe()}`, [...campos.map(fila),
+      // Dato nuevo sin salir de la ficha (ej. dentista, oculista).
+      h('button', { type: 'button', class: 'fa-mas', onclick: async () => {
+        const n = await ctx.pedirNombre('Nombre del dato nuevo', { placeholder: 'Ej.: dentista' });
+        if (n && !propios.includes(n) && !FICHA.some(([, t]) => t === n)) { propios.push(n); pintar(); }
+      } }, '+ Otro dato'),
+      h('div', { class: 'fa-botones' }, h('span'), h('button', { type: 'button', class: 'boton primario', onclick: async () => {
+        await guardarConfig(ctx, { camposFicha: propios, salud: Object.fromEntries(campos.map(([k]) => [k, String(Sd[k] || '').trim()])) }); det?.cerrar(); repintar();
+      } }, 'Guardar'))]);
+  };
+  pintar();
 }
 
 function editarSalud(ctx, x, tipoNuevo = 'control') {
   const { h } = ctx;
   const v = x ? { ...x, tipo: x.tipo === 'nota' ? 'visita' : x.tipo } : { tipo: tipoNuevo, fecha: hoyISO(), hora: '', titulo: '', medico: '', motivo: '', dijo: '', indicaciones: '', remedios: '', peso: '', altura: '', nota: '' };
-  const TIPOS = [['control', 'Control'], ['turno', 'Turno'], ['vacuna', 'Vacuna'], ['visita', 'Visita médica'], ['medida', 'Peso y altura']];
   const campo = (et, k, ph = '', tipo = 'input') => h('label', { class: 'fa-campo' }, h('small', {}, et), h(tipo, { class: 'fa-in', value: tipo === 'input' ? v[k] || '' : null, rows: tipo === 'textarea' ? 2 : null, placeholder: ph, oninput: (e) => { v[k] = e.target.value; } }, tipo === 'textarea' ? v[k] || '' : null));
   const pintar = () => {
     abrirDetalle(ctx, x ? 'Salud de ' + bebe() : 'Agregar', [
-      h('label', { class: 'fa-campo' }, h('small', {}, 'Qué es'), h('div', { class: 'fa-chips' }, TIPOS.map(([k, t]) => h('button', { type: 'button', class: `fa-chip${v.tipo === k ? ' on' : ''}`, onclick: () => { v.tipo = k; pintar(); } }, t)))),
+      h('label', { class: 'fa-campo' }, h('small', {}, 'Qué es'), h('div', { class: 'fa-chips' }, [...TIPOS_SALUD, ...tiposPropios().map(x => [x.id, x.nombre])].map(([k, t]) => h('button', { type: 'button', class: `fa-chip${v.tipo === k ? ' on' : ''}`, onclick: () => { v.tipo = k; pintar(); } }, t)),
+        // Tipo nuevo sin salir del formulario.
+        h('button', { type: 'button', class: 'fa-chip fa-chip-mas', onclick: async () => { const id = await nuevoTipoSalud(ctx); if (id) { v.tipo = id; pintar(); } } }, '+ Otro tipo'))),
       h('label', { class: 'fa-campo' }, h('small', {}, 'Fecha'), h('input', { type: 'date', class: 'fa-in', value: v.fecha, onchange: (e) => { v.fecha = e.target.value; } })),
-      ['control', 'turno', 'vacuna'].includes(v.tipo) ? h('label', { class: 'fa-campo' }, h('small', {}, 'Hora (opcional)'), h('input', { class: 'fa-in fa-in-hora', value: v.hora || '', placeholder: '10:30', onchange: (e) => { v.hora = horaOk(e.target.value) ? normHora(e.target.value) : ''; } })) : null,
-      ['control', 'turno', 'vacuna'].includes(v.tipo) ? campo('Qué', 'titulo', v.tipo === 'vacuna' ? 'Ej.: triple viral' : v.tipo === 'turno' ? 'Ej.: oftalmólogo' : 'Ej.: control de los 18 meses') : null,
-      ['control', 'turno', 'visita'].includes(v.tipo) ? campo('Médico o especialidad', 'medico', 'Ej.: Dra. Gómez (pediatra)') : null,
-      v.tipo === 'visita' ? campo('Motivo', 'motivo', 'Ej.: fiebre, guardia') : null,
-      ['control', 'visita'].includes(v.tipo) ? campo('Qué dijo', 'dijo', 'Diagnóstico o lo que comentó', 'textarea') : null,
-      ['control', 'visita'].includes(v.tipo) ? campo('Indicaciones', 'indicaciones', 'Qué hay que hacer', 'textarea') : null,
-      v.tipo === 'visita' ? campo('Remedios', 'remedios', 'Ej.: ibuprofeno cada 8 h por 3 días') : null,
+      como(v.tipo, ['control', 'turno', 'vacuna']) ? h('label', { class: 'fa-campo' }, h('small', {}, 'Hora (opcional)'), h('input', { class: 'fa-in fa-in-hora', value: v.hora || '', placeholder: '10:30', onchange: (e) => { v.hora = horaOk(e.target.value) ? normHora(e.target.value) : ''; } })) : null,
+      como(v.tipo, ['control', 'turno', 'vacuna']) ? campo('Qué', 'titulo', v.tipo === 'vacuna' ? 'Ej.: triple viral' : v.tipo === 'turno' ? 'Ej.: oftalmólogo' : 'Ej.: control de los 18 meses') : null,
+      como(v.tipo, ['control', 'turno', 'visita']) ? campo('Médico o especialidad', 'medico', 'Ej.: Dra. Gómez (pediatra)') : null,
+      como(v.tipo, ['visita']) ? campo('Motivo', 'motivo', 'Ej.: fiebre, guardia') : null,
+      como(v.tipo, ['control', 'visita']) ? campo('Qué dijo', 'dijo', 'Diagnóstico o lo que comentó', 'textarea') : null,
+      como(v.tipo, ['control', 'visita']) ? campo('Indicaciones', 'indicaciones', 'Qué hay que hacer', 'textarea') : null,
+      como(v.tipo, ['visita']) ? campo('Remedios', 'remedios', 'Ej.: ibuprofeno cada 8 h por 3 días') : null,
       ['control', 'medida'].includes(v.tipo) ? h('div', { class: 'fa-dos' }, campo('Peso (kg)', 'peso', '11,2'), campo('Altura (cm)', 'altura', '82')) : null,
       v.tipo === 'vacuna' ? campo('Nota', 'nota', 'Ej.: sin fiebre después') : null,
       h('div', { class: 'fa-botones' },
@@ -846,7 +884,7 @@ function editarSalud(ctx, x, tipoNuevo = 'control') {
         h('button', { type: 'button', class: 'boton primario', onclick: async () => {
           if (!v.fecha) return;
           const num = (n) => Number(String(n || '').replace(',', '.')) || '';
-          const datos = { tipo: v.tipo, fecha: v.fecha, hora: ['control', 'turno', 'vacuna'].includes(v.tipo) ? v.hora || '' : '', titulo: (v.titulo || '').trim(), medico: (v.medico || '').trim(), motivo: (v.motivo || '').trim(),
+          const datos = { tipo: v.tipo, fecha: v.fecha, hora: como(v.tipo, ['control', 'turno', 'vacuna']) ? v.hora || '' : '', titulo: (v.titulo || '').trim(), medico: (v.medico || '').trim(), motivo: (v.motivo || '').trim(),
             dijo: (v.dijo || '').trim(), indicaciones: (v.indicaciones || '').trim(), remedios: (v.remedios || '').trim(), peso: num(v.peso), altura: num(v.altura), nota: (v.nota || '').trim() };
           if (x) await ctx.datos('salud').actualizar(x.id, datos); else await ctx.datos('salud').crear(datos);
           det?.cerrar(); await recargar(ctx); sincronizar(ctx);
@@ -1005,6 +1043,16 @@ async function configuracionFamilia(contenedor, ctx) {
           h('button', { type: 'button', class: 'fa-quitar', 'aria-label': `Sacar ${c}`, onclick: () => cambiar(lista.filter((_, j) => j !== i), c, '') }, '×'))),
         h('div', { class: 'fa-catfila' }, h('input', { class: 'fa-in', placeholder: '+ Nueva categoría', onchange: (e) => { const v = e.target.value.trim(); if (v && !lista.includes(v)) cambiar([...lista, v]); } }), h('span')));
     }) }),
+    M.panel({ titulo: `Salud de ${bebe()}: tipos propios`, sub: 'Además de control, turno, vacuna, visita y peso', cuerpo: (() => {
+      const lista = S.cfg.tiposSalud || [];
+      const cambiar = async (nueva) => { await guardar({ tiposSalud: nueva }); pintar(); };
+      return h('div', { class: 'fa-catconf' },
+        ...lista.map((x, i) => h('div', { class: 'fa-catfila' },
+          h('input', { class: 'fa-in', value: x.nombre, onchange: (e) => { const v = e.target.value.trim(); if (!v) { e.target.value = x.nombre; return; } cambiar(lista.map((y, j) => (j === i ? { ...y, nombre: v } : y))); } }),
+          // Lo ya cargado con ese tipo queda guardado (se sigue viendo con su nombre técnico).
+          h('button', { type: 'button', class: 'fa-quitar', 'aria-label': `Sacar ${x.nombre}`, onclick: async () => { if (await ctx.confirmar(`¿Sacar el tipo "${x.nombre}"? Lo que ya cargaste no se borra.`, { si: 'Sacar' })) cambiar(lista.filter((_, j) => j !== i)); } }, '×'))),
+        h('div', { class: 'fa-catfila' }, h('input', { class: 'fa-in', placeholder: '+ Nuevo tipo (ej.: dentista)', onchange: (e) => { const v = e.target.value.trim(); if (v) cambiar([...lista, { id: 'p' + Date.now().toString(36), nombre: v }]); } }), h('span')));
+    })() }),
     M.panel({ titulo: 'Avisos', cuerpo: [
       campo('Dejar y retirar: avisar antes (min)', String(C.avisos.dejar), (v) => guardar({ avisos: { ...C.avisos, dejar: Math.max(0, Number(v) || 0) } })),
       campo('Cuidarlo sin jardín: avisar antes (min)', String(C.avisos.cuidar), (v) => guardar({ avisos: { ...C.avisos, cuidar: Math.max(0, Number(v) || 0) } })),

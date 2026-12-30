@@ -77,6 +77,8 @@ export function vistaConfig(cuerpo, ctx, m, d, parte = 'cuentas') {
     const tipo = c?.tipo || tipoInicial;
     const nombre = nombreInput(c?.nombre, tipo === 'inversion' ? 'Ej. Fondo de emergencia' : 'Ej. Mercado Pago');
     const grupo = h('select', {}, h('option', { value: '' }, 'Sin grupo'), d.grupos.map(g => h('option', { value: g.id, selected: g.id === c?.grupoId }, g.nombre)));
+    // Grupo nuevo sin salir del formulario.
+    ctx.conNuevo(grupo, { texto: '+ Nuevo grupo…', titulo: 'Nombre del grupo nuevo', placeholder: 'Ej. Banco', crear: (n) => m.crear('grupos', { nombre: n }) });
     const clase = h('select', {}, h('option', { value: 'cuenta', selected: tipo === 'cuenta' }, 'Cuenta (suma al Disponible)'), h('option', { value: 'reserva', selected: tipo === 'reserva' }, 'Reserva (no suma al Disponible)'));
     const saldo = inputImporte(ctx, c ? c.saldoInicial : '');
     saldo.removeAttribute('min');
@@ -130,7 +132,9 @@ export function vistaConfig(cuerpo, ctx, m, d, parte = 'cuentas') {
     const filas = [campo(ctx, 'Nombre', nombre)];
     let presupuesto, dia, automatico, grupoFijo;
     if (tipo === 'fijo') {
-      grupoFijo = h('select', {}, h('option', { value: 'familia', selected: cat?.grupoFijo !== 'personal' }, 'Familia'), h('option', { value: 'personal', selected: cat?.grupoFijo === 'personal' }, 'Personal'));
+      const actual = cat ? d.grupoFijoDe(cat) : d.gruposFijos()[0].id;
+      grupoFijo = h('select', {}, d.gruposFijos().map(g => h('option', { value: g.id, selected: g.id === actual }, g.nombre)));
+      ctx.conNuevo(grupoFijo, { texto: '+ Nuevo grupo…', titulo: 'Nombre del grupo nuevo', placeholder: 'Ej. Paula', crear: (n) => m.agregarGrupoFijo(n) });
       filas.push(campo(ctx, 'Grupo', grupoFijo));
       presupuesto = inputImporte(ctx, cat ? d.presupuesto(cat, mesActual()) : '');
       dia = h('input', { type: 'number', min: 1, max: 31, inputmode: 'numeric', value: cat?.dia || '', placeholder: '10' });
@@ -141,7 +145,7 @@ export function vistaConfig(cuerpo, ctx, m, d, parte = 'cuentas') {
     }
     const titulos = { fijo: 'gasto fijo', variable: padre ? 'subcategoría' : 'categoría de gasto', ingreso: 'categoría de ingreso' };
     return hoja(ctx, {
-      titulo: `${cat ? 'Editar' : 'Nueva'} ${titulos[tipo]}${padre ? ` en ${padre.nombre}` : ''}`,
+      titulo: `${cat ? 'Editar' : tipo === 'fijo' ? 'Nuevo' : 'Nueva'} ${titulos[tipo]}${padre ? ` en ${padre.nombre}` : ''}`,
       cuerpo: filas,
       alGuardar: async () => {
         if (!nombre.value.trim()) return 'Escribí un nombre.';
@@ -193,11 +197,34 @@ export function vistaConfig(cuerpo, ctx, m, d, parte = 'cuentas') {
     const filaFijo = (c) => fila(c.nombre, `Presupuesto ${plata(d.presupuesto(c, mesActual()))}${c.dia ? ` · día ${c.dia}` : ''} · ${c.automatico ? '✓ automático' : '✗ manual'}`,
       () => formCategoria('fijo', c), () => eliminar('categorias', c, c.nombre), 'fz-conf-sub', c.id,
       controlRecordatorio('categorias', c, recordatorioFijo(c), { bloqueado: c.dia ? '' : 'necesita día de vencimiento', automatico: !!c.automatico }));
-    const grupos = [['Familia', lista.filter(c => c.grupoFijo !== 'personal')], ['Personal', lista.filter(c => c.grupoFijo === 'personal')]].filter(([, l]) => l.length);
-    return seccion('Gastos fijos', nuevoBoton('+ Gasto fijo', () => formCategoria('fijo')),
-      grupos.map(([titulo, l]) => [h('div', { class: 'fz-conf-grupo' }, h('span', {}, titulo)), listaOrd('categorias', l.map(filaFijo))]),
+    // Todos los grupos (también los vacíos, para poder editarlos o borrarlos).
+    const grupos = d.gruposFijos();
+    const cabecera = (g) => h('div', { class: 'fz-conf-grupo' }, h('span', { class: 'fz-conf-nombre' }, g.nombre),
+      h('span', { class: 'fz-conf-acc' }, nuevoBoton('Editar', () => renombrarGrupoFijo(g)),
+        grupos.length > 1 ? h('button', { type: 'button', class: 'boton chico peligro', onclick: () => borrarGrupoFijo(g) }, 'Eliminar') : null));
+    return seccion('Gastos fijos', h('span', { class: 'botonera' }, nuevoBoton('+ Gasto fijo', () => formCategoria('fijo')), nuevoBoton('+ Grupo', nuevoGrupoFijo)),
+      grupos.map(g => [cabecera(g), listaOrd('categorias', lista.filter(c => d.grupoFijoDe(c) === g.id).map(filaFijo))]),
       lista.length ? null : h('p', { class: 'nota' }, 'Sin gastos fijos todavía.'),
       lista.length ? h('p', { class: 'nota' }, 'Con el recordatorio prendido se crea una tarea "Pagar …" en Tareas › Sistemas, que aparece los días antes que elijas y se completa sola al registrar el pago. Los de débito automático arrancan apagados.') : null);
+  }
+
+  // Grupos de gastos fijos (Familia, Personal, Paula…): se guardan como lista en ajustes.
+  async function nuevoGrupoFijo() {
+    const n = await ctx.pedirNombre('Nombre del grupo nuevo', { placeholder: 'Ej. Paula' });
+    if (n) { await m.agregarGrupoFijo(n); ctx.aviso(`Grupo "${n}" creado`); }
+  }
+  async function renombrarGrupoFijo(g) {
+    const n = await ctx.pedirNombre('Nombre del grupo', { valor: g.nombre, si: 'Guardar' });
+    if (n && n !== g.nombre) await m.guardarGruposFijos(d.gruposFijos().map(x => (x.id === g.id ? { ...x, nombre: n } : x)));
+  }
+  async function borrarGrupoFijo(g) {
+    const resto = d.gruposFijos().filter(x => x.id !== g.id);
+    const cuantos = d.categoriasDe('fijo').filter(c => d.grupoFijoDe(c) === g.id).length;
+    const texto = cuantos ? `¿Eliminar el grupo "${g.nombre}"? Sus ${cuantos} gasto${cuantos === 1 ? '' : 's'} fijo${cuantos === 1 ? '' : 's'} pasan a "${resto[0].nombre}".` : `¿Eliminar el grupo "${g.nombre}"?`;
+    if (!await ctx.confirmar(texto, { si: 'Eliminar', peligro: true })) return;
+    // Los fijos de ese grupo se mueven de verdad al primero que queda, así no se mezclan si después se reordena.
+    for (const c of d.categoriasDe('fijo').filter(c => d.grupoFijoDe(c) === g.id)) await m.actualizar('categorias', c.id, { grupoFijo: resto[0].id });
+    await m.guardarGruposFijos(resto);
   }
 
   function seccionVariables() {

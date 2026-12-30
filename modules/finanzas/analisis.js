@@ -421,12 +421,14 @@ export function vistaAnalisis(cuerpo, ctx, m, d, { mes }) {
     });
     const ult = datos[datos.length - 1];
     const fijosMes = d.fijosDelMes(mes);
-    const fam = suma(fijosMes.filter(f => f.grupo === 'familia'), f => f.gastado), per = suma(fijosMes.filter(f => f.grupo === 'personal'), f => f.gastado);
+    // Reparto de los fijos entre sus grupos (los que gastaron algo).
+    const porGrupo = d.gruposFijos().map(g => [g.nombre, suma(fijosMes.filter(f => f.grupo === g.id), f => f.gastado)]).filter(([, v]) => v > 0);
+    const totalFijos = suma(porGrupo, ([, v]) => v);
     return cuadro(8, 'Fijos y variables', `${datos.length} ${datos.length === 1 ? 'mes' : 'meses'}`,
       leyenda(['s1', 'Fijos'], ['s2', 'Variables']), s,
       h('div', { class: 'fz-an-lista' },
         ult && ult.fijos + ult.variables ? fila(`${nombreCorto[0].toUpperCase() + nombreCorto.slice(1)}, fijos`, `${pct(ult.fijos, ult.fijos + ult.variables)} %`) : null,
-        fam + per ? fila('Familia / Personal (fijos)', `${pct(fam, fam + per)} % / ${100 - pct(fam, fam + per)} %`) : null));
+        porGrupo.length > 1 ? fila(`${porGrupo.map(([n]) => n).join(' / ')} (fijos)`, porGrupo.map(([, v]) => `${pct(v, totalFijos)} %`).join(' / ')) : null));
   }
 
   // ── 9. Crédito comprometido ──

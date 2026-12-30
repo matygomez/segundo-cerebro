@@ -105,3 +105,45 @@ export function fechaRelativa(ms) {
   if (seg < 86400) return `hace ${Math.round(seg / 3600)} h`;
   return new Date(ms).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
+
+// Ventanita para escribir un nombre. Devuelve el texto o null si cancela.
+export function pedirNombre(titulo, { placeholder = '', si = 'Agregar', valor = '' } = {}) {
+  return new Promise((ok) => {
+    const entrada = h('input', { type: 'text', class: 'hoja-entrada', placeholder, value: valor, autocomplete: 'off', enterkeyhint: 'done', 'aria-label': titulo });
+    const dlg = h('dialog', { class: 'hoja' },
+      h('p', { class: 'hoja-texto' }, titulo), entrada,
+      h('div', { class: 'hoja-botones' },
+        h('button', { type: 'button', class: 'boton', onclick: () => dlg.close('no') }, 'Cancelar'),
+        h('button', { type: 'button', class: 'boton principal', onclick: () => dlg.close('si') }, si)));
+    entrada.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); dlg.close('si'); } });
+    dlg.addEventListener('close', () => { const t = entrada.value.trim(); ok(dlg.returnValue === 'si' && t ? t : null); dlg.remove(); });
+    document.body.append(dlg);
+    dlg.showModal();
+    entrada.focus();
+  });
+}
+
+// Suma "+ Nuevo…" al final de un desplegable: pide el nombre, lo crea (crear
+// devuelve el valor nuevo) y lo deja elegido, sin salir del formulario.
+// Lo de cada lista lo decide el módulo; esto es solo el gesto común.
+export function conNuevo(select, { texto = '+ Nuevo…', titulo = 'Nombre', placeholder = '', crear }) {
+  const NUEVO = '@nuevo-en-lista';
+  select.append(h('option', { value: NUEVO }, texto));
+  let anterior = select.value === NUEVO ? '' : select.value;
+  // En captura: el módulo no llega a ver el valor "@nuevo" en su propio onchange.
+  select.addEventListener('change', async (e) => {
+    if (select.value !== NUEVO) { anterior = select.value; return; }
+    e.stopImmediatePropagation();
+    select.value = anterior;
+    const nombre = await pedirNombre(titulo, { placeholder });
+    if (!nombre) return;
+    const valor = await crear(nombre);
+    if (valor == null || valor === '') return;
+    if (![...select.options].some(o => o.value === String(valor))) {
+      select.insertBefore(h('option', { value: valor }, nombre), select.querySelector(`option[value="${NUEVO}"]`));
+    }
+    select.value = anterior = String(valor);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  }, true);
+  return select;
+}
