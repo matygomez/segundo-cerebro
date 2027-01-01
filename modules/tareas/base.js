@@ -32,6 +32,7 @@ const INICIAL = {
   ],
   trabajo: { n: 'Muchtek', area: 'Muchtek', dias: [0, 1, 2, 3, 4], desde: '09:00', hasta: '18:00', traslado: 30, aviso: 15 },
   cierre: '',     // id de la tarea "Cierre del día" (la crea Tu base si la prendés)
+  madrugar: '',   // id del hábito "Madrugar" (0.68): se repite todos los días a la hora de levantarte
   pasosCierre: ['Cerrar el día: lo que quedó, a mañana o a la semana que viene', 'Vaciar la cabeza en la Bandeja', 'Mirar mañana: quién lleva a Axel y qué se come', 'Dejar listo lo de mañana'],
   vinculos: {},   // { dormir|desayuno|…|trabajo: id de la tarea-hábito que se completa al tildar ese bloque }
 };
@@ -117,6 +118,9 @@ export function sincronizarBase(ctx, m) {
       // El Cierre del día sigue a la hora de dormir.
       const c = B.cierre ? await ctx.datos('tareas').obtener?.(B.cierre) || (await ctx.datos('tareas').listar()).find(t => t.id === B.cierre) : null;
       if (c && !c.enPapelera && c.hora !== horaCierre()) await ctx.datos('tareas').actualizar(c.id, { hora: horaCierre() });
+      // Madrugar sigue a la hora de levantarte.
+      const md = B.madrugar ? (await ctx.datos('tareas').listar()).find(t => t.id === B.madrugar) : null;
+      if (md && !md.enPapelera && md.hora !== B.levantarse) await ctx.datos('tareas').actualizar(md.id, { hora: B.levantarse });
     } catch (e) { console.warn('Tu base', e); }
   }, 400);
 }
@@ -167,6 +171,32 @@ export async function configuracionBase(contenedor, ctx, m) {
     }
     pintar(); await guardarBase(ctx);
   }
+  // Madrugar (0.68): un hábito de Personal todos los días a la hora de levantarte. Si tenés una frase
+  // que habla de madrugar (ej. "Soy una persona que MADRUGA"), queda colgado de esa frase.
+  async function cambiarMadrugar(on) {
+    const d = await m.cargar();
+    if (on) {
+      const area = d.areas.find(a => /^personal$/i.test(a.nombre)) || d.areas.find(a => !a.sistema);
+      const id = await m.crearTarea({ titulo: 'Madrugar', fecha: iso(new Date()), hora: B.levantarse, duracion: 5, areaId: area?.id || '',
+        repeticion: { tipo: 'diaria', cada: 1 }, habito: { minima: 'Levantarme apenas suena', minMin: 1 } });
+      B.madrugar = id;
+      const areas = await ctx.datos('areas').listar();
+      for (const a of areas) {
+        const fr = a.identidades || (a.frases?.length ? a.frases : a.frase ? [a.frase] : []).map((texto, i) => ({ id: `${a.id}-${i}`, texto, items: [] }));
+        const i = fr.findIndex(x => /madrug/i.test(x.texto || ''));
+        if (i < 0) continue;
+        fr[i] = { ...fr[i], items: [...(fr[i].items || []), `h:${id}`] };
+        const frases = fr.map(x => x.texto).filter(Boolean);
+        await ctx.datos('areas').actualizar(a.id, { identidades: fr, frases, frase: frases[0] || '' });
+        break;
+      }
+      ctx.aviso('Listo: "Madrugar" está en Tareas › Personal');
+    } else {
+      if (B.madrugar && d.tarea(B.madrugar)) await m.eliminar('tareas', B.madrugar);
+      B.madrugar = '';
+    }
+    pintar(); await guardarBase(ctx);
+  }
   // Los pasos del Cierre se eligen acá (o ninguno) y se copian como subtareas de la tarea, en el mismo orden.
   async function sincronizarPasos() {
     const d = await m.cargar();
@@ -190,6 +220,7 @@ export async function configuracionBase(contenedor, ctx, m) {
         h('div', { class: 'tb-res' }, 'Te acostás a las ', h('b', {}, acostarse()), '. Bloqueo de ', acostarse(), ' a ', B.levantarse, '.'),
         fila(tx('Aviso para ir a dormir'), aviso(B.avisoDormir, cambio(v => { B.avisoDormir = v; }))),
         vinc('dormir'),
+        fila(sw(!!B.madrugar, (on) => cambiarMadrugar(on)), tx('Madrugar es un hábito', `${B.levantarse} · lo tildás al levantarte y suma a la racha; si cambiás la hora, se mueve solo`)),
         fila(sw(!!B.cierre, (on) => cambiarCierre(on)), tx('Cierre del día', `${horaCierre()} · una tarea de Personal todos los días, con estos pasos`)),
         B.cierre ? h('div', { class: 'tb-pasos' },
           ...(B.pasosCierre || []).map((x, i) => h('div', { class: 'tb-paso' },
