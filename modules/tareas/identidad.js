@@ -7,6 +7,8 @@
 //   (solo lo obligatorio; lo demás a "Para reubicar"). Por tarea: "Hoy me cuesta".
 // ─────────────────────────────────────────────────────────────
 
+import { vecesPorSemana } from './modelo.js';
+
 const iso = (f) => `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
 const hoyISO = () => iso(new Date());
 const sumar = (s, n) => { const f = new Date(`${s}T12:00`); f.setDate(f.getDate() + n); return iso(f); };
@@ -46,7 +48,26 @@ export const fueMinima = (t, dia = hoyISO()) => (t.minimaHechas || []).includes(
 
 // Días hechos de un hábito (fechas) y racha: días seguidos hasta hoy o ayer.
 export function diasHechos(t) { return new Set((t.completadas || []).map(ms => iso(new Date(ms)))); }
+// 0.69: los hábitos que no son diarios (Lun-Mié-Vie, 3 veces por semana…) cuentan SEMANAS cumplidas
+// seguidas, así no se corta la racha los días que no tocan. La semana va de sábado a viernes.
+const inicioSemana = (s) => { const f = new Date(`${s}T12:00`); return sumar(s, -((f.getDay() + 1) % 7)); };
+export const esSemanal = (t) => vecesPorSemana(t?.repeticion) > 0;
+export const unidadRacha = (t) => (esSemanal(t) ? 'sem' : 'd');
+// Veces hechas en la semana de hoy, y cuántas tocan.
+export function semanaDeHabito(t) {
+  const ini = inicioSemana(hoyISO()), hechos = diasHechos(t);
+  return { hechas: [...hechos].filter(x => x >= ini && x <= hoyISO()).length, tocan: vecesPorSemana(t.repeticion) };
+}
 export function racha(t) {
+  const v = vecesPorSemana(t?.repeticion);
+  if (v > 0) {
+    const hechos = [...diasHechos(t)];
+    const cumplio = (ini) => hechos.filter(x => x >= ini && x <= sumar(ini, 6)).length >= v;
+    let ini = inicioSemana(hoyISO()), n = 0;
+    if (!cumplio(ini)) ini = sumar(ini, -7);   // la semana en curso todavía no corta
+    while (cumplio(ini)) { n++; ini = sumar(ini, -7); }
+    return n;
+  }
   const hechos = diasHechos(t);
   let d = hechos.has(hoyISO()) ? hoyISO() : sumar(hoyISO(), -1), n = 0;
   while (hechos.has(d)) { n++; d = sumar(d, -1); }
@@ -62,7 +83,8 @@ export function subHabito(t, h = null, ctx = null) {
   if (enMinima(t)) return `Versión mínima de "${t.titulo}" · ${Number(t.habito.minMin) || 5} min · cuenta igual para la racha`;
   const r = racha(t);
   // Sin la palabra "Hábito": ya la dice la etiqueta HÁBITO de la fila; abajo va el área (en pc.js) y esto.
-  return [r ? `racha de ${r} día${r > 1 ? 's' : ''}` : '', t.habito.planB ? `plan B: ${t.habito.planB}` : ''].filter(Boolean).join(' · ');
+  const sem = esSemanal(t) ? semanaDeHabito(t) : null;
+  return [sem ? `${sem.hechas}/${sem.tocan} esta semana` : '', r ? (sem ? `racha de ${r} semana${r > 1 ? 's' : ''}` : `racha de ${r} día${r > 1 ? 's' : ''}`) : '', t.habito.planB ? `plan B: ${t.habito.planB}` : ''].filter(Boolean).join(' · ');
 }
 
 // ── Metas del sector: { areaId, nombre, objetivo, unidad, hasta, fuente: 'manual' | 'habito', habitoId, valor } ──
@@ -85,7 +107,7 @@ async function pedirSiHay(ctx, accion, datos, sino = null) { try { return (await
 export async function datosDisponibles(ctx, habs) {
   const out = [];
   for (const [mod, accion, grupo] of MODULOS_DATOS) for (const x of (await pedirSiHay(ctx, accion, {}, [])) || []) out.push({ ...x, id: `${mod}:${x.id}`, grupo });
-  for (const t of habs) out.push({ id: `racha:${t.id}`, nombre: `Racha de "${t.titulo}" (días seguidos)`, unidad: 'días', grupo: 'Hábitos' });
+  for (const t of habs) out.push(esSemanal(t) ? { id: `racha:${t.id}`, nombre: `Racha de "${t.titulo}" (semanas cumplidas seguidas)`, unidad: 'semanas', grupo: 'Hábitos' } : { id: `racha:${t.id}`, nombre: `Racha de "${t.titulo}" (días seguidos)`, unidad: 'días', grupo: 'Hábitos' });
   return out;
 }
 export async function valorObjetivo(ctx, ob, todas) {
@@ -157,6 +179,29 @@ async function leerTodo(ctx, filtroArea = () => true) {
   return { areas, todas, habs, metas, orden, frases: armarFrases(areas, habs, metas, orden) };
 }
 
+// Guarda una frase dentro de su área (y la saca de otra si cambió de área).
+async function guardarFraseEn(ctx, D, f, cambios) {
+  const nueva = { id: f.id, texto: f.texto, items: f.items.map(it => it.clave ?? it), areaId: f.areaId, ...cambios };
+  const antes = new Map();
+  for (const x of D.frases) { if (!antes.has(x.areaId)) antes.set(x.areaId, []); antes.get(x.areaId).push({ id: x.id, texto: x.texto, items: x.items.map(it => it.clave) }); }
+  if (!antes.has(nueva.areaId)) antes.set(nueva.areaId, []);
+  for (const [areaId, l] of antes) {
+    const i = l.findIndex(x => x.id === nueva.id);
+    // Lo que se suma acá se saca de cualquier otra frase (una cosa, una sola frase).
+    let lista = l.filter(x => x.id !== nueva.id).map(x => ({ ...x, items: x.items.filter(k => !nueva.items.includes(k)) }));
+    if (areaId === nueva.areaId) lista.splice(i >= 0 ? i : lista.length, 0, { id: nueva.id, texto: nueva.texto, items: nueva.items });
+    lista = lista.filter(x => x.texto || x.items.length);
+    if (areaId === nueva.areaId || JSON.stringify(lista) !== JSON.stringify(l)) await guardarIdentidades(ctx, areaId, lista);
+  }
+}
+// Pone un hábito en una frase (desde el detalle de la tarea, campo "¿Dónde va?").
+export async function ponerHabitoEn(ctx, tareaId, fraseId) {
+  const D = await leerTodo(ctx);
+  const f = D.frases.find(x => x.id === fraseId);
+  if (!f || f.items.some(it => it.clave === `h:${tareaId}`)) return;
+  await guardarFraseEn(ctx, D, f, { items: [...f.items.map(it => it.clave), `h:${tareaId}`] });
+}
+
 // ── Panel del Inicio: Quién quiero ser ──
 export function panelIdentidad(ctx) {
   const { h } = ctx;
@@ -170,11 +215,11 @@ export function panelIdentidad(ctx) {
         const valores = new Map(await Promise.all(D.metas.map(async mt => [mt.id, await valorObjetivo(ctx, mt, D.todas)])));
         const dd = diaDificil();
         const filaHab = (t) => {
-          const hechos = diasHechos(t), n = dias.filter(x => hechos.has(x)).length, r = racha(t);
+          const hechos = diasHechos(t), n = dias.filter(x => hechos.has(x)).length, r = racha(t), sem = esSemanal(t) ? semanaDeHabito(t) : null;
           return h('div', { class: 'id-hab' },
             h('span', { class: 'id-hab-n' }, t.titulo),
             h('span', { class: 'id-puntos' }, dias.map(x => h('i', { class: hechos.has(x) ? (fueMinima(t, x) ? 'si min' : 'si') : x === hoyISO() ? 'hoy' : 'no', title: x }))),
-            h('span', { class: 'id-num' }, `${n}/7`), r ? h('span', { class: 'id-racha' }, `${r} d`) : null);
+            h('span', { class: 'id-num', title: sem ? 'Esta semana / las que tocan' : 'Últimos 7 días' }, sem ? `${sem.hechas}/${sem.tocan}` : `${n}/7`), r ? h('span', { class: 'id-racha' }, `${r} ${sem ? 'sem' : 'd'}`) : null);
         };
         const filaObj = (mt) => {
           const v = valores.get(mt.id) ?? 0, pct = avanceObjetivo(mt, v), r = ritmoObjetivo(mt, v);
@@ -229,21 +274,7 @@ export async function configuracionIdentidad(contenedor, ctx) {
     if (abierta !== null && det) det.abrir(contenedor.querySelector('.mo') || contenedor);
   };
   const textoFuente = (x) => ({ tareas: `suman las tareas marcadas (${x.objetivo})`, mano: `a mano: ${fmtNum(Number(x.valor) || 0, x.unidad)} de ${fmtNum(Number(x.objetivo), x.unidad)}`, dato: `dato de la app → ${fmtNum(Number(x.objetivo), x.unidad)}` })[x.fuente || 'tareas'];
-  // Guarda una frase dentro de su área (y la saca de otra si cambió de área).
-  async function guardarFrase(D, f, cambios) {
-    const nueva = { id: f.id, texto: f.texto, items: f.items.map(it => it.clave ?? it), areaId: f.areaId, ...cambios };
-    const antes = new Map();
-    for (const x of D.frases) { if (!antes.has(x.areaId)) antes.set(x.areaId, []); antes.get(x.areaId).push({ id: x.id, texto: x.texto, items: x.items.map(it => it.clave) }); }
-    if (!antes.has(nueva.areaId)) antes.set(nueva.areaId, []);
-    for (const [areaId, l] of antes) {
-      const i = l.findIndex(x => x.id === nueva.id);
-      // Lo que se suma acá se saca de cualquier otra frase (una cosa, una sola frase).
-      let lista = l.filter(x => x.id !== nueva.id).map(x => ({ ...x, items: x.items.filter(k => !nueva.items.includes(k)) }));
-      if (areaId === nueva.areaId) lista.splice(i >= 0 ? i : lista.length, 0, { id: nueva.id, texto: nueva.texto, items: nueva.items });
-      lista = lista.filter(x => x.texto || x.items.length);
-      if (areaId === nueva.areaId || JSON.stringify(lista) !== JSON.stringify(l)) await guardarIdentidades(ctx, areaId, lista);
-    }
-  }
+  const guardarFrase = (D, f, cambios) => guardarFraseEn(ctx, D, f, cambios);
   // Crear o editar un objetivo (en el mismo detalle de al costado); uno nuevo queda al final de la frase.
   async function editarObjetivo(fraseId, ob) {
     const D = await leerTodo(ctx);
@@ -397,7 +428,7 @@ export function campoMeta(h, t, ctx) {
   ctx.datos('metas').listar().then(ms => { for (const x of ms.filter(y => !y.archivada && (y.fuente || 'tareas') === 'tareas')) sel.append(h('option', { value: x.id, selected: t.meta === x.id }, x.nombre)); });
   return { nodo: h('label', { class: 'id-meta-ed' }, h('small', {}, 'Suma al objetivo (al completarla, +1)'), sel), valor: () => sel.value };
 }
-export function camposHabito(h, t) {
+export function camposHabito(h, t, ctx = null) {
   cargarEstilos();
   const x = t.habito || {};
   const chk = h('input', { type: 'checkbox', checked: !!t.habito });
@@ -411,6 +442,18 @@ export function camposHabito(h, t) {
     h('label', {}, h('small', {}, '¿Qué te suele frenar?'), fre),
     h('label', {}, h('small', {}, '¿Qué hacés si pasa? (plan B)'), plb));
   chk.addEventListener('change', () => { resto.hidden = !chk.checked; });
+  // 0.69: "¿Dónde va?" = en qué frase de Quién quiero ser aparece (sin elegir, va a la primera frase de su área).
+  const donde = h('select', {}, h('option', { value: '' }, 'En la primera frase de su área'));
+  let dondeInicial = '';
+  if (ctx) leerTodo(ctx).then(D => {
+    const actual = t.id ? D.frases.find(f => f.items.some(it => it.clave === `h:${t.id}`)) : null;
+    for (const area of [...new Set(D.frases.filter(f => f.texto).map(f => f.area))]) {
+      donde.append(h('optgroup', { label: area }, D.frases.filter(f => f.texto && f.area === area).map(f => h('option', { value: f.id, selected: actual?.id === f.id }, f.texto))));
+    }
+    dondeInicial = donde.value;
+  });
+  resto.prepend(h('label', {}, h('small', {}, '¿Dónde va? (en Quién quiero ser)'), donde));
   const nodo = h('div', { class: 'id-hab-ed' }, h('label', { class: 'id-chk' }, chk, 'Es un hábito (cuenta para la racha y se ve en el Inicio)'), resto);
-  return { nodo, valor: () => (chk.checked ? { minima: min.value.trim(), minMin: Number(minMin.value) || 5, frena: fre.value.trim(), planB: plb.value.trim() } : null) };
+  return { nodo, valor: () => (chk.checked ? { minima: min.value.trim(), minMin: Number(minMin.value) || 5, frena: fre.value.trim(), planB: plb.value.trim() } : null),
+    donde: () => (chk.checked ? donde.value : ''), cambioDonde: () => chk.checked && donde.value !== dondeInicial };
 }

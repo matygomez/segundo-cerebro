@@ -142,7 +142,8 @@ const NOMBRE_CORTO = { diaria: 'Diaria', 'dias-habiles': 'Hábiles', semanal: 'S
 function repeticionCaja(rep) {
   const cada = Number(rep.cada) || 1;
   const largo = rep.tipo === 'dias-habiles' ? 'Días hábiles' : textoRepeticion(rep);
-  const corto = cada > 1 && UNIDAD_CORTA[rep.tipo] ? `c/${cada} ${UNIDAD_CORTA[rep.tipo]}` : (NOMBRE_CORTO[rep.tipo] || largo);
+  // Personalizado: solo la primera parte ("Cada 2 semanas"); el detalle va en el largo.
+  const corto = rep.tipo === 'personal' ? largo.split(/[:,(·]| hasta/)[0].trim() : cada > 1 && UNIDAD_CORTA[rep.tipo] ? `c/${cada} ${UNIDAD_CORTA[rep.tipo]}` : (NOMBRE_CORTO[rep.tipo] || largo);
   return { largo, corto };
 }
 

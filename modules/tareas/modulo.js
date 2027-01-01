@@ -8,7 +8,7 @@
 //   - Resumen para el widget (a futuro)
 // ─────────────────────────────────────────────────────────────
 
-import { crearModelo, hecha, vencida, deHoy, siguienteFecha, textoRepeticion, hoy, sumarDias, textoFecha } from './modelo.js';
+import { crearModelo, hecha, vencida, deHoy, siguienteFecha, repeticionTermina, textoRepeticion, hoy, sumarDias, textoFecha } from './modelo.js';
 const aISOms = (ms) => { const f = new Date(ms); return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`; };
 import { pantallaTareas, cargarEstilos, alternarHecha, abrirFiltrosPC, ic, hojasDe, configuracionTareas } from './vistas.js';
 import { filtroDe, cuantasCumplen } from './pc.js';
@@ -186,7 +186,7 @@ export default {
           let f = t.fecha;
           for (let i = 0; i < 400; i++) {
             f = siguienteFecha(f, t.repeticion);
-            if (!f || f > hasta) break;
+            if (!f || f > hasta || repeticionTermina(t.repeticion, f, (Number(t.repHechas) || 0) + i + 1)) break;
             if (f >= desde) salida.push({ ...base, fecha: f, tipo: 'tarea', repite: true });
           }
         }

@@ -6,7 +6,7 @@
 // ARCHIVOS los módulos nuevos).
 // ─────────────────────────────────────────────────────────────
 
-const VERSION = 'sc-0.68.0';
+const VERSION = 'sc-0.69.0';
 
 const ARCHIVOS = [
   './',
@@ -65,6 +65,7 @@ const ARCHIVOS = [
   './modules/tareas/base.js',
   './modules/tareas/armar-semana.js',
   './modules/tareas/identidad.js',
+  './modules/tareas/repeticion.js',
   './modules/tareas/revision.js',
   './modules/tareas/sistema.css',
   './modules/familia/modulo.js',

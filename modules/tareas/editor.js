@@ -7,8 +7,9 @@
 // En la PC, dentro de Tareas, se muestra al costado de la lista.
 // ─────────────────────────────────────────────────────────────
 
-import { camposHabito, bloqueHoyMeCuesta, campoMeta } from './identidad.js';
+import { camposHabito, bloqueHoyMeCuesta, campoMeta, ponerHabitoEn } from './identidad.js';
 import { REPETICIONES, FECHAS_FILTRO } from './modelo.js';
+import { camposRepeticion } from './repeticion.js';
 
 // Reemplaza el contenido aceptando listas y salteando vacíos.
 export const poner = (el, ...items) => el.replaceChildren(...items.flat(Infinity).filter(x => x !== null && x !== undefined && x !== false));
@@ -318,7 +319,9 @@ export function abrirEditor(ctx, m, d, tarea = null, base = {}, opciones = {}) {
   const filaCada = fila('Cada cuántos', repCada);
   const ajustarCada = () => { filaCada.hidden = !REPETICIONES.find(r => r.valor === repTipo.value)?.unidad; };
   repTipo.addEventListener('change', ajustarCada); ajustarCada();
-  const hab = camposHabito(h, t);
+  // Días fijos y Personalizado (0.69): sus campos van debajo de la fila de Repetición.
+  const repExtra = camposRepeticion(h, t, repTipo, fecha);
+  const hab = camposHabito(h, t, ctx);
   const met = campoMeta(h, t, ctx);
   const etiquetas = h('input', { type: 'text', value: (t.etiquetas || []).join(', '), placeholder: 'Separadas por coma', autocomplete: 'off' });
   const duracion = h('input', { type: 'number', min: 0, step: 5, inputmode: 'numeric', value: t.duracion || '', placeholder: 'Minutos' });
@@ -457,7 +460,7 @@ export function abrirEditor(ctx, m, d, tarea = null, base = {}, opciones = {}) {
   function datosFormulario() {
     return {
       titulo: titulo.value, notas: valorNotas(), fecha: fecha.value, hora: hora.value, inicio: valorInicio(),
-      repeticion: repTipo.value ? { tipo: repTipo.value, cada: Math.max(1, Number(repCada.value) || 1) } : null,
+      repeticion: repTipo.value ? { tipo: repTipo.value, cada: Math.max(1, Number(repCada.value) || 1), ...repExtra.valor() } : null,
       etiquetas: etiquetas.value.split(',').map(x => x.trim().replace(/^#/, '')).filter(Boolean),
       adjuntos,
       habito: hab.valor(),
@@ -471,7 +474,7 @@ export function abrirEditor(ctx, m, d, tarea = null, base = {}, opciones = {}) {
       padreId: t.padreId || '',
     };
   }
-  const huella = () => JSON.stringify({ ...datosFormulario(), titulo: titulo.value.trim(), adjuntos: adjuntos.map(a => a.nombre), subNuevas, nuevaSub: nuevaSub.value.trim(), comentario: nuevoCom.value.trim(), borrador: borrador.length, pendientes: comPendientes.length });
+  const huella = () => JSON.stringify({ ...datosFormulario(), cambioDonde: hab.cambioDonde(), titulo: titulo.value.trim(), adjuntos: adjuntos.map(a => a.nombre), subNuevas, nuevaSub: nuevaSub.value.trim(), comentario: nuevoCom.value.trim(), borrador: borrador.length, pendientes: comPendientes.length });
   const inicial = huella();
   const sucio = () => huella() !== inicial;
 
@@ -514,6 +517,7 @@ export function abrirEditor(ctx, m, d, tarea = null, base = {}, opciones = {}) {
         h('summary', {}, 'Más opciones'),
         h('div', { class: 'formulario-campos' },
           h('div', { class: 'tr-dos' }, fila('Repetición', repTipo), filaCada, fila('Duración estimada', duracion)),
+          repExtra.nodo,
           fila('Etiquetas', etiquetas),
           hab.nodo,
           met.nodo,
@@ -560,14 +564,20 @@ export function abrirEditor(ctx, m, d, tarea = null, base = {}, opciones = {}) {
     if (!titulo.value.trim()) { error.textContent = 'Escribí un título.'; titulo.focus(); return; }
     if (hora.value && !fecha.value) { error.textContent = 'Para poner hora, elegí también una fecha.'; fecha.focus(); return; }
     if (repTipo.value && !fecha.value) { error.textContent = 'Para que se repita, la tarea necesita una fecha.'; fecha.focus(); return; }
+    if (repExtra.error()) { error.textContent = repExtra.error(); return; }
     if (subiendo || subiendoCom) { error.textContent = 'Esperá a que terminen de subirse los archivos.'; return; }
     // Un comentario escrito pero sin mandar se guarda igual.
     if (nuevoCom.value.trim() || borrador.length) await enviarComentario();
     const datos = datosFormulario();
     try {
-      if (tarea) { await m.guardarTarea(tarea.id, datos); ctx.aviso('Tarea guardada'); }
+      if (tarea) {
+        await m.guardarTarea(tarea.id, datos);
+        if (hab.cambioDonde() && hab.donde()) await ponerHabitoEn(ctx, tarea.id, hab.donde());
+        ctx.aviso('Tarea guardada');
+      }
       else {
         const id = await m.crearTarea(t.origen ? { ...datos, origen: t.origen } : datos);
+        if (hab.donde()) await ponerHabitoEn(ctx, id, hab.donde());
         for (const texto of subNuevas) await m.crearSubtarea({ ...datos, id }, texto);
         for (const c of comPendientes) await m.comentar(id, c.texto, c.adjuntos);
         ctx.aviso('Tarea creada');

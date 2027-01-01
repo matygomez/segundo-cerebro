@@ -31,7 +31,16 @@ export const REPETICIONES = [
   { valor: 'semanal', nombre: 'Cada semana', unidad: 'semanas' },
   { valor: 'mensual', nombre: 'Cada mes', unidad: 'meses' },
   { valor: 'anual', nombre: 'Cada año', unidad: 'años' },
+  { valor: 'dias', nombre: 'Días fijos' },
+  { valor: 'personal', nombre: 'Personalizado…' },
 ];
+// 0.69: 'dias' = { tipo, dias: [0..6] (getDay: 0 domingo) }.
+// 'personal' = { tipo, cada, unidad: 'dia'|'semana'|'mes'|'anio', dias (semanas), modoMes: 'dia'|'semana'|'ultimo' (meses),
+//   desdeCompletada (cuenta desde el día que la completás), fin: { tipo: 'nunca'|'fecha'|'veces', fecha, veces } }.
+export const DIAS_SEMANA = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const ORDEN_DIAS = [1, 2, 3, 4, 5, 6, 0];   // se muestran de lunes a domingo
+const UNIDADES = { dia: ['día', 'días'], semana: ['semana', 'semanas'], mes: ['mes', 'meses'], anio: ['año', 'años'] };
+const ORDINAL = ['', '1er', '2do', '3er', '4to'];
 
 // ── Fechas ──────────────────────────────────────────────────
 
@@ -59,6 +68,8 @@ export function siguienteFecha(iso, rep) {
     case 'semanal': return sumarDias(iso, 7 * cada);
     case 'mensual': return sumarMeses(iso, cada, rep.dia);
     case 'anual': return sumarMeses(iso, 12 * cada, rep.dia);
+    case 'dias': return proximoDiaDeSemana(iso, rep.dias, 1);
+    case 'personal': return siguientePersonal(iso, rep, cada);
     case 'dias-habiles': {
       let f = sumarDias(iso, 1);
       while ([0, 6].includes(aFecha(f).getDay())) f = sumarDias(f, 1);
@@ -66,6 +77,63 @@ export function siguienteFecha(iso, rep) {
     }
     default: return null;
   }
+}
+
+// Próximo día (después de iso) que cae en uno de esos días de la semana; cada N semanas desde el ancla.
+function proximoDiaDeSemana(iso, dias, cada, ancla = iso) {
+  const lista = (dias || []).map(Number);
+  if (!lista.length) return sumarDias(iso, 7 * cada);
+  // Las semanas se cuentan de sábado a viernes, como en toda la app.
+  const semana = (x) => { const f = aFecha(x); return Math.floor(diasEntre('2000-01-01', sumarDias(x, -((f.getDay() + 1) % 7))) / 7); };
+  const s0 = semana(ancla);
+  for (let i = 1, f = sumarDias(iso, 1); i <= 7 * cada * 2 + 7; i++, f = sumarDias(f, 1)) {
+    if (lista.includes(aFecha(f).getDay()) && (semana(f) - s0) % cada === 0) return f;
+  }
+  return sumarDias(iso, 7 * cada);
+}
+// El n-ésimo (1-4) o último (-1) día de la semana `dow` de un mes.
+function diaNdelMes(anio, mes, dow, n) {
+  if (n < 0) { const u = new Date(anio, mes + 1, 0); u.setDate(u.getDate() - ((u.getDay() - dow + 7) % 7)); return aISO(u); }
+  const p = new Date(anio, mes, 1); p.setDate(1 + ((dow - p.getDay() + 7) % 7) + 7 * (n - 1)); return aISO(p);
+}
+// Cómo describir "el mismo lugar del mes" de una fecha: 3er miércoles, o último miércoles si es la última semana.
+export function lugarEnMes(iso) {
+  const f = aFecha(iso), n = Math.ceil(f.getDate() / 7);
+  const ultimo = f.getDate() + 7 > new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate();
+  return { dow: f.getDay(), n: n > 4 ? -1 : n, ultimo };
+}
+function siguientePersonal(iso, rep, cada) {
+  const u = rep.unidad || 'dia';
+  if (u === 'dia') return sumarDias(iso, cada);
+  if (u === 'semana') return proximoDiaDeSemana(iso, rep.dias?.length ? rep.dias : [aFecha(iso).getDay()], cada, rep.ancla || iso);
+  if (u === 'anio') return sumarMeses(iso, 12 * cada, rep.dia);
+  // Meses: el mismo día, el mismo "3er miércoles" o el último día.
+  const f = aFecha(iso), destino = new Date(f.getFullYear(), f.getMonth() + cada, 1);
+  if (rep.modoMes === 'ultimo') return aISO(new Date(destino.getFullYear(), destino.getMonth() + 1, 0));
+  if (rep.modoMes === 'semana') { const l = lugarEnMes(rep.ancla || iso); return diaNdelMes(destino.getFullYear(), destino.getMonth(), l.dow, l.n); }
+  return sumarMeses(iso, cada, rep.dia);
+}
+// ¿Se termina la repetición? (fecha límite o cantidad de veces). n = veces hechas contando esta.
+export function repeticionTermina(rep, prox, n) {
+  const fin = rep?.tipo === 'personal' ? rep.fin : null;
+  if (!fin || fin.tipo === 'nunca') return false;
+  if (fin.tipo === 'fecha') return !!fin.fecha && prox > fin.fecha;
+  if (fin.tipo === 'veces') return n >= (Number(fin.veces) || 1);
+  return false;
+}
+// Cuántas veces por semana toca (para la racha por semanas de los hábitos que no son diarios). 0 = diario.
+export function vecesPorSemana(rep) {
+  if (!rep?.tipo) return 0;
+  const cada = Math.max(1, Number(rep.cada) || 1);
+  if (rep.tipo === 'diaria') return cada === 1 ? 0 : Math.max(1, Math.floor(7 / cada));
+  if (rep.tipo === 'dias-habiles') return 5;
+  if (rep.tipo === 'semanal') return 1;
+  if (rep.tipo === 'dias') return (rep.dias || []).length || 1;
+  if (rep.tipo === 'personal') {
+    if ((rep.unidad || 'dia') === 'dia') return cada === 1 ? 0 : Math.max(1, Math.floor(7 / cada));
+    if (rep.unidad === 'semana') return cada === 1 ? (rep.dias?.length || 1) : 1;
+  }
+  return 1;
 }
 
 export function textoFecha(iso) {
@@ -84,6 +152,19 @@ export function textoRepeticion(rep) {
   if (!rep?.tipo) return '';
   const r = REPETICIONES.find(x => x.valor === rep.tipo);
   const cada = Number(rep.cada) || 1;
+  const listaDias = (d) => { const n = ORDEN_DIAS.filter(x => (d || []).map(Number).includes(x)).map(x => DIAS_SEMANA[x]); return n.length > 1 ? `${n.slice(0, -1).join(', ')} y ${n.at(-1)}` : n[0] || ''; };
+  if (rep.tipo === 'dias') return listaDias(rep.dias) || 'Días fijos';
+  if (rep.tipo === 'personal') {
+    const u = UNIDADES[rep.unidad || 'dia'];
+    let t = cada > 1 ? `Cada ${cada} ${u[1]}` : `Cada ${u[0]}`;
+    if (rep.unidad === 'semana' && rep.dias?.length) t += `: ${listaDias(rep.dias)}`;
+    if (rep.unidad === 'mes' && rep.modoMes === 'ultimo') t += ', el último día';
+    if (rep.unidad === 'mes' && rep.modoMes === 'semana' && rep.ancla) { const l = lugarEnMes(rep.ancla); t += `, el ${l.n < 0 ? 'último' : ORDINAL[l.n]} ${DIAS_SEMANA[l.dow].toLowerCase()}`; }
+    if (rep.desdeCompletada) t += ' (desde que la completás)';
+    if (rep.fin?.tipo === 'fecha' && rep.fin.fecha) t += ` hasta el ${rep.fin.fecha.split('-').reverse().join('/')}`;
+    if (rep.fin?.tipo === 'veces') t += ` · ${Number(rep.fin.veces) || 1} veces`;
+    return t;
+  }
   if (cada > 1 && r?.unidad) return `Cada ${cada} ${r.unidad}`;
   return r?.nombre || '';
 }
@@ -282,6 +363,7 @@ export function crearModelo(ctx) {
     if (t.repeticion?.tipo && t.repeticion.tipo !== 'dias-habiles' && t.fecha) {
       t.repeticion = { ...t.repeticion, dia: Number(t.fecha.slice(8, 10)) };
     }
+    if (t.repeticion?.tipo === 'personal' && t.fecha) t.repeticion = { ...t.repeticion, ancla: t.fecha };
     if (!t.repeticion?.tipo) t.repeticion = null;
     if (t.inicio && !t.fecha) t.fecha = t.inicio;
     if (t.inicio && t.fecha && t.inicio > t.fecha) t.inicio = t.fecha;
@@ -505,10 +587,18 @@ export function crearModelo(ctx) {
     // Devuelve la próxima fecha, o null si quedó hecha.
     async completar(t) {
       if (t.repeticion?.tipo) {
-        const base = t.fecha || hoy();
+        // "Desde que la completás" (personalizado): la próxima se cuenta desde hoy.
+        const base = t.repeticion.desdeCompletada ? hoy() : (t.fecha || hoy());
         // Avanza una sola vez desde su propia fecha (como Asana): si la
         // próxima sigue en el pasado, queda vencida hasta completarla de nuevo.
         const prox = siguienteFecha(base, t.repeticion);
+        // Personalizado con fin (fecha o cantidad de veces): la última vez queda hecha.
+        const vecesHechas = (Number(t.repHechas) || 0) + 1;
+        if (repeticionTermina(t.repeticion, prox, vecesHechas)) {
+          const ahora = Date.now();
+          await col.tareas.actualizar(t.id, { ...t, estado: 'hecha', completada: ahora, repHechas: vecesHechas, ultimaCompletada: ahora, completadas: [...(t.completadas || []), ahora].slice(-400) });
+          return null;
+        }
         const corrimiento = diasEntre(base, prox);
         const ahora = Date.now();
         await col.tareas.actualizar(t.id, {
@@ -519,6 +609,7 @@ export function crearModelo(ctx) {
           estado: 'pendiente',
           subtareas: (t.subtareas || []).map(s => ({ ...s, hecha: false })),
           ultimaCompletada: ahora,
+          repHechas: vecesHechas,
           // Registro de cada vez que se completó (para el Resumen).
           completadas: [...(t.completadas || []), ahora].slice(-400),
           // Dónde estaba antes de avanzar, para poder deshacer la última vez.
@@ -568,6 +659,7 @@ export function crearModelo(ctx) {
         ...t, fecha: prev.fecha, inicio: prev.inicio, recordatorio: prev.recordatorio,
         ultimaCompletada: prev.ultimaCompletada || null,
         completadas: (t.completadas || []).slice(0, -1), anteriores,
+        repHechas: Math.max(0, (Number(t.repHechas) || 0) - 1),
       });
     },
 
