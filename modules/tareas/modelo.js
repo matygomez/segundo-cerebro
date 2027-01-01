@@ -588,7 +588,8 @@ export function crearModelo(ctx) {
     async completar(t) {
       if (t.repeticion?.tipo) {
         // "Desde que la completás" (personalizado): la próxima se cuenta desde hoy.
-        const base = t.repeticion.desdeCompletada ? hoy() : (t.fecha || hoy());
+        // Si estaba pospuesta, la serie sigue desde donde le tocaba (fechaSerie), no desde el día al que la moviste.
+        const base = t.repeticion.desdeCompletada ? hoy() : (t.fechaSerie || t.fecha || hoy());
         // Avanza una sola vez desde su propia fecha (como Asana): si la
         // próxima sigue en el pasado, queda vencida hasta completarla de nuevo.
         const prox = siguienteFecha(base, t.repeticion);
@@ -599,11 +600,12 @@ export function crearModelo(ctx) {
           await col.tareas.actualizar(t.id, { ...t, estado: 'hecha', completada: ahora, repHechas: vecesHechas, ultimaCompletada: ahora, completadas: [...(t.completadas || []), ahora].slice(-400) });
           return null;
         }
-        const corrimiento = diasEntre(base, prox);
+        const corrimiento = diasEntre(t.fecha || base, prox);
         const ahora = Date.now();
         await col.tareas.actualizar(t.id, {
           ...t,
           fecha: prox,
+          fechaSerie: '',
           inicio: t.inicio ? sumarDias(t.inicio, corrimiento) : '',
           recordatorio: t.recordatorio ? `${sumarDias(t.recordatorio.slice(0, 10), corrimiento)}${t.recordatorio.slice(10)}` : '',
           estado: 'pendiente',
@@ -613,7 +615,7 @@ export function crearModelo(ctx) {
           // Registro de cada vez que se completó (para el Resumen).
           completadas: [...(t.completadas || []), ahora].slice(-400),
           // Dónde estaba antes de avanzar, para poder deshacer la última vez.
-          anteriores: [...(t.anteriores || []), { fecha: t.fecha || '', inicio: t.inicio || '', recordatorio: t.recordatorio || '', ultimaCompletada: t.ultimaCompletada || null }].slice(-5),
+          anteriores: [...(t.anteriores || []), { fecha: t.fecha || '', inicio: t.inicio || '', recordatorio: t.recordatorio || '', ultimaCompletada: t.ultimaCompletada || null, fechaSerie: t.fechaSerie || '' }].slice(-5),
           completada: null,
         });
         // Rutinas: una tarea que se repite con pasos (subtareas) vuelve a empezar con los pasos sin tildar.
@@ -655,11 +657,14 @@ export function crearModelo(ctx) {
       if (!t?.repeticion?.tipo || !t.anteriores?.length) return;
       const anteriores = [...t.anteriores];
       const prev = anteriores.pop();
+      // Un "No lo hice" se deshace sacando ese día de noHechas (no hay completada que sacar).
       await col.tareas.actualizar(t.id, {
-        ...t, fecha: prev.fecha, inicio: prev.inicio, recordatorio: prev.recordatorio,
+        ...t, fecha: prev.fecha, inicio: prev.inicio, recordatorio: prev.recordatorio, fechaSerie: prev.fechaSerie || '',
         ultimaCompletada: prev.ultimaCompletada || null,
-        completadas: (t.completadas || []).slice(0, -1), anteriores,
-        repHechas: Math.max(0, (Number(t.repHechas) || 0) - 1),
+        ...(prev.noHecha ? { noHechas: (t.noHechas || []).slice(0, -1) } : {
+          completadas: (t.completadas || []).slice(0, -1),
+          repHechas: Math.max(0, (Number(t.repHechas) || 0) - 1) }),
+        anteriores,
       });
     },
 
@@ -812,7 +817,36 @@ export function crearModelo(ctx) {
 
     // Pasa una tarea a otra fecha (deslizar a la izquierda = mañana).
     // Si se pasa para más adelante una que ya era de hoy o vencida, se cuenta (filtro "Pasadas a mañana 3+ veces").
-    cambiarFecha: (t, fecha) => col.tareas.actualizar(t.id, { fecha, ...(t.fecha && fecha > t.fecha && t.fecha <= hoy() ? { postergada: (t.postergada || 0) + 1 } : {}) }),
+    // 0.71: en una que se repite, mover la fecha es POSPONER esa vez: se guarda en `fechaSerie` dónde le tocaba,
+    // y al completarla (o "No lo hice") la siguiente se calcula desde ahí, así la serie no se corre.
+    async cambiarFecha(t, fecha) {
+      const act = (await col.tareas.obtener(t.id)) || t;
+      const extra = act.fecha && fecha > act.fecha && act.fecha <= hoy() ? { postergada: (act.postergada || 0) + 1 } : {};
+      if (act.repeticion?.tipo && fecha) {
+        const serie = act.fechaSerie || act.fecha || '';
+        extra.fechaSerie = serie && serie !== fecha ? serie : '';
+      }
+      return col.tareas.actualizar(t.id, { fecha, ...extra });
+    },
+
+    // "No lo hice" (0.71): una que se repite salta a la próxima vez que le toca, sin contar como hecha;
+    // ese día queda anotado en `noHechas` (punto rojo en el Inicio, corta la racha).
+    async noLoHice(t) {
+      const act = (await col.tareas.obtener(t.id)) || t;
+      if (!act.repeticion?.tipo) return null;
+      const base = act.fechaSerie || act.fecha || hoy();
+      const prox = siguienteFecha(base, act.repeticion);
+      const corr = diasEntre(act.fecha || base, prox);
+      await col.tareas.actualizar(act.id, {
+        fecha: prox, fechaSerie: '',
+        inicio: act.inicio ? sumarDias(act.inicio, corr) : '',
+        recordatorio: act.recordatorio ? `${sumarDias(act.recordatorio.slice(0, 10), corr)}${act.recordatorio.slice(10)}` : '',
+        noHechas: [...(act.noHechas || []), base].slice(-200),
+        anteriores: [...(act.anteriores || []), { fecha: act.fecha || '', inicio: act.inicio || '', recordatorio: act.recordatorio || '', ultimaCompletada: act.ultimaCompletada || null, noHecha: true, fechaSerie: act.fechaSerie || '' }].slice(-5),
+        subtareas: (act.subtareas || []).map(s => ({ ...s, hecha: false })),
+      });
+      return prox;
+    },
 
     // Mueve un elemento un lugar arriba (-1) o abajo (+1) entre sus hermanos.
     async mover(tipo, id, direccion, hermanos) {

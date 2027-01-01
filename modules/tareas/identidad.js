@@ -218,7 +218,7 @@ export function panelIdentidad(ctx) {
           const hechos = diasHechos(t), n = dias.filter(x => hechos.has(x)).length, r = racha(t), sem = esSemanal(t) ? semanaDeHabito(t) : null;
           return h('div', { class: 'id-hab' },
             h('span', { class: 'id-hab-n' }, t.titulo),
-            h('span', { class: 'id-puntos' }, dias.map(x => h('i', { class: hechos.has(x) ? (fueMinima(t, x) ? 'si min' : 'si') : x === hoyISO() ? 'hoy' : 'no', title: x }))),
+            h('span', { class: 'id-puntos' }, dias.map(x => h('i', { class: hechos.has(x) ? (fueMinima(t, x) ? 'si min' : 'si') : (t.noHechas || []).includes(x) ? 'falta' : x === hoyISO() ? 'hoy' : 'no', title: (t.noHechas || []).includes(x) ? `${x}: no lo hice` : x }))),
             h('span', { class: 'id-num', title: sem ? 'Esta semana / las que tocan' : 'Últimos 7 días' }, sem ? `${sem.hechas}/${sem.tocan}` : `${n}/7`), r ? h('span', { class: 'id-racha' }, `${r} ${sem ? 'sem' : 'd'}`) : null);
         };
         const filaObj = (mt) => {
@@ -410,17 +410,31 @@ export function abrirDiaDificil(E, datos) {
 }
 
 // ── Por tarea: "Hoy me cuesta" (va en el detalle de la tarea) ──
-export function bloqueHoyMeCuesta(h, t, ctx) {
+export function bloqueHoyMeCuesta(h, t, ctx, m = null) {
   if (!t?.id || t.estado === 'hecha') return null;
   cargarEstilos();
   const col = ctx.datos('tareas');
   const listo = (texto) => { ctx.aviso(texto); setTimeout(() => document.querySelector('.mo-det-x, .tr-cerrar, [aria-label="Cerrar"]')?.click(), 50); };
+  const repite = !!t.repeticion?.tipo;
+  const fechaLinda = (s) => new Date(`${s}T12:00`).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/[.,]/g, '');
+  // 0.71: Posponer mueve solo esta vez (en las que se repiten la serie no se corre). Mañana o el día que elijas.
+  const otroDia = h('input', { type: 'date', class: 'id-in id-posp-f', min: sumar(hoyISO(), 1), 'aria-label': 'Posponer al día', onchange: (e) => { if (e.target.value) posponer(e.target.value); } });
+  async function posponer(fecha) {
+    if (m?.cambiarFecha) await m.cambiarFecha(t, fecha); else await col.actualizar(t.id, { fecha });
+    listo(`Pospuesta al ${fechaLinda(fecha)}${repite ? ': las próximas siguen en sus días' : ''}`);
+  }
   return h('div', { class: 'id-cuesta' },
     h('small', {}, '¿Hoy te cuesta?'),
+    t.fechaSerie ? h('p', { class: 'id-nota' }, `Pospuesta: en la serie le tocaba el ${fechaLinda(t.fechaSerie)}.`) : null,
     h('div', { class: 'id-cuesta-b' },
       t.habito?.minima && !enMinima(t) ? h('button', { type: 'button', class: 'boton', onclick: async () => { await col.actualizar(t.id, { minimaHoy: hoyISO(), completaHoy: '' }); listo('Hoy va la versión mínima: cuenta igual'); } }, `Hacer la mínima: ${t.habito.minima}`) : null,
       enMinima(t) ? h('button', { type: 'button', class: 'boton', onclick: async () => { await col.actualizar(t.id, { completaHoy: hoyISO(), minimaHoy: '' }); listo('Hoy va la versión completa'); } }, `Volver a la completa: ${t.titulo}`) : null,
-      h('button', { type: 'button', class: 'boton', onclick: async () => { await col.actualizar(t.id, { fecha: sumar(hoyISO(), 1) }); listo('Pasó a mañana'); } }, 'Pasar a mañana'),
+      h('button', { type: 'button', class: 'boton', onclick: () => posponer(sumar(hoyISO(), 1)) }, 'Posponer a mañana'),
+      h('span', { class: 'id-posp' }, h('button', { type: 'button', class: 'boton', onclick: () => { try { otroDia.showPicker(); } catch { otroDia.classList.add('ver'); otroDia.focus(); } } }, 'Posponer a…'), otroDia),
+      repite && m?.noLoHice ? h('button', { type: 'button', class: 'boton id-nolohice', onclick: async () => {
+        const prox = await m.noLoHice(t);
+        listo(`Anotado como no hecho. Vuelve el ${fechaLinda(prox)}`);
+      } }, 'No lo hice') : null,
       t.habito ? null : h('button', { type: 'button', class: 'boton', onclick: async () => { await col.actualizar(t.id, { fecha: '', hora: '', paraReubicar: hoyISO() }); listo('Quedó en "Para reubicar"'); } }, 'Para reubicar')),
     t.habito?.planB ? h('p', { class: 'id-nota' }, `Si te frena "${t.habito.frena}": ${t.habito.planB}`) : null);
 }

@@ -391,3 +391,9 @@ button.id-item-t { border: 0; padding: 0; width: auto; }
 .id-grupo-t::after { content: ""; flex: 1; height: 1px; background: var(--linea); }
 .id-grupo { min-width: 0; }
 .id-grupo .id-sector { border-top: 0; border-left: 2px solid var(--linea); padding: 5px 0 5px 12px; margin-left: 2px; box-sizing: border-box; width: auto; min-width: 0; }
+/* 0.71: Posponer / No lo hice */
+.id-posp { position: relative; display: inline-flex; }
+.id-posp input { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; padding: 0; border: 0; }
+.id-posp input.ver { position: static; width: auto; height: auto; opacity: 1; pointer-events: auto; padding: 6px 8px; border: 1px solid var(--linea); margin-left: 6px; }
+.id-nolohice { color: var(--rojo, #e07a6a); }
+.id-puntos i.falta { background: color-mix(in srgb, var(--rojo, #e07a6a) 70%, transparent); border-color: var(--rojo, #e07a6a); }

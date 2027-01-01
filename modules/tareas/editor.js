@@ -460,6 +460,8 @@ export function abrirEditor(ctx, m, d, tarea = null, base = {}, opciones = {}) {
   function datosFormulario() {
     return {
       titulo: titulo.value, notas: valorNotas(), fecha: fecha.value, hora: hora.value, inicio: valorInicio(),
+      // Cambiar la fecha acá cambia la serie (posponer solo esa vez es con "Posponer").
+      ...(fecha.value !== (t.fecha || '') && t.fechaSerie ? { fechaSerie: '' } : {}),
       repeticion: repTipo.value ? { tipo: repTipo.value, cada: Math.max(1, Number(repCada.value) || 1), ...repExtra.valor() } : null,
       etiquetas: etiquetas.value.split(',').map(x => x.trim().replace(/^#/, '')).filter(Boolean),
       adjuntos,
@@ -501,7 +503,7 @@ export function abrirEditor(ctx, m, d, tarea = null, base = {}, opciones = {}) {
       bloque('Subtareas', listaSub,
         h('div', { class: 'tr-nueva-sub' }, nuevaSub, h('button', { type: 'button', class: 'boton-icono', 'aria-label': 'Agregar subtarea', onclick: agregarSub }, icono('mas')))),
       h('div', { class: 'tr-dos tr-tres' }, fila('Fecha', fecha), fila('Desde', hora), fila('Hasta', hasta)),
-      bloqueHoyMeCuesta(h, t, ctx),
+      bloqueHoyMeCuesta(h, t, ctx, m),
       filaOcultar,
       // Área y proyecto en la misma fila (pedido de Matias); la sección, si hay, abajo.
       h('div', { class: 'tr-dos' }, filaArea, filaProyecto),
