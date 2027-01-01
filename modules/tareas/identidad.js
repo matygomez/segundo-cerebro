@@ -222,20 +222,24 @@ export function panelIdentidad(ctx) {
             h('span', { class: 'id-num', title: sem ? 'Esta semana / las que tocan' : 'Últimos 7 días' }, sem ? `${sem.hechas}/${sem.tocan}` : `${n}/7`), r ? h('span', { class: 'id-racha' }, `${r} ${sem ? 'sem' : 'd'}`) : null);
         };
         const filaObj = (mt) => {
-          const v = valores.get(mt.id) ?? 0, pct = avanceObjetivo(mt, v), r = ritmoObjetivo(mt, v);
-          return h('div', { class: 'id-meta', title: r },
+          // 0.70: sin la línea de ritmo ("Sumar 0,3 por mes para llegar"): a Matías no le aportaba.
+          const v = valores.get(mt.id) ?? 0, pct = avanceObjetivo(mt, v);
+          return h('div', { class: 'id-meta' },
             h('span', { class: 'id-meta-t' }, h('i', {}, 'OBJ'), mt.nombre),
             h('span', { class: 'id-barra' }, h('i', { style: `width:${pct}%` })),
-            h('span', { class: 'id-num ancho' }, `${fmtNum(v, mt.unidad)} / ${fmtNum(Number(mt.objetivo), mt.unidad)}`),
-            r ? h('small', { class: 'id-ritmo' }, r) : null);
+            h('span', { class: 'id-num ancho' }, `${fmtNum(v, mt.unidad)} / ${fmtNum(Number(mt.objetivo), mt.unidad)}`));
         };
-        // Una tarjeta por frase: el área chiquita, la frase y abajo lo suyo, en el orden elegido en Configuración.
+        // 0.70: agrupadas por área (opción B): el área una sola vez como título y sus frases adentro,
+        // en el orden elegido en Configuración (el área sale donde aparece su primera frase).
+        const frases = D.frases.filter(f => f.texto || f.items.length);
+        const areas = [...new Set(frases.map(f => f.areaId))];
         cont.replaceChildren(...[
           dd ? h('span', { class: 'id-globo-p' }, dd === 'caido' ? 'Hoy: día caído' : 'Hoy: poca energía') : null,
-          ...D.frases.filter(f => f.texto || f.items.length).map(f => h('div', { class: 'id-sector' },
-            h('small', {}, f.area),
-            f.texto ? h('b', {}, f.texto) : h('b', { class: 'vacia' }, 'Tocá Configurar para escribir quién querés ser acá'),
-            ...f.items.map(it => (it.tipo === 'h' ? filaHab(it.x) : filaObj(it.x)))))].filter(Boolean));
+          ...areas.map(areaId => h('div', { class: 'id-grupo' },
+            h('div', { class: 'id-grupo-t' }, frases.find(f => f.areaId === areaId).area),
+            ...frases.filter(f => f.areaId === areaId).map(f => h('div', { class: 'id-sector' },
+              f.texto ? h('b', {}, f.texto) : h('b', { class: 'vacia' }, 'Tocá Configurar para escribir quién querés ser acá'),
+              ...f.items.map(it => (it.tipo === 'h' ? filaHab(it.x) : filaObj(it.x)))))))].filter(Boolean));
         if (!cont.querySelector('.id-sector')) cont.append(h('p', { class: 'ip-nota' }, 'Escribí quién querés ser, tus hábitos y tus objetivos: tocá Configurar.'));
       };
       await pintar();
