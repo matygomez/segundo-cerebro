@@ -162,7 +162,7 @@ function vistaEntreno(ctx) {
     // Colores como en los hábitos: verde = hecho, rojo con ✕ = tocaba y no se hizo, amarillo = toca (hoy o más adelante).
     const falta = !hecho && r && fecha < S.hoyISO();
     return h('button', { type: 'button', class: `${i === S.diaSemana() ? 'hoy' : ''}${r ? ' toca' : ' desc'}${hecho ? ' ok' : ''}${falta ? ' falta' : ''}`, title: hecho ? 'Entrenaste' : falta ? 'No entrenaste' : 'Cambiar el plan', onclick: () => editarPlan(ctx) },
-      h('b', {}, hecho ? '✓' : falta ? '✕' : r ? r.nombre.split('·')[0].trim().slice(0, 8) : '—'), d);
+      h('b', {}, hecho ? '✓' : falta ? '✕' : r?.sinRutina ? ctx.icono('pesa') : r ? r.nombre.split('·')[0].trim().slice(0, 8) : '—'), d);
   }));
   const habTxt = Object.values(D.config.habitos || {}).includes('empezar') || !Object.keys(D.config.habitos || {}).length
     ? 'Al tocar Empezar se completa sola la tarea “Entrenar” de hoy en Tareas' : 'Elegí en Configuración › Salud qué hábito completa un entrenamiento';

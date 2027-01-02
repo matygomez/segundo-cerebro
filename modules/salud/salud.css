@@ -165,3 +165,6 @@ button.sa-act:first-child { border-top: 0; }
 .sa-plan .falta { background: color-mix(in srgb, var(--rojo, #e07a6a) 70%, transparent); border-color: var(--rojo, #e07a6a); color: #111; } .sa-plan .falta b { color: #111; }
 .sa-plan .hoy { box-shadow: 0 0 0 2px var(--papel), 0 0 0 3px var(--laton); }
 .sa-plan .toca:not(.ok):not(.falta) b { font-size: 10.5px; letter-spacing: -.02em; }
+/* ✓ y ✕ más grandes; la pesita en los días que toca entrenar sin rutina elegida. */
+.sa-plan .ok b, .sa-plan .falta b { font-size: 17px; line-height: 1; font-weight: 800; }
+.sa-plan b .icono { display: block; width: 22px; height: 22px; margin: -3px auto -2px; } .sa-plan b .icono svg { width: 100%; height: 100%; stroke-width: 2.2; }
