@@ -8,7 +8,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { diasHechos, fueMinima, avanceMeta, diaDificil } from './identidad.js';
-import { abrirArmarSemana } from './armar-semana.js';
+import { abrirEditor } from './editor.js';
 import { base, baseGuardada, inicioSemana } from './base.js';
 import { crearModelo } from './modelo.js';
 
@@ -28,11 +28,12 @@ export function cargarEstilos() {
   document.head.append(Object.assign(document.createElement('link'), { id: 'estilos-sistema', rel: 'stylesheet', href: new URL('./sistema.css', import.meta.url).href }));
 }
 
-// Cuánto seguiste el sistema en una semana: hábitos hechos (la mínima cuenta) + las 3 hechas.
+// Cuánto seguiste el sistema en una semana: hábitos hechos (la mínima cuenta) + las 3 de la familia hechas.
+// (0.72: las 3 personales de Armar la semana son de Tareas y no entran en la revisión.)
 export function medirSemana(todas, areas, lunes) {
   const hasta = [0, 1, 2, 3, 4, 5, 6].map(i => sumar(lunes, i)).filter(x => x <= hoyISO());
   const habs = todas.filter(t => t.habito && !t.enPapelera);
-  const las3 = todas.filter(t => t.semana && esDe(t.semana, lunes) && !t.enPapelera);
+  const las3 = todas.filter(t => t.familia3 && esDe(t.familia3, lunes) && !t.enPapelera);
   const porArea = areas.map(a => {
     const hs = habs.filter(t => t.areaId === a.id), l3 = las3.filter(t => t.areaId === a.id);
     const esperados = hs.length * hasta.length + l3.length;
@@ -113,11 +114,17 @@ export async function abrirRevision(E, datos, { areas, lunes: pedido } = {}) {
     funciono: B?.funciono ?? reg?.funciono ?? '', noFunciono: B?.noFunciono ?? reg?.noFunciono ?? '', cambio: B?.cambio ?? reg?.cambio ?? '',
     dias: B?.dias || (fam ? famSig.dias.map(editable) : []),
   };
+  // Las 3 de la familia para la semana que viene (de cualquier área): en el borrador van solo los ids; quedan en las tareas al guardar.
+  const ya3 = d().todas.filter(t => t.familia3 && esDe(t.familia3, sumar(pend.lunes, 7)) && !t.enPapelera);
+  R.fam3 = B?.fam3 || ya3.map(t => t.id);
+  R.principal3 = B?.principal3 ?? (ya3.find(t => t.familia3.principal)?.id || '');
+  const nuevas = [];   // tareas creadas con el + mientras la revisión está abierta
+  const tarea = (id) => d().tarea?.(id) || d().todas.find(t => t.id === id) || nuevas.find(t => t.id === id);
   let calc = fam ? famSig.dias : [];   // lo que calcula Familia con lo cargado (quién deja, retira, cuida, quién come afuera)
   let sucio = !!B?.dias;
-  const PASOS = ['Mirar la semana', 'Las 3 preguntas', `Trabajo de ${Pareja}`, 'Tu trabajo', `Jardín de ${bebe}`, 'Comidas', 'Resumen', 'Armar la semana'];
-  let paso = B?.paso || (yaHecha ? 7 : 1);
-  let hasta = yaHecha ? 7 : paso;    // hasta qué paso podés saltar tocando las pastillas
+  const PASOS = ['Mirar la semana', 'Las 3 preguntas', `Trabajo de ${Pareja}`, 'Tu trabajo', `Jardín de ${bebe}`, 'Comidas', 'Las 3 de la familia', 'Resumen'];
+  let paso = B?.paso || (yaHecha ? 8 : 1);
+  let hasta = yaHecha ? 8 : paso;    // hasta qué paso podés saltar tocando las pastillas
   let guardada = false;
 
   // ── Borrador ──
@@ -126,7 +133,7 @@ export async function abrirRevision(E, datos, { areas, lunes: pedido } = {}) {
   async function escribirBorrador() {
     reloj = null;
     if (guardada) return;
-    const b = { funciono: R.funciono, noFunciono: R.noFunciono, cambio: R.cambio, dias: R.dias, paso: Math.min(paso, 7), cuando: Date.now() };
+    const b = { funciono: R.funciono, noFunciono: R.noFunciono, cambio: R.cambio, dias: R.dias, fam3: R.fam3, principal3: R.principal3, paso: Math.min(paso, 8), cuando: Date.now() };
     if (creando) await creando;
     if (reg?.id) { await col.actualizar(reg.id, { borrador: b }); reg.borrador = b; }
     else { creando = col.crear({ lunes: pend.lunes, borrador: b }); reg = { id: await creando, lunes: pend.lunes, borrador: b }; creando = null; }
@@ -139,7 +146,7 @@ export async function abrirRevision(E, datos, { areas, lunes: pedido } = {}) {
     },
   });
   const ponerSub = () => {
-    v.sub.textContent = `Semana del ${fechaLarga(pend.lunes)} · paso ${paso} de 8`
+    v.sub.textContent = `Semana del ${fechaLarga(pend.lunes)}${guardada ? '' : ` · paso ${paso} de 8`}`
       + (pend.tarde > 0 && !yaHecha ? ` · la hacés ${pend.tarde} día${pend.tarde > 1 ? 's' : ''} tarde` : '')
       + (guardada ? '' : reg?.borrador ? ' · borrador guardado' : yaHecha ? ' · ya la guardaste: podés corregirla' : '');
   };
@@ -154,29 +161,31 @@ export async function abrirRevision(E, datos, { areas, lunes: pedido } = {}) {
   const faltanRespuestas = () => !R.funciono.trim() || !R.noFunciono.trim() || !R.cambio.trim();
   const ir = (n) => { paso = n; hasta = Math.max(hasta, n); if (!yaHecha || reg?.borrador) borrador(); pintar(); };
   async function pintar() {
-    if (paso >= 5 && paso <= 7) await recalcular();
+    if (paso >= 5) await recalcular();
     ponerSub();
     const arriba = v.cuerpo.dataset.paso === String(paso) ? v.cuerpo.scrollTop : 0;
-    const bloqueada = (i) => guardada ? i + 1 !== 8 : (i + 1 > hasta || i + 1 === 8 || (i + 1 > 2 && faltanRespuestas()));
-    v.cuerpo.replaceChildren(h('div', { class: 'rv-pasos' }, PASOS.map((p, i) => h('button', {
-      type: 'button', class: `rv-pasto ${i + 1 === paso ? 'on' : i + 1 < hasta || guardada ? 'ok' : ''}`, disabled: bloqueada(i) && i + 1 !== paso,
-      onclick: () => ir(i + 1) }, `${i + 1}. ${p}`))), [p1, p2, p3, p4, p5, p6, p7, p8][paso - 1]());
+    const bloqueada = (i) => guardada || i + 1 > hasta || (i + 1 > 2 && faltanRespuestas());
+    v.cuerpo.replaceChildren(guardada ? listo() : h('div', { class: 'rv-pasos' }, PASOS.map((p, i) => h('button', {
+      type: 'button', class: `rv-pasto ${i + 1 === paso ? 'on' : i + 1 < hasta ? 'ok' : ''}`, disabled: bloqueada(i) && i + 1 !== paso,
+      onclick: () => ir(i + 1) }, `${i + 1}. ${p}`))), guardada ? null : [p1, p2, p3, p4, p5, p6, p7, p8][paso - 1]());
     v.cuerpo.dataset.paso = String(paso); v.cuerpo.scrollTop = arriba;
-    const atras = paso > 1 && paso < 8 ? h('button', { type: 'button', class: 'boton', onclick: () => ir(paso - 1) }, '‹ Atrás') : h('span');
+    const atras = paso > 1 && !guardada ? h('button', { type: 'button', class: 'boton', onclick: () => ir(paso - 1) }, '‹ Atrás') : h('span');
     const falta = paso === 2 && faltanRespuestas();
-    const sig = paso < 7 ? h('button', { type: 'button', class: 'boton primario', disabled: falta, title: falta ? 'Contestá las 3' : '', onclick: () => ir(paso + 1) }, 'Seguir ›')
-      : paso === 7 ? h('button', { type: 'button', class: 'boton primario', disabled: faltanRespuestas(), onclick: async (e) => { e.currentTarget.disabled = true; await guardar(); ir(8); } }, yaHecha ? '✓ Guardar cambios' : '✓ Guardar revisión')
-      : h('button', { type: 'button', class: 'boton primario', onclick: () => v.cerrar() }, 'Cerrar');
-    v.pie.replaceChildren(atras, h('small', { class: 'rv-motivo' }, falta || (paso === 7 && faltanRespuestas()) ? 'Contestá las 3 preguntas para seguir' : paso === 7 ? 'Revisá todo: recién al guardar queda firme' : ''), sig);
+    const sinPrincipal = paso === 7 && R.fam3.length && !R.principal3;
+    const sig = guardada ? h('button', { type: 'button', class: 'boton primario', onclick: () => v.cerrar() }, 'Cerrar')
+      : paso < 8 ? h('button', { type: 'button', class: 'boton primario', disabled: falta || sinPrincipal, title: falta ? 'Contestá las 3' : '', onclick: () => ir(paso + 1) }, 'Seguir ›')
+      : h('button', { type: 'button', class: 'boton primario', disabled: faltanRespuestas(), onclick: async (e) => { e.currentTarget.disabled = true; await guardar(); pintar(); } }, yaHecha ? '✓ Guardar cambios' : '✓ Guardar revisión');
+    const motivo = guardada ? '' : falta || (paso === 8 && faltanRespuestas()) ? 'Contestá las 3 preguntas para seguir' : sinPrincipal ? 'Marcá cuál es la principal (★)' : paso === 8 ? 'Revisá todo: recién al guardar queda firme' : '';
+    v.pie.replaceChildren(atras, h('small', { class: 'rv-motivo' }, motivo), sig);
   }
 
   function p1() {
     return h('div', { class: 'rv-uno' },
       ant && ant.noRevisada ? h('div', { class: 'rv-alerta' }, `La revisión de la semana del ${fechaLarga(ant.lunes)} quedó sin hacer.`) : null,
-      h('div', { class: 'rv-grande' }, h('b', {}, `${M.pct} %`), h('span', {}, 'de la semana seguiste el sistema', h('small', {}, 'hábitos cumplidos (la mínima cuenta) y las 3 de la semana'))),
+      h('div', { class: 'rv-grande' }, h('b', {}, `${M.pct} %`), h('span', {}, 'de la semana seguiste el sistema', h('small', {}, 'hábitos cumplidos (la mínima cuenta) y las 3 de la familia'))),
       h('div', { class: 'rv-sec' }, M.porArea.map(x => h('div', {}, h('small', {}, x.a.nombre), h('span', { class: 'rv-barra' }, h('i', { style: `width:${x.pct}%` })), h('b', {}, `${x.pct} %`)))),
       h('div', { class: 'rv-cols' },
-        h('div', {}, h('h4', {}, 'Las 3 de la semana'), M.las3.length ? M.las3.map(t => h('div', { class: `rv-l ${t.estado === 'hecha' ? 'si' : 'no'}` }, t.estado === 'hecha' ? '✓ ' : '✕ ', t.titulo, t.semana.principal ? h('em', {}, ' principal') : null)) : h('p', { class: 'rv-nota' }, 'No armaste la semana.')),
+        h('div', {}, h('h4', {}, 'Las 3 de la familia'), M.las3.length ? M.las3.map(t => h('div', { class: `rv-l ${t.estado === 'hecha' ? 'si' : 'no'}` }, t.estado === 'hecha' ? '✓ ' : '✕ ', t.titulo, t.familia3.principal ? h('em', {}, ' principal') : null)) : h('p', { class: 'rv-nota' }, 'No elegiste las 3 de la familia.')),
         h('div', {}, h('h4', {}, 'Hábitos'), ...d().todas.filter(t => t.habito && !t.enPapelera).map(t => {
           const dias = [0, 1, 2, 3, 4, 5, 6].map(i => sumar(pend.lunes, i)).filter(x => x <= hoyISO());
           const n = dias.filter(x => diasHechos(t).has(x)).length, mi = dias.filter(x => fueMinima(t, x) && diasHechos(t).has(x)).length;
@@ -294,11 +303,52 @@ export async function abrirRevision(E, datos, { areas, lunes: pedido } = {}) {
     const p = c.p ? `${c.p}${c.g.length ? ` con ${c.g.join(' y ')}` : ''}` : 'a definir';
     return a.length ? `${p} · ${nombreQ(a[0])} come afuera` : p;
   };
+  // Las 3 de la familia: lo más importante de la semana que viene para la casa, de cualquier área. Hasta 3, una con ★.
+  async function nuevaTarea() {
+    const antes = new Set(d().todas.map(t => t.id));
+    const dd = await E.m.cargar();
+    abrirEditor(ctx, E.m, dd, null, { areaId: areas.find(a => /familia/i.test(a.nombre))?.id || areas[0]?.id || '' }, { alCerrar: async () => {
+      const ahora = (await E.m.cargar()).todas.filter(t => !antes.has(t.id) && !t.padreId && !nuevas.some(n => n.id === t.id));
+      for (const t of ahora) nuevas.push({ ...t, nueva: true });
+      if (ahora.length) ctx.aviso('Anotada: tocala si es de las 3');
+      pintar();
+    } });
+  }
   function p7() {
+    const elegir = (id) => {
+      const i = R.fam3.indexOf(id);
+      if (i >= 0) { R.fam3.splice(i, 1); if (R.principal3 === id) R.principal3 = ''; }
+      else if (R.fam3.length < 3) R.fam3.push(id);
+      else ctx.aviso('Máximo 3: poco, pero todas las semanas');
+      borrador(); pintar();
+    };
+    const lista = [...d().todas, ...nuevas.filter(n => !d().todas.some(t => t.id === n.id))]
+      .filter(t => t.estado !== 'hecha' && !t.enPapelera && !t.padreId && !t.origen && !t.aviso && !t.habito && t.areaId);
+    const porArea = areas.map(a => [a, lista.filter(t => t.areaId === a.id)]).filter(([, l]) => l.length);
+    const nombreArea = (id) => areas.find(a => a.id === id)?.nombre || '';
+    return h('div', { class: 'as-dos rv-fam3' },
+      h('div', { class: 'as-preg' }, h('b', {}, '¿Qué es lo más importante para la familia la semana que viene?'),
+        h('span', {}, 'Elegí hasta 3, de cualquier área, y marcá con ★ la principal. Tu orden personal se arma aparte, en Tareas › Armar la semana.')),
+      h('div', { class: 'as-elegidas' }, [0, 1, 2].map(i => {
+        const t = tarea(R.fam3[i]);
+        return t ? h('div', { class: `as-el${R.principal3 === t.id ? ' prin' : ''}` },
+          h('button', { type: 'button', class: 'as-estrella', title: 'Principal', onclick: () => { R.principal3 = t.id; borrador(); pintar(); } }, R.principal3 === t.id ? '★' : '☆'),
+          h('span', { class: 'as-tx' }, t.titulo, h('small', {}, nombreArea(t.areaId))), h('button', { type: 'button', class: 'as-x chico', onclick: () => elegir(t.id) }, '×'))
+          : h('div', { class: 'as-el vacia' }, `Lugar ${i + 1}`);
+      })),
+      h('button', { type: 'button', class: 'as-fab rv-fab', 'aria-label': 'Nueva tarea', title: 'Nueva tarea', onclick: nuevaTarea }, ctx.icono ? ctx.icono('mas') : '+'),
+      h('div', { class: 'as-lista' }, porArea.map(([a, l]) => h('div', { class: 'as-grupo' }, h('h4', {}, a.nombre),
+        l.map(t => h('button', { type: 'button', class: `as-op${R.fam3.includes(t.id) ? ' on' : ''}`, onclick: () => elegir(t.id) },
+          t.titulo, t.nueva ? h('i', { class: 'as-tag' }, 'recién anotada') : null))))));
+  }
+  function p8() {
     const preg = (t, x, k) => h('div', { class: `rv-rq ${k}` }, h('small', {}, t), h('span', {}, x.trim() || '—'));
     return h('div', { class: 'rv-resumen' },
       h('div', { class: 'rv-res-cab' }, h('div', { class: 'rv-grande' }, h('b', {}, `${M.pct} %`), h('span', {}, 'de la semana seguiste el sistema')),
         h('div', { class: 'rv-rqs' }, preg('Funcionó', R.funciono, 'v'), preg('No funcionó', R.noFunciono, 'r'), preg('Cambiás', R.cambio, 'a'))),
+      h('h4', { class: 'rv-h4' }, 'Las 3 de la familia'),
+      R.fam3.length ? h('div', { class: 'rv-res3' }, R.fam3.map(id => tarea(id)).filter(Boolean).map(t => h('div', { class: `rv-res3-t${R.principal3 === t.id ? ' prin' : ''}` }, R.principal3 === t.id ? '★ ' : '', t.titulo)))
+        : h('p', { class: 'rv-nota rv-rojo' }, 'Todavía no elegiste las 3 de la familia (paso 7).'),
       fam ? [h('h4', { class: 'rv-h4' }, `La semana que viene (${fechaLarga(sem[0])} al ${fechaLarga(sem[6])})`),
         h('div', { class: 'rv-res-dias' }, sem.map((x, i) => {
           const c = calc[i], y = R.dias[i].yo;
@@ -313,13 +363,10 @@ export async function abrirRevision(E, datos, { areas, lunes: pedido } = {}) {
         }))] : null,
       h('p', { class: 'rv-nota' }, 'Para cambiar algo, tocá el paso arriba. Nada queda firme hasta que toques Guardar.'));
   }
-  function p8() {
-    const ya = d().todas.filter(t => t.semana?.lunes && inicioSemana(t.semana.lunes) === lunesSig && !t.enPapelera);
+  function listo() {
     return h('div', { class: 'rv-cuatro' }, h('div', { class: 'rv-ok' }, yaHecha ? 'Cambios guardados.' : 'Revisión guardada.'),
-      h('p', {}, 'Lo que cambiás se ve toda la semana arriba de Hoy: ', h('b', {}, `"${R.cambio}"`)),
-      ya.length ? h('div', { class: 'rv-ok' }, `Ya armaste la semana que viene: ${ya.map(t => `${t.semana.principal ? '★ ' : ''}${t.titulo}`).join(' · ')}`) : h('p', {}, 'Falta elegir las 3 de la semana que viene y ubicarlas.'),
-      h('button', { type: 'button', class: 'boton primario rv-grande-b', onclick: () => { v.cerrar(); abrirArmarSemana(E, datos, { areas, alTerminar: () => { E.redibujar?.(); } }); } }, ya.length ? 'Cambiar la semana' : '★ Armar la semana'),
-      h('p', { class: 'rv-nota' }, 'Las revisiones anteriores (con horarios y comidas) están en Familia › Resúmenes.'));
+      R.cambio.trim() ? h('p', {}, 'Lo que cambiás se ve toda la semana arriba de Hoy: ', h('b', {}, `"${R.cambio.trim()}"`)) : null,
+      h('p', { class: 'rv-nota' }, 'La podés volver a ver completa en Familia › Resúmenes.'));
   }
   async function guardar() {
     clearTimeout(reloj); reloj = null;
@@ -330,6 +377,10 @@ export async function abrirRevision(E, datos, { areas, lunes: pedido } = {}) {
     Object.assign(reg, datosR);
     guardada = true;
     if (fam) await pedir('familia-guardar-semana', { lunes: lunesSig, dias: R.dias });
+    // Las 3 de la familia quedan marcadas en sus tareas (las que dejaste de elegir se desmarcan).
+    const colT = ctx.datos('tareas');
+    for (const t of d().todas.filter(t => t.familia3 && esDe(t.familia3, lunesSig) && !R.fam3.includes(t.id))) await colT.actualizar(t.id, { familia3: null });
+    for (const id of R.fam3) await colT.actualizar(id, { familia3: { lunes: lunesSig, principal: id === R.principal3 } });
     if (E.m) await sincronizarTareaRevision(ctx, E.m);
   }
   pintar();
