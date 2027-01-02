@@ -21,6 +21,8 @@ window.__cerebroAndroid = {
   token(r) { const p = esperando; esperando = null; p?.ok(r || {}); },
   // Lo que entendió el dictado de Android ('' si cancelaste, null si el celular no tiene dictado).
   dictado(t) { const ok = esperandoDictado; esperandoDictado = null; ok?.(t); },
+  // Cómo va la actualización que baja la app sola (APK 11): permiso | bajando | instalando | error.
+  actualizacion(estado, pct) { window.dispatchEvent(new CustomEvent('android-actualizacion', { detail: { estado, pct } })); },
 };
 
 // Dictado por voz de Android (APK 7+). Devuelve el texto, '' si cancelaste o null si no hay dictado.
@@ -53,10 +55,12 @@ export async function hayVersionNueva() {
   return ultima > versionAndroid();
 }
 
-// Abre la descarga en el navegador; al terminar, Android pregunta si instalarla.
+// APK 11+: la app la baja e instala sola (permiso una vez para Cerebro). Antes: se abría en el navegador.
 let descarga = DESCARGA;
+export const seActualizaSola = () => typeof nativo()?.instalarActualizacion === 'function';
 export function bajarVersionNueva() {
-  nativo()?.abrirAfuera(descarga);
+  if (seActualizaSola()) nativo().instalarActualizacion(descarga);
+  else nativo()?.abrirAfuera(descarga);
 }
 
 // ── Lo demás que ofrece la app (botones, avisos, widget) ──

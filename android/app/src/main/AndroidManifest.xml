@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Clima del Resumen y supermercados cercanos en Compras -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Avisos: notificaciones a la hora justa, también después de reiniciar el teléfono -->
@@ -61,6 +62,8 @@
             android:taskAffinity="ar.matygomez.segundocerebro.widget"
             android:excludeFromRecents="true" />
 
+        <!-- Respuesta del instalador al actualizarse sola (APK 11). -->
+        <receiver android:name=".Actualizador" android:exported="false" />
         <receiver android:name=".AlarmaReceptor" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

@@ -95,6 +95,12 @@ public class MainActivity extends BaseWeb {
             Avisos.prefs(this).edit().putBoolean(Avisos.RECARGAR, false).apply();
             web.reload();
         }
+        // Volviste de dar el permiso para instalar: la actualización sigue sola.
+        String pendiente = Avisos.prefs(this).getString(Actualizador.PENDIENTE, "");
+        if (!pendiente.isEmpty() && Actualizador.puedeInstalar(this)) {
+            Avisos.prefs(this).edit().remove(Actualizador.PENDIENTE).apply();
+            Actualizador.instalar(this, pendiente);
+        }
     }
 
     private void prepararVentana() {

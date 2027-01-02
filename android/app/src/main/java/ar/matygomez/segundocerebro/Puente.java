@@ -52,6 +52,15 @@ public class Puente {
         act.runOnUiThread(() -> act.abrirAfuera(u));
     }
 
+    // APK 11: baja e instala la versión nueva desde la app (el permiso se le da una vez a Cerebro).
+    @JavascriptInterface
+    public void instalarActualizacion(String url) {
+        if (!permitido()) return;
+        Uri u = Uri.parse(url);
+        if (!"https".equals(u.getScheme()) || !"github.com".equals(u.getHost()) || !u.getPath().startsWith("/matygomez/segundo-cerebro/releases/")) return;
+        act.runOnUiThread(() -> Actualizador.instalar(act, url));
+    }
+
     // ── Ventanitas y pedidos ──
 
     @JavascriptInterface

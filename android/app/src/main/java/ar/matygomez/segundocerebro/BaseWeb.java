@@ -128,6 +128,11 @@ public abstract class BaseWeb extends ComponentActivity {
         return web;
     }
 
+    // Corre un pedazo de JavaScript en la app web (desde cualquier hilo).
+    void js(String codigo) {
+        if (web != null) web.post(() -> web.evaluateJavascript(codigo, null));
+    }
+
     void abrirAfuera(Uri u) {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, u));

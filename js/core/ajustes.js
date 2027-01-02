@@ -15,6 +15,14 @@ import { h, icono, aviso, confirmar, fechaRelativa } from './ui.js';
 import { idDispositivo } from './datos.js';
 import { CARPETA_DRIVE } from '../config.js';
 import { VERSION } from '../modulos.js';
+
+// Avisos de la actualización que la app de Android baja sola (APK 11).
+window.addEventListener('android-actualizacion', ({ detail: { estado, pct } }) => {
+  if (estado === 'permiso') aviso('Activá "Permitir de esta fuente" para Cerebro y volvé: la actualización sigue sola.', { duracion: 8000 });
+  else if (estado === 'bajando') aviso(`Bajando la actualización… ${pct} %`, { duracion: 4000 });
+  else if (estado === 'instalando') aviso('Listo: confirmá "Actualizar" en el cartel de Android.', { duracion: 6000 });
+  else if (estado === 'error') aviso('No se pudo bajar la actualización. Probá de nuevo en un rato.', { duracion: 6000 });
+});
 import * as servidor from './servidor.js';
 import { mostrarEntrar, salirDeLaCuenta } from './entrar.js';
 import { abrirFormulario } from './formularios.js';
@@ -282,7 +290,10 @@ export function pantallaAjustes(contenedor) {
   // Los cambios en el widget, botones o avisos vienen en un archivo nuevo de la app de Android.
   async function ofrecerAndroidNueva() {
     if (!await android.hayVersionNueva().catch(() => false)) return false;
-    if (await confirmar('Hay una versión nueva de la app de Android. Se baja el archivo y Android te pregunta si la querés instalar. Tus datos no se tocan.', { si: 'Bajar' })) {
+    const sola = android.seActualizaSola();
+    if (await confirmar(sola
+      ? 'Hay una versión nueva de la app de Android. La app la baja sola y Android te pregunta "¿Actualizar?". Tus datos no se tocan.'
+      : 'Hay una versión nueva de la app de Android. Se baja el archivo y Android te pregunta si la querés instalar. Tus datos no se tocan.', { si: sola ? 'Actualizar' : 'Bajar' })) {
       android.bajarVersionNueva();
     }
     return true;
