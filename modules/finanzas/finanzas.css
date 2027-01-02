@@ -828,3 +828,13 @@ dialog.fz-hoja.fz-ctrl { max-width: 30rem; width: calc(100vw - 1.5rem); }
 /* Nuevo gasto: "¿De quién es?" en tres partes iguales a todo el ancho (0.52) */
 .fz-de { display: flex; width: 100%; }
 .fz-de button { flex: 1; text-align: center; }
+
+/* Grupos de Gastos fijos (0.72.1, B4 elegida por Matías): franja fina, nombre en mayúsculas y cuántos gastos tiene. */
+.fz-linea.fz-fgrupo { background: var(--superficie-2); border-radius: 6px; border-top: 0; margin: 0.7rem -0.4rem 0.2rem; padding: 0.3rem 0.5rem;
+  font-size: 0.75rem; font-weight: 700; letter-spacing: 0.07em; color: var(--tinta); }
+.fz-linea.fz-fgrupo:first-child { margin-top: 0.1rem; }
+.fz-linea.fz-fgrupo + .fz-linea { border-top: 0; }
+.fz-fgrupo small { color: var(--tinta-3, var(--tinta-2)); font-weight: 500; letter-spacing: 0; margin-left: 0.35rem; }
+.fz-linea.fz-fgrupo .num { letter-spacing: 0; font-weight: 500; font-size: 0.82rem; }
+.fz-tabla tr.fz-fgrupo td { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.07em; color: var(--tinta); }
+.fz-tabla tr.fz-fgrupo td.num { letter-spacing: 0; font-weight: 600; }

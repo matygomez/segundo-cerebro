@@ -317,8 +317,9 @@ export async function abrirRevision(E, datos, { areas, lunes: pedido } = {}) {
   function p7() {
     const elegir = (id) => {
       const i = R.fam3.indexOf(id);
-      if (i >= 0) { R.fam3.splice(i, 1); if (R.principal3 === id) R.principal3 = ''; }
-      else if (R.fam3.length < 3) R.fam3.push(id);
+      // La primera que elegís queda como principal (★) sola, así Seguir nunca queda trabado; se cambia tocando otra ☆.
+      if (i >= 0) { R.fam3.splice(i, 1); if (R.principal3 === id) R.principal3 = R.fam3[0] || ''; }
+      else if (R.fam3.length < 3) { R.fam3.push(id); if (!R.principal3) R.principal3 = id; }
       else ctx.aviso('Máximo 3: poco, pero todas las semanas');
       borrador(); pintar();
     };

@@ -154,7 +154,7 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
           porGrupoFijo(r.fijos).map(([titulo, lista]) => {
             const visibles = ocultos ? lista.filter(f => !estaPagado(f) && !f.excedido) : lista;
             return [
-              h('div', { class: 'fz-linea fz-grupo' }, h('span', {}, titulo),
+              h('div', { class: 'fz-linea fz-grupo fz-fgrupo' }, h('span', {}, titulo.toUpperCase(), h('small', {}, String(lista.length))),
                 faltaFijos(lista)),
               visibles.length ? visibles.map(f => filaFijo(f)) : h('p', { class: 'nota' }, lista.some(f => f.excedido) ? 'Todos pagados (hay excedidos).' : 'Todos pagados.')];
           })];
@@ -704,7 +704,7 @@ export async function pantallaFinanzas(contenedor, ctx, sub = []) {
       const ocultosDet = leerPref('fz-fijos-detalle-ocultos', false);
       const pagadosDet = fijos.filter(estaPagado).length;
       const filas = porGrupoFijo(fijos).map(([titulo, lista]) => [
-        h('tr', { class: 'fz-fila-grupo' }, h('td', {}, titulo), h('td', {}),
+        h('tr', { class: 'fz-fila-grupo fz-fgrupo' }, h('td', {}, titulo.toUpperCase(), h('small', {}, String(lista.length))), h('td', {}),
           h('td', { class: 'der num' }, plata(lista.reduce((a, f) => a + f.presupuesto, 0))),
           h('td', { class: 'der num' }, plata(lista.reduce((a, f) => a + f.gastado, 0))),
           h('td', { class: 'der num' }, plata(lista.reduce((a, f) => a + f.falta, 0)))),

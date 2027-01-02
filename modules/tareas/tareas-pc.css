@@ -412,3 +412,34 @@
 .tp-gsec.fam3 { color: var(--verde); }
 .tp-fam3-tag { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .04em; color: var(--verde); background: color-mix(in srgb, var(--verde) 16%, transparent); border-radius: 5px; padding: 1px 6px; margin-right: 6px; vertical-align: 1px; }
 .tp-fam3-ev { color: var(--verde); }
+
+/* Indispensables (0.72.1): una línea finita arriba de Hoy con lo que arma el sistema. */
+.tp-indis { display: flex; align-items: center; gap: 10px; background: var(--tp-sup2); border-radius: 10px; padding: 4px 6px 4px 10px; margin: 8px 0 4px; }
+.tp-indis > b { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; color: var(--tp-laton); white-space: nowrap; }
+.tp-indis > b span { color: var(--tp-suave); font-weight: 500; letter-spacing: 0; }
+.tp-ilinea { position: relative; flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
+.tp-ilinea::before { content: ''; position: absolute; left: 4px; right: 4px; top: 50%; height: 2px; margin-top: -1px; background: var(--tp-linea); }
+.tp-ip { position: relative; display: inline-flex; align-items: center; gap: 4px; background: var(--tp-sup2); border: 0; padding: 3px 4px; border-radius: 6px;
+  color: var(--tp-suave); font: 500 11px Barlow, sans-serif; white-space: nowrap; cursor: pointer; }
+.tp-ip i { width: 12px; height: 12px; border: 1.5px solid var(--tp-suave); border-radius: 50%; flex: none; }
+.tp-ip:hover { color: var(--tp-texto); }
+.tp-ip.prox { color: var(--tp-laton); font-weight: 600; }
+.tp-ip.prox i { border-color: var(--tp-laton); box-shadow: 0 0 0 3px rgba(211,171,92,.2); }
+.tp-ip.hecha i { background: var(--tp-verde); border-color: var(--tp-verde); }
+.tp-ip.hecha span { text-decoration: line-through; opacity: .6; }
+.tp-ip.aviso i { border-style: dashed; }
+.tp-ip.saliendo { max-height: none !important; }
+.tp-ip-ahora { position: relative; width: 2px; height: 14px; background: var(--tp-rojo); border-radius: 1px; flex: none; }
+.tp-ind-fl { background: none; border: 0; color: var(--tp-laton); cursor: pointer; padding: 4px; display: inline-flex; }
+.tp-ind-fl .icono { width: 14px; height: 14px; transition: transform .2s; transform: rotate(90deg); }
+.tp-ind-fl.plegado .icono { transform: none; }
+@media (max-width: 899px) {
+  .tp-indis { gap: 6px; padding-left: 8px; }
+  .tp-indis > b { font-size: 10px; letter-spacing: .02em; }
+  .tp-ilinea { overflow: hidden; }
+  .tp-ip { padding: 6px 1px; gap: 3px; }
+  .tp-ind-fl { padding: 4px 2px; }
+  /* En el celular solo llevan nombre el próximo y un hábito sin hora que falte hacer. */
+  .tp-ip:not(.prox) span, .tp-ip.hecha span { display: none; }
+  .tp-ip.sinhora:not(.hecha) span { display: inline; }
+}

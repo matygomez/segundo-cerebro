@@ -29,6 +29,9 @@ import { diaDificil, ponerPocaEnergia, subHabito, abrirDiaDificil, tituloHoy, du
 // El área de un hábito y su racha/plan B, separados por " · " (lo que esté).
 // Un bloqueo fijo de Tu base (lo crea Tareas con clave base:…).
 const esFijo = (t) => String(t.origen?.clave || '').startsWith('base:');
+// Indispensables (0.72.1): lo que arma el sistema (hábitos, bloques de Tu base, lo de Familia, la revisión)
+// va en una línea aparte arriba de Hoy, para que las tareas de verdad queden solas. Las 3 (tuyas o de la familia) no.
+const esIndispensable = (t) => !t.semana && !t.familia3 && (!!t.habito || /^(base|familia|revision):/.test(String(t.origen?.clave || '')));
 const conPunto = (...partes) => partes.filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]));
 import { abrirArmarSemana, abrirCierreDia, lineaDia, fijosDelDia, ejeHoras } from './armar-semana.js';
 
@@ -416,6 +419,39 @@ export function crearPC(E) {
   // ─────────────────────────────────────────────────────────────
   // Hoy
   // ─────────────────────────────────────────────────────────────
+  // Una sola línea finita: un punto por indispensable con su hora (el próximo, en amarillo, con nombre),
+  // la rayita roja es "ahora". Tocar un punto lo tilda; la flechita abre la lista completa.
+  function bandaIndispensables(items, ahora) {
+    if (!items.length) return null;
+    const soloAviso = (t) => t.aviso && !esFijo(t);   // "Karina viene…": se ve, no se completa
+    const nombre = (t) => (t.habito ? tituloHoy(t) : t.titulo);
+    const prox = items.find(t => !hecha(t) && !(soloAviso(t) && t.hora && t.hora < ahora));
+    const puntos = [];
+    let ahoraPuesto = false;
+    for (const t of items) {
+      if (!ahoraPuesto && t.hora && t.hora > ahora) { puntos.push(h('span', { class: 'tp-ip-ahora', title: `Ahora, ${ahora}` })); ahoraPuesto = true; }
+      const palabra = nombre(t).split(' ')[0];
+      const el = h('button', {
+        type: 'button', class: `tp-ip${hecha(t) ? ' hecha' : ''}${t === prox ? ' prox' : ''}${soloAviso(t) ? ' aviso' : ''}${t.hora ? '' : ' sinhora'}`,
+        title: `${t.hora ? `${t.hora} · ` : ''}${nombre(t)}${soloAviso(t) ? ' (aviso)' : hecha(t) ? ' · tocá para reabrir' : ' · tocá para tildar'}`,
+        'aria-label': `${hecha(t) ? 'Reabrir' : 'Completar'} "${nombre(t)}"`,
+        onclick: (e) => { e.stopPropagation(); if (soloAviso(t)) E.abrir(t); else tildar(t, el); },
+      }, h('i'), h('span', {}, t === prox ? `${t.hora ? `${t.hora} ` : ''}${palabra}` : (t.hora || palabra)));
+      puntos.push(el);
+    }
+    if (!ahoraPuesto) puntos.push(h('span', { class: 'tp-ip-ahora', title: `Ahora, ${ahora}` }));
+    // Arranca plegada: se guarda al revés ("abierta") porque lo recordado por defecto es desplegado.
+    const clave = 'hoy:indispensables-abierta';
+    const pleg = !E.plegado(clave);
+    const cuerpo = h('div', { class: `tp-pcuerpo tp-gcuerpo${pleg ? ' plegado' : ''}` },
+      items.map(t => fila(t, { sub: aclaracion(t), enHoy: true })));
+    const flecha = h('button', { type: 'button', class: `tp-ind-fl${pleg ? ' plegado' : ''}`, 'aria-label': 'Ver todos los indispensables', 'aria-expanded': String(!pleg),
+      onclick: () => { const p = !flecha.classList.contains('plegado'); flecha.classList.toggle('plegado', p); cuerpo.classList.toggle('plegado', p); flecha.setAttribute('aria-expanded', String(!p)); E.plegar(clave); } }, ic('flecha'));
+    return [h('div', { class: 'tp-indis' },
+      h('b', {}, 'INDISPENSABLES ', h('span', {}, `${items.filter(hecha).length}/${items.length}`)),
+      h('div', { class: 'tp-ilinea' }, puntos), flecha), cuerpo];
+  }
+
   function vistaHoy() {
     const ahora = horaAhora();
     const delArea = (t) => !VER.hoyArea || (t.areaId || '_bandeja') === VER.hoyArea;
@@ -426,7 +462,12 @@ export function crearPC(E) {
     const deHoyL = porFecha(ordenar(pend.filter(t => deHoy(t) && !(t.hora && t.hora < ahora))));
     const hechas = porFecha(hechasHoy().filter(delArea));
     // Sin hora: grupo "HOY" (cuando quieras en el día). Con hora: por momento del día.
-    const en = (mom) => deHoyL.filter(t => momento(t.hora) === mom);
+    // Indispensables aparte (solo en el Hoy general): salen de Vencidas, de los momentos y de Completadas.
+    const indis = VER.hoyArea ? [] : [...venc, ...deHoyL, ...hechas].filter(esIndispensable)
+      .sort((a, b) => (a.hora || '').localeCompare(b.hora || ''));
+    const noIndis = (l) => (VER.hoyArea ? l : l.filter(t => !esIndispensable(t)));
+    const vencT = noIndis(venc), deHoyT = noIndis(deHoyL), hechasT = noIndis(hechas);
+    const en = (mom) => deHoyT.filter(t => momento(t.hora) === mom);
     const total = venc.length + deHoyL.length + hechas.length;
     const f = new Date();
     const nArea = VER.hoyArea === '_bandeja' ? 'Bandeja' : d.area(VER.hoyArea)?.nombre;
@@ -457,10 +498,11 @@ export function crearPC(E) {
       fam3.length ? grupo('hoy:familia3', 'LAS 3 DE LA FAMILIA', null, fam3.map(t => fila(t, { sub: `${t.familia3.principal ? 'La principal de la familia · ' : ''}Elegida en la revisión del viernes` })), 'fam3') : null,
       las3.length ? grupo('hoy:semana', '★ TUS 3 DE LA SEMANA', null, las3.map(t => fila(t, { sub: `${t.semana.principal ? 'La principal · ' : ''}Terminada cuando: ${t.semana.terminada}` }))) : null,
       // Cada grupo se pliega tocando su título (pedido de Matias) y se recuerda.
-      venc.length ? grupo('hoy:vencidas', 'Vencidas', venc.length, venc.map(filaV), 'r') : null,
+      bandaIndispensables(indis, ahora),
+      vencT.length ? grupo('hoy:vencidas', 'Vencidas', vencT.length, vencT.map(filaV), 'r') : null,
       momentos.map(([k, t]) => (en(k).length ? grupo(`hoy:${k || 'hoy'}`, t, null, en(k).map(filaH)) : null)),
-      hechas.length && !filtroActivo() ? grupo('hoy:hechas', 'Completadas', hechas.length, hechas.map(t => fila(t, { sub: nombreArea(t), etiqueta: null })), 'v') : null,
-      !venc.length && !deHoyL.length ? vacio(`Nada para hoy${VER.hoyArea ? ` en ${nArea}` : ''}`, filtroActivo() ? 'Probá sacando algún filtro' : 'Disfrutá el día 🎉') : null,
+      hechasT.length && !filtroActivo() ? grupo('hoy:hechas', 'Completadas', hechasT.length, hechasT.map(t => fila(t, { sub: nombreArea(t), etiqueta: null })), 'v') : null,
+      !vencT.length && !deHoyT.length && !indis.length ? vacio(`Nada para hoy${VER.hoyArea ? ` en ${nArea}` : ''}`, filtroActivo() ? 'Probá sacando algún filtro' : 'Disfrutá el día 🎉') : null,
     ];
 
     // Cómo vas hoy
