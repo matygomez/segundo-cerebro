@@ -135,3 +135,20 @@ button.sa-act:first-child { border-top: 0; }
 /* Notas de una parte (calentamiento…): el cuadro de texto ocupa el resto de la fila sin tapar el nombre. */
 .sa-hl textarea.sa-in { flex: 1; min-width: 0; }
 .sa-hl:has(textarea) .sa-tx { flex: none; }
+/* 0.73: editor de rutina con títulos en cada cuadro; en el celular el nombre del ejercicio va en su propia fila. */
+.sa-ejed.sa-ejcab { font-size: 11px; color: var(--tinta-2); padding: 0 2px; }
+.sa-ejed.sa-ejcab span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (max-width: 899px) {
+  .sa-ejed { grid-template-columns: minmax(0, 1fr) 10px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 24px 24px; row-gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--linea); }
+  .sa-ejed > :first-child { grid-column: 1 / -1; }
+  .sa-ejed.sa-ejcab { padding-bottom: 0; border: 0; }
+  .sa-ejed.sa-ejcab .sa-ejcab-n { display: none; }
+}
+/* Hoy te toca: lo hecho hoy; la semana con ✓; rutinas con cada ejercicio. */
+.sa-hecho { display: block; color: var(--verde); font-size: 13px; margin-top: 4px; }
+.sa-plan .ok { border-color: var(--verde); } .sa-plan .ok b { color: var(--verde); }
+.sa-empezar.otra { background: var(--superficie-2); color: var(--tinta); }
+.sa-rut small { white-space: pre-line; }
+.sa-serfila { display: grid; grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr) 24px; gap: 6px; align-items: center; }
+.sa-serfila.sa-ejcab { font-size: 11px; color: var(--tinta-2); }
+.sa-plan b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

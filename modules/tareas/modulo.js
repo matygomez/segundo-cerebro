@@ -253,6 +253,20 @@ export default {
       cargarEstilos();
       return alternarHecha(ctx, m, d, t);
     },
+    // habito-hecho-hoy { id } (Salud): el hábito quedó hecho HOY. Si hoy le tocaba (o estaba atrasado) se completa
+    // como siempre y pasa a la próxima fecha; si hoy no le tocaba (ej. entrenaste un sábado y es Lun-Mié-Vie),
+    // solo se anota el día como hecho, sin saltear la próxima vez que toca.
+    async 'habito-hecho-hoy'({ id } = {}, ctx) {
+      const m = crearModelo(ctx);
+      const d = await m.cargar();
+      const t = d.tarea(id);
+      if (!t) throw new Error('Esa tarea ya no existe.');
+      if (diasHechos(t).has(hoy())) return { modo: 'ya' };
+      if (!t.repeticion?.tipo || !t.fecha || t.fecha <= hoy()) { cargarEstilos(); await alternarHecha(ctx, m, d, t); return { modo: 'completada' }; }
+      const ahora = Date.now();
+      await ctx.datos('tareas').actualizar(t.id, { completadas: [...(t.completadas || []), ahora].slice(-400), extras: [...(t.extras || []), hoy()].slice(-200) });
+      return { modo: 'extra' };
+    },
     // Ponerle otra fecha (o sacársela: fecha '').
     async 'tarea-fecha'({ id, fecha = '' } = {}, ctx) {
       const m = crearModelo(ctx);
@@ -338,7 +352,7 @@ export default {
       const dentro = new Set(carpetaId ? [carpetaId] : []);
       for (let n = -1; carpetaId && n !== dentro.size;) { n = dentro.size; for (const p of d.proyectos) if (dentro.has(p.padreId)) dentro.add(p.id); }
       const dias = Array.from({ length: 7 }, (_, i) => sumarDias(hoy(), i - 6));
-      return d.todas.filter(t => t.habito && t.areaId === a.id && !t.enPapelera && (!carpetaId || dentro.has(t.proyectoId))).map(t => ({ id: t.id, titulo: t.titulo, dias: dias.map(x => diasHechos(t).has(x)), racha: racha(t) }));
+      return d.todas.filter(t => t.habito && t.areaId === a.id && !t.enPapelera && (!carpetaId || dentro.has(t.proyectoId))).map(t => ({ id: t.id, titulo: t.titulo, dias: dias.map(x => diasHechos(t).has(x)), racha: racha(t), fecha: t.fecha || '', repeticion: t.repeticion || null }));
     },
 
     // App de Android: ventanita "Nueva tarea". Termina cuando se cierra.
