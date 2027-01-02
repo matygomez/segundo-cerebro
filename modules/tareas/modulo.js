@@ -253,18 +253,31 @@ export default {
       cargarEstilos();
       return alternarHecha(ctx, m, d, t);
     },
-    // habito-hecho-hoy { id } (Salud): el hábito quedó hecho HOY. Si hoy le tocaba (o estaba atrasado) se completa
-    // como siempre y pasa a la próxima fecha; si hoy no le tocaba (ej. entrenaste un sábado y es Lun-Mié-Vie),
-    // solo se anota el día como hecho, sin saltear la próxima vez que toca.
-    async 'habito-hecho-hoy'({ id } = {}, ctx) {
+    // habito-hecho-hoy { id, atrasada } (Salud): el hábito quedó hecho HOY.
+    // Si había una vez atrasada (ej. el viernes sin tildar) NO se da por hecha: sin `atrasada` devuelve
+    // { modo: 'pregunta', fecha } para que Salud pregunte; con atrasada 'si' se completa ese día y con 'no'
+    // queda como "No lo hice". Después, hoy: si le tocaba se completa como siempre; si no le tocaba
+    // (entrenaste un sábado y es Lun-Mié-Vie) se anota como día extra, sin saltear la próxima vez.
+    async 'habito-hecho-hoy'({ id, atrasada = '' } = {}, ctx) {
       const m = crearModelo(ctx);
-      const d = await m.cargar();
-      const t = d.tarea(id);
+      let t = (await m.cargar()).tarea(id);
       if (!t) throw new Error('Esa tarea ya no existe.');
+      if (t.repeticion?.tipo && t.fecha && t.fecha < hoy()) {
+        if (!atrasada) return { modo: 'pregunta', fecha: t.fecha };
+        if (atrasada === 'no') await m.noLoHice(t);
+        else {
+          // Hecha el día que tocaba (no hoy), así hoy puede contar aparte.
+          const dia = new Date(`${t.fecha}T12:00`).getTime();
+          await m.completar(t);
+          const x = await ctx.datos('tareas').obtener(t.id);
+          await ctx.datos('tareas').actualizar(t.id, { completadas: [...(x.completadas || []).slice(0, -1), dia], ultimaCompletada: dia });
+        }
+        t = (await m.cargar()).tarea(id);
+        if (t.fecha && t.fecha < hoy()) return { modo: 'pregunta', fecha: t.fecha };   // había más de una atrasada
+      }
       if (diasHechos(t).has(hoy())) return { modo: 'ya' };
-      if (!t.repeticion?.tipo || !t.fecha || t.fecha <= hoy()) { cargarEstilos(); await alternarHecha(ctx, m, d, t); return { modo: 'completada' }; }
-      const ahora = Date.now();
-      await ctx.datos('tareas').actualizar(t.id, { completadas: [...(t.completadas || []), ahora].slice(-400), extras: [...(t.extras || []), hoy()].slice(-200) });
+      if (!t.repeticion?.tipo || !t.fecha || t.fecha === hoy()) { cargarEstilos(); await alternarHecha(ctx, m, await m.cargar(), t); return { modo: 'completada' }; }
+      await ctx.datos('tareas').actualizar(t.id, { completadas: [...(t.completadas || []), Date.now()].slice(-400), extras: [...(t.extras || []), hoy()].slice(-200) });
       return { modo: 'extra' };
     },
     // Ponerle otra fecha (o sacársela: fecha '').

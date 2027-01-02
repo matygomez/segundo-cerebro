@@ -84,7 +84,16 @@ async function completarHabitos(ctx, evento) {
   for (const x of toca) {
     try {
       // 0.73: "habito-hecho-hoy" anota hoy aunque no fuera día de entrenar (sin correr la próxima vez que toca).
-      const r = (await ctx.existeAccion?.('habito-hecho-hoy')) ? await ctx.pedir('habito-hecho-hoy', { id: x.id }) : await ctx.pedir('tarea-completar', { id: x.id });
+      let r;
+      if (await ctx.existeAccion?.('habito-hecho-hoy')) {
+        // Una vez atrasada (ej. el viernes sin tildar) no se da por hecha: se pregunta.
+        r = await ctx.pedir('habito-hecho-hoy', { id: x.id });
+        for (let n = 0; r?.modo === 'pregunta' && n < 7; n++) {
+          const f = S.deISO(r.fecha), dia = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][f.getDay()];
+          const si = await ctx.confirmar(`Tenés “${x.titulo}” del ${dia} ${S.fechaCorta(r.fecha)} sin marcar. ¿Lo hiciste?`, { si: 'Sí, lo hice', no: 'No lo hice' });
+          r = await ctx.pedir('habito-hecho-hoy', { id: x.id, atrasada: si ? 'si' : 'no' });
+        }
+      } else r = await ctx.pedir('tarea-completar', { id: x.id });
       if (r?.modo !== 'ya') ctx.aviso(r?.modo === 'extra' ? `“${x.titulo}” quedó hecho hoy (día extra) ✓` : `“${x.titulo}” de hoy quedó completada en Tareas ✓`);
     } catch { /* la tarea ya no está */ }
   }
