@@ -263,6 +263,13 @@ button.as-tl-b { cursor: pointer; }
 .id-globo-n { flex: 1; font-size: 12px; color: var(--tinta-2); }
 .id-globo-b { display: flex; gap: 6px; }
 .id-globo-nada { font-size: 12px; color: var(--verde); }
+@media (max-width: 899px) {
+  .id-globo { flex-wrap: wrap; gap: 8px 12px; background: var(--superficie); border: 1px solid var(--linea); border-radius: 14px; padding: 14px; }
+  .id-globo-t { flex: 1; }
+  .id-globo-n { flex: 0 0 100%; font-size: 13px; }
+  .id-globo-b { flex: 0 0 100%; }
+  .id-globo-b .ip-bt { flex: 1; min-height: 42px; justify-content: center; text-align: center; }
+}
 
 /* Revisión del viernes (vista previa). */
 .rv-velo { position: fixed; inset: 0; z-index: 900; background: rgb(0 0 0 / .55); display: grid; place-items: center; padding: 18px; }
