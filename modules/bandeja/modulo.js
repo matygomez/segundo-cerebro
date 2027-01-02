@@ -405,7 +405,7 @@ function ventanaAnotar(ctx, { texto: inicial = '', dictar = null, empezarDictand
       if (dicho === null) { ctx.aviso('Este celular no tiene dictado por voz. Usá el micrófono del teclado.'); return; }
       if (!dicho) { if (empezarDictando && !texto.value.trim()) dlg.close(); return; }   // cancelaste el dictado del widget
       texto.value = texto.value.trim() ? `${texto.value.trim()} ${dicho}` : dicho;
-      if (empezarDictando) guardar.click();   // micrófono del widget: hablás y listo
+      // Micrófono del widget: lo dictado queda en la caja para revisarlo y tocar Guardar (no se guarda solo).
     };
     if (mic) mic.onclick = escuchar;
     texto.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); guardar.click(); } };

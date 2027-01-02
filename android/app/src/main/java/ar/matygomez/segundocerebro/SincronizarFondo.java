@@ -70,13 +70,32 @@ public class SincronizarFondo extends JobService {
                 .build());
     }
 
+    // ↻ o una notificación: "urgente" (expedited, Android 12+) para que Android no lo deje para más tarde;
+    // si no se puede (sin cupo), como pedido común.
     static void ahora(Context ctx) {
         JobScheduler js = ctx.getSystemService(JobScheduler.class);
         if (js == null) return;
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            try {
+                int r = js.schedule(new JobInfo.Builder(AHORA, new ComponentName(ctx, SincronizarFondo.class))
+                        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                        .setExpedited(true)
+                        .build());
+                if (r == JobScheduler.RESULT_SUCCESS) return;
+            } catch (Exception e) { /* sigue abajo */ }
+        }
         js.schedule(new JobInfo.Builder(AHORA, new ComponentName(ctx, SincronizarFondo.class))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setOverrideDeadline(0)
                 .build());
+    }
+
+    // El widget se cansó de esperar: que Configuración › Última actualización lo diga.
+    static void anotarCorte(Context ctx) {
+        try {
+            Avisos.prefs(ctx).edit().putString(ULTIMA, new JSONObject().put("cuando", System.currentTimeMillis()).put("ok", false)
+                    .put("paso", "no terminó en 3 minutos (Android frenó la actualización o se cortó la conexión)").toString()).apply();
+        } catch (JSONException e) { /* nada */ }
     }
 
     static void guardarSesion(Context ctx, String json) {
@@ -93,7 +112,7 @@ public class SincronizarFondo extends JobService {
         hilo = new Thread(() -> {
             boolean ok = false;
             try { vuelta(getApplicationContext()); ok = true; }
-            catch (Exception e) { paso = paso + " (" + e.getMessage() + ")"; }
+            catch (Throwable e) { paso = paso + " (" + e + ")"; }   // también errores graves (memoria): que nunca quede girando
             terminar(ok);
             hilo = null;
             jobFinished(p, false);
