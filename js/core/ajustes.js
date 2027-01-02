@@ -271,7 +271,8 @@ export function pantallaAjustes(contenedor) {
   const botonBuscar = h('button', { type: 'button', class: 'boton chico', onclick: buscarActualizacion }, 'Buscar actualización');
   async function buscarActualizacion() {
     const reg = await navigator.serviceWorker?.getRegistration();
-    if (!reg) { aviso('En este navegador la app no se guarda para usar sin conexión: siempre abre la última versión.'); return; }
+    // Sin copia guardada (p. ej. la app de Android a veces): igual se mira si hay APK nuevo.
+    if (!reg) { if (await ofrecerAndroidNueva().catch(() => false)) return; aviso('En este navegador la app no se guarda para usar sin conexión: siempre abre la última versión.'); return; }
     botonBuscar.disabled = true; botonBuscar.textContent = 'Buscando…';
     try {
       await reg.update();
