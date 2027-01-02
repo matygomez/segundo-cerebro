@@ -255,6 +255,49 @@ function diaDe(fecha) {
   d.sale = f?.sale || {};
   return d;
 }
+// ── Para la revisión del viernes (Tareas la arma; Familia calcula y guarda) ──
+// Un día como lo ve la revisión: solo datos, sin funciones.
+function salidaDia(d) {
+  const f = fichaDe(d.fecha);
+  const yo = f?.yo?.no ? { modo: 'no' } : d.yo.desde ? { modo: d.yo.home ? 'home' : 'trabaja', desde: d.yo.desde, hasta: d.yo.hasta } : { modo: 'no' };
+  return {
+    fecha: d.fecha, turno: f && 'turno' in f ? { ...(f.turno || {}) } : null, yo,
+    esDiaJardin: d.esDiaJardin, hayJardin: d.hayJardin, feriado: d.feriado, sinClase: d.sinClase, periodo: d.periodo ? (d.periodo.motivo || 'vacaciones') : '',
+    porQue: d.hayJardin ? '' : porQue(d), deja: d.deja || '', retira: d.retira || '', cuida: d.cuida || '', auto: { ...d.auto }, asignado: { ...(f?.asignado || {}) },
+    comidas: { a: { p: d.comidas.a.p, g: [...d.comidas.a.g] }, c: { p: d.comidas.c.p, g: [...d.comidas.c.g] } },
+    afuera: { a: [...d.afuera.a], c: [...d.afuera.c] }, manual: { ...(f?.manual || {}) },
+  };
+}
+// Pasa lo cargado en la revisión para un día a cambios de la ficha (`poner`) y a "sin clase" (`sinClase`).
+// x = { turno, yo { modo: trabaja|home|no, desde, hasta }, sinClase, asignado, manual, comidas { a|c: { p, g } } }; lo que no viene no se toca.
+function aplicarCambiosDia(fecha, x, poner, sinClase) {
+  if (!x) return;
+  const f = fichaDe(fecha), cambios = {};
+  if (x.turno) cambios.turno = x.turno.desde ? { desde: x.turno.desde, hasta: x.turno.hasta } : {};
+  if (x.yo) {
+    const w = S.base?.trabajo;
+    const deBase = w && w.dias.includes(diaSem(fecha)) && !S.feriados[fecha];
+    if (x.yo.modo === 'no') cambios.yo = deBase ? { no: true } : null;
+    else {
+      const igual = deBase && x.yo.desde === w.desde && x.yo.hasta === w.hasta && x.yo.modo === 'trabaja';
+      cambios.yo = igual ? null : { desde: x.yo.desde, hasta: x.yo.hasta, home: x.yo.modo === 'home' };
+    }
+  }
+  if (x.asignado) cambios.asignado = { ...x.asignado };
+  if (x.manual) cambios.manual = { ...x.manual };
+  if (x.comidas) {
+    const cs = structuredClone(f?.comidas || { d: { p: '', g: [] }, a: { p: '', g: [] }, c: { p: '', g: [] } });
+    for (const k of ['a', 'c']) if (x.comidas[k]) cs[k] = { ...(cs[k] || {}), p: x.comidas[k].p || '', g: x.comidas[k].p ? [...(x.comidas[k].g || [])] : [] };
+    cambios.comidas = cs;
+  }
+  if (Object.keys(cambios).length) poner(fecha, cambios);
+  if (typeof x.sinClase === 'boolean' && x.sinClase !== S.sinclase.some(y => y.fecha === fecha)) sinClase(fecha, x.sinClase);
+}
+async function marcarSinClase(ctx, fecha, sin) {
+  if (sin) { const x = { fecha, motivo: 'Sin clase' }; x.id = await ctx.datos('sinclase').crear(x); S.sinclase.push(x); return; }
+  for (const y of S.sinclase.filter(y => y.fecha === fecha)) await ctx.datos('sinclase').actualizar(y.id, { borrado: true });
+  S.sinclase = S.sinclase.filter(y => y.fecha !== fecha);
+}
 const semana = (inicio = S.inicio) => Array.from({ length: 7 }, (_, i) => diaDe(sumar(inicio, i)));
 
 const momentoDe = (rol) => rol === 'deja' ? aMin(S.cfg.jardin.entrada) - S.cfg.jardin.viaje : aMin(S.cfg.jardin.salida) - S.cfg.jardin.viaje;
@@ -997,8 +1040,9 @@ function vistaResumenes(ctx) {
   pedir(ctx, 'revisiones', {}, null).then(L => c.replaceChildren(...(L === null ? [nota(h, 'Tareas no está disponible.')] : L.length ? L.map(R => h('div', { class: 'fa-resumen' },
     h('div', { class: 'fa-rev-top' }, h('b', {}, `${R.sistema ?? '—'} %`), h('span', {}, `seguiste el sistema · semana del ${fechaLarga(R.lunes)}${R.tarde ? ` · hecha ${R.tarde} día${R.tarde > 1 ? 's' : ''} tarde` : ''}`)),
     h('div', { class: 'fa-rev-sec' }, (R.sectores || []).map(([n, v]) => h('div', {}, h('small', {}, n), h('span', { class: 'fa-mini' }, h('i', { style: `width:${v || 0}%` })), h('b', {}, `${v ?? '—'} %`)))),
-    ...[['Funcionó', R.funciono, 'v'], ['No funcionó', R.noFunciono, 'r'], ['Cambio', R.cambio, 'a']].map(([t, x, k]) => h('div', { class: `fa-rev-q ${k}` }, h('small', {}, t), h('span', {}, x || '—')))))
-    : [nota(h, 'Todavía no hiciste ninguna revisión. Se hace el viernes desde Tareas › Semana › Revisión.')])));
+    ...[['Funcionó', R.funciono, 'v'], ['No funcionó', R.noFunciono, 'r'], ['Cambio', R.cambio, 'a']].map(([t, x, k]) => h('div', { class: `fa-rev-q ${k}` }, h('small', {}, t), h('span', {}, x || '—'))),
+    h('button', { type: 'button', class: 'boton fa-rev-ver', onclick: () => pedir(ctx, 'abrir-revision', { lunes: R.lunes }) }, 'Ver completa: horarios, Axel y comidas ›')))
+    : [nota(h, 'Todavía no hiciste ninguna revisión. Se hace el viernes con el botón Revisión de Familia.')])));
   return { paneles: [M.panel({ titulo: 'Revisiones de los viernes', sub: 'La más nueva arriba', ancho: 12, alto: 4, cuerpo: c })], filas: 4 };
 }
 
@@ -1100,7 +1144,9 @@ export default {
       contexto: hoyTxt,
       sinFiltros: true,
       configurar: '#/ajustes/familia',
-      botones: [{ texto: 'Mensaje de hoy', icono: 'mensaje', alTocar: () => { S.inicio = inicioSemana(); if (window.__ctxFamilia) verDia(window.__ctxFamilia, diaDe(hoyISO())); } }],
+      botones: [{ texto: 'Mensaje de hoy', icono: 'mensaje', alTocar: () => { S.inicio = inicioSemana(); if (window.__ctxFamilia) verDia(window.__ctxFamilia, diaDe(hoyISO())); } },
+        // La revisión del viernes la arma Tareas (0.72: el botón vive acá; las anteriores, en Resúmenes).
+        { texto: 'Revisión', icono: 'habitos', alTocar: () => { if (window.__ctxFamilia) pedir(window.__ctxFamilia, 'abrir-revision', {}); } }],
       ...(conSemana ? { mes: { texto: `${Number(S.inicio.slice(8))}–${Number(sumar(S.inicio, 6).slice(8))}`, otro: !esta, puedeAntes: true, puedeDespues: true,
         mover: (n) => { S.inicio = n === 0 ? inicioSemana() : sumar(S.inicio, 7 * n); repintar(); dispatchEvent(new Event('pc-columna')); } } } : {}),
       grupos: [{ titulo: 'Vistas', pestañas: [
@@ -1137,19 +1183,52 @@ export default {
   },
 
   acciones: {
-    // familia-semana { lunes } → horarios de la pareja y comidas de la semana que empieza ese día (sábado), para la revisión del viernes.
+    // familia-semana { lunes } → la semana que empieza ese día (sábado) para la revisión del viernes: por día, el trabajo
+    // de la pareja y el tuyo, el jardín y quién deja/retira/cuida, las comidas y quién come en casa. También el recetario.
+    // (turnos y menu: lo de antes de 0.72, por compatibilidad.)
     async 'familia-semana'({ lunes } = {}, ctx) {
       await cargar(ctx);
       const ini = inicioSemana(lunes || hoyISO());
       const sem = semana(ini);
-      return { pareja: pareja(), turnos: sem.map(d => (fichaDe(d.fecha)?.turno ? { ...fichaDe(d.fecha).turno } : {})), menu: sem.map(d => [d.comidas.a.p, d.comidas.c.p]),
-        recetario: S.comidas.filter(r => r.tipo === 'principal').map(r => ({ n: r.n, comodin: !!r.comodin, momento: r.momento })) };
+      return { pareja: pareja(), bebe: bebe(), trabajoBase: S.base?.trabajo ? { desde: S.base.trabajo.desde, hasta: S.base.trabajo.hasta } : { desde: '09:00', hasta: '18:00' },
+        personas: S.cfg.personas.map(p => ({ id: `esp:${p.n}`, n: p.n, parentesco: p.parentesco || '' })),
+        dias: sem.map(salidaDia),
+        turnos: sem.map(d => (fichaDe(d.fecha)?.turno ? { ...fichaDe(d.fecha).turno } : {})), menu: sem.map(d => [d.comidas.a.p, d.comidas.c.p]),
+        recetario: S.comidas.filter(r => r.tipo === 'principal').map(r => ({ n: r.n, cat: r.cat || '', comodin: !!r.comodin, momento: r.momento })),
+        guarniciones: S.comidas.filter(r => r.tipo === 'guarnicion').map(r => r.n).sort((a, b) => a.localeCompare(b)),
+        categorias: S.cfg.categorias.principal || [] };
     },
-    // familia-guardar-semana { lunes, turnos, menu } → lo que se cargó en la revisión (las guarniciones que ya estaban se conservan si no cambió el plato).
-    async 'familia-guardar-semana'({ lunes, turnos, menu } = {}, ctx) {
+    // familia-simular-semana { lunes, dias } → lo mismo que familia-semana › dias, pero con lo que estás cargando en la
+    // revisión (sin guardar nada): así se ve al toque quién deja, retira, cuida y quién come en casa.
+    async 'familia-simular-semana'({ lunes, dias } = {}, ctx) {
+      await cargar(ctx);
+      const ini = inicioSemana(lunes || hoyISO());
+      const antes = { dias: S.dias, sinclase: S.sinclase };
+      try {
+        S.dias = S.dias.map(x => ({ ...x }));
+        S.sinclase = [...S.sinclase];
+        (dias || []).forEach((x, i) => aplicarCambiosDia(sumar(ini, i), x, (fecha, cambios) => {
+          const f = fichaDe(fecha);
+          if (f) Object.assign(f, cambios); else S.dias.push({ fecha, yo: null, comidas: {}, manual: {}, asignado: {}, sale: {}, especial: '', ...cambios });
+        }, (fecha, sin) => { S.sinclase = S.sinclase.filter(y => y.fecha !== fecha); if (sin) S.sinclase.push({ fecha, motivo: 'Sin clase' }); }));
+        return semana(ini).map(salidaDia);
+      } finally { S.dias = antes.dias; S.sinclase = antes.sinclase; }
+    },
+    // familia-guardar-semana { lunes, dias } → lo que se cargó en la revisión (ver familia-simular-semana).
+    // { lunes, turnos, menu } sigue andando (las guarniciones que ya estaban se conservan si no cambió el plato).
+    async 'familia-guardar-semana'({ lunes, turnos, menu, dias } = {}, ctx) {
       if (!lunes) return;
       await cargar(ctx);
       const ini = inicioSemana(lunes);
+      if (dias) {
+        for (let i = 0; i < 7; i++) {
+          const pend = [];
+          aplicarCambiosDia(sumar(ini, i), dias[i], (fecha, cambios) => pend.push(guardarDia(ctx, fecha, cambios)), (fecha, sin) => pend.push(marcarSinClase(ctx, fecha, sin)));
+          for (const p of pend) await p;
+        }
+        sincronizar(ctx);
+        return;
+      }
       for (let i = 0; i < 7; i++) {
         const fecha = sumar(ini, i), f = fichaDe(fecha), cambios = {};
         if (turnos) cambios.turno = turnos[i] || {};

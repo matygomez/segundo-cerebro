@@ -24,7 +24,7 @@
 import { hoy, sumarDias, diasEntre, hecha, vencida, deHoy, programada, ordenar, ordenarManual, textoFecha, textoRepeticion } from './modelo.js';
 import { pedirNombre } from './editor.js';
 import { colorCarpeta, habitoDeBloque, inicioSemana } from './base.js';
-import { abrirRevision, abrirHistorial, cambioDeLaSemana } from './revision.js';
+import { abrirRevision, cambioDeLaSemana } from './revision.js';
 import { diaDificil, ponerPocaEnergia, subHabito, abrirDiaDificil, tituloHoy, duracionHoy, enMinima } from './identidad.js';
 // El área de un hábito y su racha/plan B, separados por " · " (lo que esté).
 // Un bloqueo fijo de Tu base (lo crea Tareas con clave base:…).
@@ -443,7 +443,7 @@ export function crearPC(E) {
     const ofrecerEnergia = cuida ? h('div', { class: 'tp-dd' }, h('span', {}, `Hoy: ${cuida.titulo.replace(/^Cuidar/, 'cuidás').replace(/ \(no hay jardín\)$/, '')} todo el día. ¿Pasás el día a poca energía? Tus hábitos van en su versión mínima.`),
       boton('Sí, poca energía', async () => { await ponerPocaEnergia(ctx); ctx.aviso('Poca energía: hábitos en versión mínima'); E.redibujar(); }), ' ',
       boton('No', () => { localStorage.setItem(`cuida-ofrecido:${hoy()}`, '1'); E.redibujar(); })) : null;
-    if (!VER.hoyArea) cambioDeLaSemana(ctx).then(c => { if (c) { cambioEl.hidden = false; cambioEl.replaceChildren(h('span', {}, 'Esta semana cambiás: ', h('b', {}, c)), boton('Revisiones anteriores', () => abrirHistorial(E))); } });
+    if (!VER.hoyArea) cambioDeLaSemana(ctx).then(c => { if (c) { cambioEl.hidden = false; cambioEl.replaceChildren(h('span', {}, 'Esta semana cambiás: ', h('b', {}, c))); } });
     const lista = [
       cambioEl,
       ofrecerEnergia,
@@ -538,7 +538,7 @@ export function crearPC(E) {
     }));
     const f1 = fechaDe(dias[0]), f7 = fechaDe(dias[6]);
     const rango = VER.semana === 0 ? 'Esta semana' : `${f1.getDate()} ${MES_C[f1.getMonth()]} al ${f7.getDate()} ${MES_C[f7.getMonth()]}`;
-    const nav = h('span', { class: 'tp-a-g' }, btn('Revisión', () => abrirRevision(E, () => d, { areas: areasActivas() }), { titulo: 'La revisión del viernes' }), ' ', btn('★ Armar la semana', () => abrirArmarSemana(E, () => d, { areas: areasActivas(), alTerminar: () => { VER.semana = 1; E.redibujar(); } }), { clase: 'p', titulo: 'El viernes: elegir las 3 de la semana y ubicarlas' }), ' ',
+    const nav = h('span', { class: 'tp-a-g' }, btn('★ Armar la semana', () => abrirArmarSemana(E, () => d, { areas: areasActivas(), alTerminar: () => { VER.semana = 1; E.redibujar(); } }), { clase: 'p', titulo: 'El viernes: elegir las 3 de la semana y ubicarlas' }), ' ',
       boton('‹ Semana anterior', () => { VER.semana--; E.redibujar(); }), ' · ',
       VER.semana ? [boton('Hoy', () => { VER.semana = 0; E.redibujar(); }), ' · '] : null,
       boton('Siguiente ›', () => { VER.semana++; E.redibujar(); }));

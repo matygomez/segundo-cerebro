@@ -74,6 +74,8 @@ button.tb-chip { cursor: pointer; }
 .as-tag.r { background: var(--rojo-fondo); color: var(--rojo); }
 .as-in { width: 100%; background: var(--superficie-2); border: 1px solid var(--linea); border-radius: 9px; color: var(--tinta); font: inherit; font-size: 14px; padding: 9px 11px; }
 .as-in.falta { border-color: color-mix(in srgb, var(--rojo) 60%, transparent); }
+.as-nueva { display: flex; gap: 8px; margin: 12px 0 4px; } .as-nueva .as-in:first-child { flex: 1; } .as-nueva .as-area { width: auto; max-width: 40%; } .as-nueva .as-area option { background: var(--superficie); }
+@media (max-width: 899px) { .as-nueva { flex-wrap: wrap; } .as-nueva .as-in:first-child { flex-basis: 100%; } .as-nueva .as-area { flex: 1; max-width: none; } }
 .as-fila-in { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .as-cuenta { color: var(--verde); font-size: 12px; white-space: nowrap; }
 .as-disp { display: inline-block; vertical-align: top; width: 50%; padding: 0 10px 12px 0; }
@@ -273,7 +275,8 @@ button.as-tl-b { cursor: pointer; }
 .rv-pie { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 20px 16px; border-top: 1px solid var(--linea); }
 .rv-motivo { color: var(--tinta-2); font-size: 12px; flex: 1; text-align: right; }
 .rv-pasos { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
-.rv-pasos span { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--superficie-2); color: var(--tinta-2); }
+.rv-pasos span, .rv-pasos button { border: 0; font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--superficie-2); color: var(--tinta-2); }
+.rv-pasos button { cursor: pointer; } .rv-pasos button:disabled { cursor: default; opacity: .55; }
 .rv-pasos .on { background: var(--laton-fondo); color: var(--laton); font-weight: 600; }
 .rv-pasos .ok { color: var(--verde); }
 .rv-nota { color: var(--tinta-2); font-size: 12.5px; margin: 6px 0; }
@@ -319,6 +322,53 @@ button.as-tl-b { cursor: pointer; }
 .rv-hist-q small { display: block; font-size: 10.5px; text-transform: uppercase; color: var(--tinta-2); }
 .tp-cambio { font-size: 12px; border-left: 3px solid var(--laton); padding: 4px 10px; margin: 0 0 8px; color: var(--tinta-2); display: flex; justify-content: space-between; gap: 8px; }
 .tp-cambio b { color: var(--tinta); font-weight: 500; }
+/* 0.72: la revisión con fases de Familia, horas en dos cuadros y resumen antes de guardar */
+.rv-fila-tit { gap: 12px; align-items: flex-start; }
+.rv-fila-tit .rv-nota { margin: 0 0 8px; }
+.rv-dias { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.rv-dia { background: var(--superficie-2); border-radius: 11px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.rv-dia.sin { background: color-mix(in srgb, var(--superficie-2) 60%, transparent); }
+.rv-dia-t { font-size: 13px; text-transform: capitalize; }
+.rv-seg { display: flex; background: var(--superficie); border: 1px solid var(--linea); border-radius: 9px; padding: 2px; gap: 2px; }
+.rv-seg button { flex: 1; background: none; border: 0; border-radius: 7px; color: var(--tinta-2); font: inherit; font-size: 12.5px; padding: 6px 4px; cursor: pointer; }
+.rv-seg button.on { background: var(--laton-fondo); color: var(--laton); font-weight: 600; }
+.rv-horas { display: flex; gap: 10px; }
+.rv-hora2 { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.rv-hora2 small, .rv-quien small, .rv-cn, .rv-casa small { color: var(--tinta-2); font-size: 11px; }
+.rv-hora2 > span { display: flex; align-items: center; gap: 3px; }
+.rv-hora2 b { color: var(--tinta-2); }
+.rv-hm { width: 100%; min-width: 0; background: var(--superficie); border: 1px solid var(--linea); border-radius: 7px; color: var(--tinta); font: inherit; font-size: 16px; padding: 7px 0; text-align: center; }
+.rv-hm:focus { outline: none; border-color: var(--laton); }
+.rv-quien { display: flex; flex-direction: column; gap: 3px; }
+.rv-sel2 { padding: 7px 9px; font-size: 13.5px; }
+.rv-sel2.rojo { border-color: var(--rojo); }
+.rv-sel2 option, .rv-sel2 optgroup { background: var(--superficie); }
+.rv-rojo { color: var(--rojo); font-style: normal; font-size: 12px; }
+.rv-estado { font-size: 13px; color: var(--tinta-2); }
+.rv-comidas { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
+.rv-cdia { background: var(--superficie-2); border-radius: 11px; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+.rv-comida { display: flex; flex-direction: column; gap: 5px; }
+.rv-guarn, .rv-casa { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.rv-chip { background: var(--superficie); border: 1px solid var(--linea); border-radius: 99px; color: var(--tinta-2); font: inherit; font-size: 12px; padding: 4px 10px; cursor: pointer; }
+.rv-chip.on { border-color: var(--laton); color: var(--laton); background: var(--laton-fondo); }
+.rv-chip.no { border-style: dashed; }
+.rv-mas { appearance: none; width: auto; flex: 0 0 auto; height: auto; min-height: 0; padding: 4px 10px; }
+.rv-mas option { background: var(--superficie); color: var(--tinta); }
+.rv-res-cab { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; margin-bottom: 16px; }
+.rv-rqs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.rv-rq { border-left: 3px solid var(--linea); padding-left: 9px; font-size: 13px; }
+.rv-rq.v { border-color: var(--verde); } .rv-rq.r { border-color: var(--rojo); } .rv-rq.a { border-color: var(--laton); }
+.rv-rq small { display: block; font-size: 10.5px; text-transform: uppercase; color: var(--tinta-2); letter-spacing: .05em; }
+.rv-res-dias { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.rv-rdia { background: var(--superficie-2); border-radius: 11px; padding: 10px; display: flex; flex-direction: column; gap: 4px; }
+.rv-rf { display: grid; grid-template-columns: 66px 1fr; gap: 6px; font-size: 12.5px; line-height: 1.35; }
+.rv-rf small { color: var(--tinta-2); }
+@media (max-width: 899px) {
+  .rv-fila-tit { flex-direction: column; }
+  .rv-dias, .rv-comidas, .rv-res-dias { grid-template-columns: 1fr; }
+  .rv-res-cab, .rv-rqs { grid-template-columns: 1fr; }
+  .rv-pasos { gap: 4px; } .rv-pasos button { font-size: 11.5px; padding: 4px 8px; }
+}
 @media (max-width: 899px) { .rv-velo { padding: 0; place-items: stretch; } .rv-caja { border-radius: 0; max-height: 100dvh; } .rv-turnos { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rv-hist-q { grid-template-columns: 1fr; } .rv-menu { display: block; overflow-x: auto; } }
 /* Celular: la semana es una lista por día (sin la columna de horas ni los ratos libres) */
 @media (max-width: 899px) {
