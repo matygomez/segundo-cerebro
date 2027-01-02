@@ -126,6 +126,7 @@ button.fa-chip { cursor: pointer; }
 .fa-rev-q { border-left: 2px solid var(--linea); padding: 2px 0 2px 9px; margin-top: 7px; font-size: 12.5px; line-height: 1.4; }
 .fa-rev-q small { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--tinta-2); }
 .fa-rev-q.v { border-color: var(--verde); } .fa-rev-q.r { border-color: var(--rojo); } .fa-rev-q.a { border-color: var(--laton); }
+.fa-rev-ver { margin-top: 10px; font-size: 12.5px; padding: 6px 12px; }
 .fa-totales.chico { margin-bottom: 8px; } .fa-totales.chico b { font-size: 17px; }
 .fa-sel { width: 100%; background: transparent; border: 0; color: var(--tinta); font: inherit; font-size: 12px; cursor: pointer; }
 .fa-sel option { background: var(--superficie); }

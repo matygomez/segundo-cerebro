@@ -17,7 +17,7 @@ import { sincronizarCalendario } from './calendario.js';
 import { pantallaMes, panelesMes, configuracionMes, columnaMes } from './mes.js';
 import { configuracionBase, sincronizarBase, leerBase, base, baseGuardada } from './base.js';
 import { panelIdentidad, configuracionIdentidad, cargarDiasDificiles, racha, diasHechos } from './identidad.js';
-import { panelGlobo, sincronizarTareaRevision } from './revision.js';
+import { panelGlobo, sincronizarTareaRevision, abrirRevisionSuelta } from './revision.js';
 
 // En el celular, el teclado solo se abre si el foco se pide en el mismo toque.
 // Como la ventana de la tarea se abre un instante después, se enfoca antes un
@@ -229,6 +229,8 @@ export default {
         .map(t => ({ id: t.id, titulo: t.titulo, fecha: t.fecha || '', hora: t.hora || '', carpeta: d.proyecto(t.proyectoId)?.nombre || '' }))
         .sort((x, y) => (x.fecha || '9999').localeCompare(y.fecha || '9999'));
     },
+    // abrir-revision { lunes? } → abre la revisión del viernes (la pendiente, el borrador o la última hecha; con lunes, la de esa semana).
+    async 'abrir-revision'({ lunes } = {}, ctx) { cargarEstilos(); await abrirRevisionSuelta(ctx, { lunes }); return true; },
     // revisiones → las revisiones del viernes hechas, la más nueva primero (Familia › Resúmenes).
     async 'revisiones'(_, ctx) {
       return (await ctx.datos('revisiones').listar()).filter(r => r.hecha).sort((a, b) => b.lunes.localeCompare(a.lunes))

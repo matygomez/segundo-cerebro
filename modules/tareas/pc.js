@@ -24,7 +24,7 @@
 import { hoy, sumarDias, diasEntre, hecha, vencida, deHoy, programada, ordenar, ordenarManual, textoFecha, textoRepeticion } from './modelo.js';
 import { pedirNombre } from './editor.js';
 import { colorCarpeta, habitoDeBloque, inicioSemana } from './base.js';
-import { abrirRevision, abrirHistorial, cambioDeLaSemana } from './revision.js';
+import { abrirRevision, cambioDeLaSemana } from './revision.js';
 import { diaDificil, ponerPocaEnergia, subHabito, abrirDiaDificil, tituloHoy, duracionHoy, enMinima } from './identidad.js';
 // El área de un hábito y su racha/plan B, separados por " · " (lo que esté).
 // Un bloqueo fijo de Tu base (lo crea Tareas con clave base:…).
@@ -172,6 +172,9 @@ const COLORES = ['v', 'z', 'a', 'r'];
 // "3 h 15", "1 h", "45 min"
 const duracionCorta = (min) => { min = Math.round(Number(min) || 0); if (!min) return ''; const hh = Math.floor(min / 60), mm = min % 60; return hh ? (mm ? `${hh} h ${String(mm).padStart(2, '0')}` : `${hh} h`) : `${mm} min`; };
 const normal = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+// ¿Es una de las 3 de la familia de esta semana? (revisión del viernes, 0.72)
+const esFam3 = (t) => !!t.familia3?.lunes && inicioSemana(t.familia3.lunes) === inicioSemana(hoy());
 
 export function crearPC(E) {
   const { ctx, h, m, ic } = E;
@@ -322,7 +325,7 @@ export function crearPC(E) {
       class: `tp-f tp-t${esHecha ? ' hecha' : ''}`, 'data-id': t.id, tabindex: '0', role: 'button', draggable: arrastrable ? 'true' : null,
       // La copia tildada de una repetida abre la tarea de verdad.
       onclick: () => E.abrir(real), onkeydown: (e) => { if (e.key === 'Enter' && e.target === el) E.abrir(real); },
-    }, ck, h('span', { class: 'tp-tx' }, t.semana ? h('b', { class: 'tp-star' }, '★ ') : null, t.habito ? h('span', { class: 'tp-hab-tag' }, 'HÁBITO') : null, t.habito ? tituloHoy(t) : t.titulo, t.habito ? h('small', {}, ...conPunto(sub, subHabito(t, h, ctx))) : sub ? h('small', {}, sub) : null), Array.isArray(tg) ? tag(tg[0], tg[1]) : tg);
+    }, ck, h('span', { class: 'tp-tx' }, t.semana ? h('b', { class: 'tp-star' }, '★ ') : null, esFam3(t) ? h('span', { class: 'tp-fam3-tag' }, `${t.familia3.principal ? '★ ' : ''}FAMILIA`) : null, t.habito ? h('span', { class: 'tp-hab-tag' }, 'HÁBITO') : null, t.habito ? tituloHoy(t) : t.titulo, t.habito ? h('small', {}, ...conPunto(sub, subHabito(t, h, ctx))) : sub ? h('small', {}, sub) : null), Array.isArray(tg) ? tag(tg[0], tg[1]) : tg);
     if (arrastrable) {
       el.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-tarea', t.id); e.dataTransfer.effectAllowed = 'move'; setTimeout(() => el.classList.add('arrastrando')); });
       el.addEventListener('dragend', () => { el.classList.remove('arrastrando'); document.querySelectorAll('.destino').forEach(x => x.classList.remove('destino')); });
@@ -416,7 +419,7 @@ export function crearPC(E) {
   function vistaHoy() {
     const ahora = horaAhora();
     const delArea = (t) => !VER.hoyArea || (t.areaId || '_bandeja') === VER.hoyArea;
-    const pend = conFiltro(pendientes()).filter(delArea).filter(t => !(t.semana?.lunes && inicioSemana(t.semana.lunes) === inicioSemana(hoy())));   // las 3 de la semana van arriba, juntas
+    const pend = conFiltro(pendientes()).filter(delArea).filter(t => !(t.semana?.lunes && inicioSemana(t.semana.lunes) === inicioSemana(hoy())) && !(VER.hoyArea ? false : esFam3(t)));   // las 3 de la semana y las 3 de la familia van arriba, juntas
     // Las que tienen hora y ya se pasó, bajan solas a Vencidas.
     const pasadas = porFecha(pend.filter(t => deHoy(t) && t.hora && t.hora < ahora));
     const venc = [...porFecha(ordenar(pend.filter(vencida))), ...ordenar(pasadas)];
@@ -433,6 +436,8 @@ export function crearPC(E) {
     const momentos = [['', 'HOY'], ['maniana', 'A LA MAÑANA'], ['tarde', 'A LA TARDE'], ['noche', 'A LA NOCHE']];
     const lunesHoy = inicioSemana(hoy());
     const las3 = !VER.hoyArea ? d.todas.filter(t => t.semana?.lunes && inicioSemana(t.semana.lunes) === lunesHoy && !hecha(t) && !t.enPapelera).sort((a, b) => Number(!!b.semana.principal) - Number(!!a.semana.principal)) : [];
+    // Las 3 de la familia (0.72: se eligen en la revisión del viernes), aparte de tus 3 personales.
+    const fam3 = !VER.hoyArea ? d.todas.filter(t => esFam3(t) && !hecha(t) && !t.enPapelera).sort((a, b) => Number(!!b.familia3.principal) - Number(!!a.familia3.principal)) : [];
     const dd = !VER.hoyArea ? diaDificil() : '';
     const reubicar = !VER.hoyArea ? d.todas.filter(t => t.paraReubicar && !t.fecha && !hecha(t) && !t.enPapelera) : [];
     const cambioEl = h('div', { class: 'tp-cambio', hidden: true });
@@ -443,13 +448,14 @@ export function crearPC(E) {
     const ofrecerEnergia = cuida ? h('div', { class: 'tp-dd' }, h('span', {}, `Hoy: ${cuida.titulo.replace(/^Cuidar/, 'cuidás').replace(/ \(no hay jardín\)$/, '')} todo el día. ¿Pasás el día a poca energía? Tus hábitos van en su versión mínima.`),
       boton('Sí, poca energía', async () => { await ponerPocaEnergia(ctx); ctx.aviso('Poca energía: hábitos en versión mínima'); E.redibujar(); }), ' ',
       boton('No', () => { localStorage.setItem(`cuida-ofrecido:${hoy()}`, '1'); E.redibujar(); })) : null;
-    if (!VER.hoyArea) cambioDeLaSemana(ctx).then(c => { if (c) { cambioEl.hidden = false; cambioEl.replaceChildren(h('span', {}, 'Esta semana cambiás: ', h('b', {}, c)), boton('Revisiones anteriores', () => abrirHistorial(E))); } });
+    if (!VER.hoyArea) cambioDeLaSemana(ctx).then(c => { if (c) { cambioEl.hidden = false; cambioEl.replaceChildren(h('span', {}, 'Esta semana cambiás: ', h('b', {}, c))); } });
     const lista = [
       cambioEl,
       ofrecerEnergia,
       dd ? h('div', { class: 'tp-dd' }, h('span', {}, dd === 'caido' ? 'Día caído: hoy solo lo obligatorio y los hábitos en mínima' : 'Poca energía: los hábitos van en su versión mínima'), boton('Cambiar', () => abrirDiaDificil(E, () => d))) : null,
       reubicar.length ? grupo('hoy:reubicar', 'PARA REUBICAR', reubicar.length, reubicar.map(t => fila(t, { sub: t.paraReubicar < hoy() ? 'Quedó de un día difícil: abrila y elegí cuándo' : 'Hoy no va: abrila o arrastrala en Próximos' }))) : null,
-      las3.length ? grupo('hoy:semana', '★ LAS 3 DE LA SEMANA', null, las3.map(t => fila(t, { sub: `${t.semana.principal ? 'La principal · ' : ''}Terminada cuando: ${t.semana.terminada}` }))) : null,
+      fam3.length ? grupo('hoy:familia3', 'LAS 3 DE LA FAMILIA', null, fam3.map(t => fila(t, { sub: `${t.familia3.principal ? 'La principal de la familia · ' : ''}Elegida en la revisión del viernes` })), 'fam3') : null,
+      las3.length ? grupo('hoy:semana', '★ TUS 3 DE LA SEMANA', null, las3.map(t => fila(t, { sub: `${t.semana.principal ? 'La principal · ' : ''}Terminada cuando: ${t.semana.terminada}` }))) : null,
       // Cada grupo se pliega tocando su título (pedido de Matias) y se recuerda.
       venc.length ? grupo('hoy:vencidas', 'Vencidas', venc.length, venc.map(filaV), 'r') : null,
       momentos.map(([k, t]) => (en(k).length ? grupo(`hoy:${k || 'hoy'}`, t, null, en(k).map(filaH)) : null)),
@@ -528,17 +534,17 @@ export function crearPC(E) {
         h('span', {}, DIAS_C[f.getDay()], h('b', {}, String(f.getDate()))),
         // Los fijos de Tu base salen de ahí (también en días pasados); el resto, de las tareas con hora.
         lineaDia(h, { esHoy: df === hoy(), items: [...fijosDelDia(df), ...conH.filter(t => !String(t.origen?.clave || '').startsWith('base:')).map(t => ({ ini: aMinT(t.hora), dur: t.habito && t.fecha === hoy() ? duracionHoy(t) : Number(t.duracion) || 30, titulo: t.habito && t.fecha === hoy() ? tituloHoy(t) : t.titulo, hecha: hecha(t),
-          tipo: t.aviso ? 'bloqueo' : t.semana ? 'estrella' : t.origen?.modulo === 'familia' ? 'familia' : 'tarea', alTocar: () => E.abrir(t) }))] }),
+          tipo: t.aviso ? 'bloqueo' : t.semana ? 'estrella' : esFam3(t) || t.origen?.modulo === 'familia' ? 'familia' : 'tarea', alTocar: () => E.abrir(t) }))] }),
         // Lo que no tiene hora va abajo del día.
         h('div', { class: 'as-tl-sin' }, sinH.map(t => h('div', {
           class: `tp-ev ${colorDe(t.areaId)}${hecha(t) ? ' hecha' : ''}`, draggable: hecha(t) ? null : 'true', 'data-id': t.id, title: t.titulo,
           onclick: () => E.abrir(t), ondragstart: (e) => { e.dataTransfer.setData('text/x-tarea', t.id); e.dataTransfer.effectAllowed = 'move'; },
-        }, t.semana ? '★ ' : '', t.titulo)),
+        }, t.semana ? '★ ' : '', esFam3(t) ? h('b', { class: 'tp-fam3-ev' }, '★ ') : null, t.titulo)),
         hechasDia(df) ? h('div', { class: 'tp-dia-hechas' }, `✓ ${hechasDia(df)} hecha${hechasDia(df) === 1 ? '' : 's'}`) : null));
     }));
     const f1 = fechaDe(dias[0]), f7 = fechaDe(dias[6]);
     const rango = VER.semana === 0 ? 'Esta semana' : `${f1.getDate()} ${MES_C[f1.getMonth()]} al ${f7.getDate()} ${MES_C[f7.getMonth()]}`;
-    const nav = h('span', { class: 'tp-a-g' }, btn('Revisión', () => abrirRevision(E, () => d, { areas: areasActivas() }), { titulo: 'La revisión del viernes' }), ' ', btn('★ Armar la semana', () => abrirArmarSemana(E, () => d, { areas: areasActivas(), alTerminar: () => { VER.semana = 1; E.redibujar(); } }), { clase: 'p', titulo: 'El viernes: elegir las 3 de la semana y ubicarlas' }), ' ',
+    const nav = h('span', { class: 'tp-a-g' }, btn('★ Armar la semana', () => abrirArmarSemana(E, () => d, { areas: areasActivas(), alTerminar: () => { VER.semana = 1; E.redibujar(); } }), { clase: 'p', titulo: 'El viernes: elegir las 3 de la semana y ubicarlas' }), ' ',
       boton('‹ Semana anterior', () => { VER.semana--; E.redibujar(); }), ' · ',
       VER.semana ? [boton('Hoy', () => { VER.semana = 0; E.redibujar(); }), ' · '] : null,
       boton('Siguiente ›', () => { VER.semana++; E.redibujar(); }));

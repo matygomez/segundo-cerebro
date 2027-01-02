@@ -7,6 +7,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { bloqueosDelDia, horarioBase, inicioSemana } from './base.js';
+import { abrirEditor } from './editor.js';
 
 const aMin = (x) => { const [a, b] = String(x).split(':').map(Number); return a * 60 + (b || 0); };
 const aHora = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -103,7 +104,10 @@ export function abrirArmarSemana(E, datos, { areas, alTerminar }) {
   const lunes = lunesQueViene();
   const dias = Array.from({ length: 7 }, (_, i) => sumar(lunes, i));
   const v = ventana(h, 'Armar la semana', { ancho: 980 });
-  const pend = () => d.todas.filter(t => t.estado !== 'hecha' && !t.enPapelera && !t.padreId && !t.origen && !t.aviso);
+  // Las tareas nuevas que creás en el paso 2 se ven al toque, aunque los datos todavía no se hayan recargado.
+  const nuevas = [];
+  const tarea = (id) => d.tarea(id) || nuevas.find(t => t.id === id);
+  const pend = () => [...d.todas, ...nuevas.filter(n => !d.tarea(n.id))].filter(t => t.estado !== 'hecha' && !t.enPapelera && !t.padreId && !t.origen && !t.aviso);
   const est = { paso: 1, elegidas: [], principal: null, datos: {}, ubic: {}, actual: 0, area: {}, borradas: new Set(), bandeja: null };
   const nombreArea = (id) => areas.find(a => a.id === id)?.nombre || 'Bandeja';
   const PASOS = ['Ordenar la Bandeja', 'Elegir 3', 'Escribirlas bien', 'Ubicarlas'];
@@ -142,7 +146,7 @@ export function abrirArmarSemana(E, datos, { areas, alTerminar }) {
   function paso1() {
     // La lista se fija al entrar: lo que ordenás queda a la vista, marcado.
     est.bandeja ||= pend().filter(t => !t.areaId).map(t => t.id);
-    const bandeja = est.bandeja.map(id => d.tarea(id)).filter(Boolean);
+    const bandeja = est.bandeja.map(id => tarea(id)).filter(Boolean);
     if (!bandeja.length) return h('div', { class: 'as-vacio' }, h('b', {}, 'Bandeja en cero'), 'Nada para ordenar. Seguí al paso 2.');
     const faltan = bandeja.filter(t => !est.area[t.id] && !est.borradas.has(t.id)).length;
     return h('div', {}, h('p', { class: 'as-nota' }, faltan ? `Lo que anotaste en la semana: te quedan ${faltan} por ordenar. Tocá el sector de cada una.` : 'Bandeja en cero. Seguí al paso 2.'),
@@ -159,7 +163,7 @@ export function abrirArmarSemana(E, datos, { areas, alTerminar }) {
     const elegir = (t) => {
       const i = est.elegidas.indexOf(t.id);
       if (i >= 0) { est.elegidas.splice(i, 1); if (est.principal === t.id) est.principal = null; }
-      else if (est.elegidas.length < 3) { est.elegidas.push(t.id); if (!est.principal) est.principal = t.id; }
+      else if (est.elegidas.length < 3) est.elegidas.push(t.id);   // la ★ la marcás vos (0.72)
       else ctx.aviso('Máximo 3: poco, pero todas las semanas');
       pintar();
     };
@@ -167,22 +171,36 @@ export function abrirArmarSemana(E, datos, { areas, alTerminar }) {
       h('div', { class: 'as-preg' }, h('b', {}, 'Si esta semana solo pudieras hacer una, ¿cuál sería?'),
         h('span', {}, 'Elegí hasta 3 en total y marcá con ★ la principal: la que, si la hacés, hace todo lo demás más fácil (o innecesario).')),
       h('div', { class: 'as-elegidas' }, [0, 1, 2].map(i => {
-        const t = d.tarea(est.elegidas[i]);
+        const t = tarea(est.elegidas[i]);
         return t ? h('div', { class: `as-el${est.principal === t.id ? ' prin' : ''}` },
           h('button', { type: 'button', class: 'as-estrella', title: 'Principal', onclick: () => { est.principal = t.id; pintar(); } }, est.principal === t.id ? '★' : '☆'),
           h('span', { class: 'as-tx' }, t.titulo, h('small', {}, nombreArea(t.areaId))), h('button', { type: 'button', class: 'as-x chico', onclick: () => elegir(t) }, '×'))
           : h('div', { class: 'as-el vacia' }, `Lugar ${i + 1}`);
       })),
+      h('button', { type: 'button', class: 'as-fab', 'aria-label': 'Nueva tarea', title: 'Nueva tarea', onclick: nuevaTarea }, ctx.icono ? ctx.icono('mas') : '+'),
       h('div', { class: 'as-lista' }, porArea.map(([a, l]) => h('div', { class: 'as-grupo' }, h('h4', {}, a.nombre),
         l.map(t => h('button', { type: 'button', class: `as-op${est.elegidas.includes(t.id) ? ' on' : ''}`, onclick: () => elegir(t) },
-          t.titulo, t.paraSemana ? h('i', { class: 'as-tag' }, 'quedó de antes') : null, t.fecha && t.fecha < iso(new Date()) ? h('i', { class: 'as-tag r' }, 'atrasada') : null))))));
+          t.titulo, t.nueva ? h('i', { class: 'as-tag' }, 'recién anotada') : null, t.paraSemana ? h('i', { class: 'as-tag' }, 'quedó de antes') : null, t.fecha && t.fecha < iso(new Date()) ? h('i', { class: 'as-tag r' }, 'atrasada') : null))))));
+  }
+
+  // Botón + (abajo a la derecha, como en Tareas): abre el cuadro de tarea en blanco para cargarla completa.
+  // La nueva queda en la lista de su área, sin elegir: la elegís (y le ponés la ★) solo si es de las 3.
+  async function nuevaTarea() {
+    const antes = new Set(d.todas.map(t => t.id));
+    const dd = await m.cargar();
+    abrirEditor(ctx, m, dd, null, { areaId: areas[0]?.id || '' }, { alCerrar: async () => {
+      const nuevasAhora = (await m.cargar()).todas.filter(t => !antes.has(t.id) && !t.padreId && !nuevas.some(n => n.id === t.id));
+      for (const t of nuevasAhora) nuevas.push({ ...t, nueva: true });
+      if (nuevasAhora.length) ctx.aviso('Anotada: tocala si es de las 3');
+      pintar();
+    } });
   }
 
   // 3. Escribirlas bien: verbo + qué cosa + cuándo está terminada. Tiempo +50 %.
   function paso3() {
     return h('div', {}, h('p', { class: 'as-nota' }, 'Una tarea bien escrita tiene un verbo, una cosa concreta y una condición de victoria. Ej.: no "trabajar en la presentación", sí "terminar las 10 primeras diapositivas con los datos del trimestre".'),
       est.elegidas.map(id => {
-        const t = d.tarea(id);
+        const t = tarea(id);
         const x = est.datos[id] ||= { titulo: t.titulo, terminada: '', min: Number(t.duracion) || 60 };
         const total = x.min + 30;
         return h('div', { class: `as-bien${est.principal === id ? ' prin' : ''}` },
@@ -232,13 +250,13 @@ export function abrirArmarSemana(E, datos, { areas, alTerminar }) {
 
   async function terminar() {
     for (const id of est.elegidas) {
-      const t = d.tarea(id), x = est.datos[id], u = est.ubic[id];
+      const t = tarea(id), x = est.datos[id], u = est.ubic[id];
       const notas = String(t.notas || '').replace(/^Terminada cuando: .*(\n\n)?/, '');
       await m.guardarTarea(id, { ...t, titulo: x.titulo.trim() || t.titulo, fecha: u.fecha, hora: u.hora, inicio: '', duracion: reserva(id), paraSemana: false,
         notas: `Terminada cuando: ${x.terminada.trim()}${notas ? `\n\n${notas}` : ''}`,
         semana: { lunes, principal: id === est.principal, terminada: x.terminada.trim(), estimado: x.min } });
     }
-    for (const t of yaArmadas) if (!est.elegidas.includes(t.id)) await m.guardarTarea(t.id, { ...d.tarea(t.id), semana: null });
+    for (const t of yaArmadas) if (!est.elegidas.includes(t.id)) await m.guardarTarea(t.id, { ...tarea(t.id), semana: null });
     v.cerrar();
     ctx.aviso('Semana armada: las 3 quedaron con ★ en Tareas');
     alTerminar?.();

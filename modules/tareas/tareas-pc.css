@@ -408,3 +408,7 @@
 .tp-indice { gap: 6px; }
 .tp-pcab:hover b { color: var(--tp-laton); }
 .tp-dia-hechas { font-size: 11px; color: var(--tp-verde); padding: 4px 2px 2px; opacity: 0.85; }
+/* 0.72: las 3 de la familia (revisión del viernes), en verde para no confundirlas con tus 3 (★ amarilla) */
+.tp-gsec.fam3 { color: var(--verde); }
+.tp-fam3-tag { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .04em; color: var(--verde); background: color-mix(in srgb, var(--verde) 16%, transparent); border-radius: 5px; padding: 1px 6px; margin-right: 6px; vertical-align: 1px; }
+.tp-fam3-ev { color: var(--verde); }
