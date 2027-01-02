@@ -167,7 +167,7 @@ export async function abrirRevision(E, datos, { areas, lunes: pedido } = {}) {
     const bloqueada = (i) => guardada || i + 1 > hasta || (i + 1 > 2 && faltanRespuestas());
     v.cuerpo.replaceChildren(guardada ? listo() : h('div', { class: 'rv-pasos' }, PASOS.map((p, i) => h('button', {
       type: 'button', class: `rv-pasto ${i + 1 === paso ? 'on' : i + 1 < hasta ? 'ok' : ''}`, disabled: bloqueada(i) && i + 1 !== paso,
-      onclick: () => ir(i + 1) }, `${i + 1}. ${p}`))), guardada ? null : [p1, p2, p3, p4, p5, p6, p7, p8][paso - 1]());
+      onclick: () => ir(i + 1) }, `${i + 1}. ${p}`))), ...(guardada ? [] : [[p1, p2, p3, p4, p5, p6, p7, p8][paso - 1]()]));   // replaceChildren(null) escribiría "null"
     v.cuerpo.dataset.paso = String(paso); v.cuerpo.scrollTop = arriba;
     const atras = paso > 1 && !guardada ? h('button', { type: 'button', class: 'boton', onclick: () => ir(paso - 1) }, '‹ Atrás') : h('span');
     const falta = paso === 2 && faltanRespuestas();
