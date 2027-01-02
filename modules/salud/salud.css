@@ -152,3 +152,10 @@ button.sa-act:first-child { border-top: 0; }
 .sa-serfila { display: grid; grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr) 24px; gap: 6px; align-items: center; }
 .sa-serfila.sa-ejcab { font-size: 11px; color: var(--tinta-2); }
 .sa-plan b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* 0.73: ejercicio en el editor de rutina, igual que al entrenar (una línea por serie). */
+.sa-ejcard { border: 1px solid var(--linea); border-radius: 10px; padding: 8px 10px; display: grid; gap: 6px; background: var(--superficie); }
+.sa-ejcard-cab { display: grid; grid-template-columns: minmax(0, 1fr) 24px 24px; gap: 6px; align-items: center; }
+.sa-ejcard-cab .sa-in { font-weight: 600; }
+.sa-ejcard-op { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--tinta-2); }
+.sa-ejcard-op label { display: flex; align-items: center; gap: 6px; }
+.sa-ejcard-op .sa-in { width: 64px; text-align: center; padding: 4px 6px; }
