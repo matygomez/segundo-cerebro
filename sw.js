@@ -6,7 +6,7 @@
 // ARCHIVOS los módulos nuevos).
 // ─────────────────────────────────────────────────────────────
 
-const VERSION = 'sc-0.72.3';
+const VERSION = 'sc-0.73.0';
 
 const ARCHIVOS = [
   './',
@@ -46,6 +46,7 @@ const ARCHIVOS = [
   './js/core/copia.js',
   './js/core/reordenar.js',
   './js/core/molde.js',
+  './js/core/atras.js',
   './js/vendor/firebase/firebase-app.js',
   './js/vendor/firebase/firebase-auth.js',
   './js/vendor/firebase/firebase-firestore.js',

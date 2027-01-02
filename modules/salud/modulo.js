@@ -82,12 +82,52 @@ async function completarHabitos(ctx, evento) {
   const elegidos = Object.keys(D.config.habitos || {}).length;
   const toca = lista.filter(x => (elegidos ? D.config.habitos[x.id] === evento : evento === 'empezar' && /entren/i.test(x.titulo)) && !x.dias?.[6]);
   for (const x of toca) {
-    try { await ctx.pedir('tarea-completar', { id: x.id }); ctx.aviso(`“${x.titulo}” de hoy quedó completada en Tareas ✓`); } catch { /* la tarea ya no está */ }
+    try {
+      // 0.73: "habito-hecho-hoy" anota hoy aunque no fuera día de entrenar (sin correr la próxima vez que toca).
+      let r;
+      if (await ctx.existeAccion?.('habito-hecho-hoy')) {
+        // Una vez atrasada (ej. el viernes sin tildar) no se da por hecha: se pregunta.
+        r = await ctx.pedir('habito-hecho-hoy', { id: x.id });
+        for (let n = 0; r?.modo === 'pregunta' && n < 7; n++) {
+          const f = S.deISO(r.fecha), dia = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][f.getDay()];
+          const si = await ctx.confirmar(`Tenés “${x.titulo}” del ${dia} ${S.fechaCorta(r.fecha)} sin marcar. ¿Lo hiciste?`, { si: 'Sí, lo hice', no: 'No lo hice' });
+          r = await ctx.pedir('habito-hecho-hoy', { id: x.id, atrasada: si ? 'si' : 'no' });
+        }
+      } else r = await ctx.pedir('tarea-completar', { id: x.id });
+      if (r?.modo !== 'ya') ctx.aviso(r?.modo === 'extra' ? `“${x.titulo}” quedó hecho hoy (día extra) ✓` : `“${x.titulo}” de hoy quedó completada en Tareas ✓`);
+    } catch { /* la tarea ya no está */ }
   }
   return toca.length;
 }
 
 // ── Entrenamiento ──
+// 0.73: qué días de la semana (0 = lunes) toca entrenar según la tarea-hábito que completa un entrenamiento.
+function diasDelHabito(habs) {
+  const elegidos = Object.keys(D.config.habitos || {}).length;
+  const set = new Set();
+  for (const x of habs || []) {
+    if (!(elegidos ? ['empezar', 'terminar'].includes(D.config.habitos[x.id]) : /entren/i.test(x.titulo))) continue;
+    const r = x.repeticion || {};
+    if (r.tipo === 'dias') (r.dias || []).forEach(g => set.add((g + 6) % 7));
+    else if (r.tipo === 'diaria' && (Number(r.cada) || 1) === 1) [0, 1, 2, 3, 4, 5, 6].forEach(i => set.add(i));
+    else if (x.fecha) set.add(S.diaSemana(x.fecha));
+  }
+  return set;
+}
+// Lo que dice cada día de la semana: la rutina del plan, o "Entrenar" si la tarea toca ese día.
+const planDia = (i) => D.rutina(D.plan[i]) || (D.diasHab?.has(i) ? { nombre: 'Entreno', sinRutina: true } : null);
+const rutinaDeHoy = () => { const r = planDia(S.diaSemana()); return r && !r.sinRutina ? r : null; };
+// Las series de un ejercicio, una por línea (las rutinas viejas tienen series × reps con un solo peso).
+const filasDe = (e) => (e.filas?.length ? e.filas : Array.from({ length: Number(e.series) || 1 }, () => ({ kg: Number(e.kg) || 0, reps: Number(e.reps) || 0 })));
+// "4×8 · 10 kg" si todas iguales; si no, "10 kg×8, 10 kg×8, 12,5 kg×6".
+const textoFilas = (e) => { const f = filasDe(e); return f.every(x => x.kg === f[0].kg && x.reps === f[0].reps)
+  ? `${f.length}×${f[0].reps}${f[0].kg ? ` · ${S.coma(f[0].kg)} kg` : ''}` : f.map(x => `${x.kg ? `${S.coma(x.kg)} kg` : ''}×${x.reps}`).join(', '); };
+// Cada ejercicio como lo vas a hacer ("Sentadilla 4×8 · 10 kg"); cardio con sus minutos y objetivo.
+function detalleRutina(r) {
+  return S.partesDe(r).flatMap(p => (D.parteSeries(p)
+    ? (p.ejercicios || []).map(e => `${e.n} ${textoFilas(e)}${e.descanso ? ` · desc. ${e.descanso} s` : ''}`)
+    : [`${D.actividad(p.actividadId)?.nombre || ''}${p.minutos ? ` ${p.minutos} min` : ''}${p.objetivo ? ` · ${p.objetivo}` : ''}`])).join('\n');
+}
 // "Calentamiento · Gimnasio (5 ejercicios) · Cinta" (una parte sola: como antes).
 function resumenRutina(r) {
   const partes = S.partesDe(r);
@@ -108,20 +148,33 @@ function alSiguiente(ev) {
 
 function vistaEntreno(ctx) {
   const { h, molde: M } = ctx;
-  const hoyR = S.rutinaDeHoy(D);
+  const hoyR = rutinaDeHoy();
   const minR = D.rutina(D.config.minimaId);
   const usar = est.minima && minR ? minR : hoyR;
+  const tocaHoy = !!planDia(S.diaSemana());
+  const hechosHoy = D.sesiones.filter(s => s.fecha === S.hoyISO());
+  const sabado = S.lunesDe();
   // La semana se muestra de sábado a viernes (0.59); el plan sigue guardado por día de la semana (0 = lunes).
   const plan = h('div', { class: 'sa-plan' }, [5, 6, 0, 1, 2, 3, 4].map(i => [['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'][i], i]).map(([d, i]) => {
-    const r = D.rutina(D.plan[i]);
-    return h('button', { type: 'button', class: `${i === S.diaSemana() ? 'hoy' : ''}${r ? '' : ' desc'}`, title: 'Cambiar el plan', onclick: () => editarPlan(ctx) }, h('b', {}, r ? r.nombre.split('·')[0].trim().slice(0, 8) : '—'), d);
+    const r = planDia(i);
+    const fecha = S.sumar(sabado, (i + 2) % 7);   // sábado = 0 … viernes = 6
+    const hecho = D.sesiones.some(s => s.fecha === fecha);
+    // Colores como en los hábitos: verde = hecho, rojo con ✕ = tocaba y no se hizo, amarillo = toca (hoy o más adelante).
+    const falta = !hecho && r && fecha < S.hoyISO();
+    return h('button', { type: 'button', class: `${i === S.diaSemana() ? 'hoy' : ''}${r ? ' toca' : ' desc'}${hecho ? ' ok' : ''}${falta ? ' falta' : ''}`, title: hecho ? 'Entrenaste' : falta ? 'No entrenaste' : 'Cambiar el plan', onclick: () => editarPlan(ctx) },
+      h('b', {}, hecho ? '✓' : falta ? '✕' : r?.sinRutina ? ctx.icono('pesa') : r ? r.nombre.split('·')[0].trim().slice(0, 8) : '—'), d);
   }));
   const habTxt = Object.values(D.config.habitos || {}).includes('empezar') || !Object.keys(D.config.habitos || {}).length
     ? 'Al tocar Empezar se completa sola la tarea “Entrenar” de hoy en Tareas' : 'Elegí en Configuración › Salud qué hábito completa un entrenamiento';
-  const p1 = M.panel({ titulo: 'Hoy te toca', sub: D.plan.some(Boolean) ? `Plan de la semana: ${D.plan.filter(Boolean).length} entrenamientos` : 'Todavía no armaste el plan', enlace: { texto: 'Plan', alTocar: () => editarPlan(ctx) }, ancho: 4, alto: 2,
-    cuerpo: [h('div', { class: 'sa-hoy' }, h('small', {}, usar ? (est.minima ? 'Día difícil: la versión mínima' : `${D.esSeries(usar) ? `${(usar.ejercicios || []).length} ejercicios` : D.actividad(usar.actividadId)?.nombre || ''}${usar.minutos ? ` · unos ${usar.minutos} min` : ''}`) : 'Hoy no hay nada en el plan'),
-      h('b', {}, usar ? usar.nombre : 'Descanso')),
-      usar || D.rutinas.length ? h('button', { type: 'button', class: 'sa-empezar', onclick: () => (usar ? empezar(ctx, usar, est.minima) : elegirYEmpezar(ctx)) }, ctx.icono('reloj'), usar ? 'Empezar entrenamiento' : 'Entrenar igual') : null,
+  const nPlan = [0, 1, 2, 3, 4, 5, 6].filter(planDia).length;
+  const hechoTxt = hechosHoy.length ? `Hecho hoy ✓ ${hechosHoy.map(s => s.nombre).join(' + ')}` : '';
+  const p1 = M.panel({ titulo: 'Hoy te toca', sub: nPlan ? `Plan de la semana: ${nPlan} entrenamientos` : 'Todavía no armaste el plan', enlace: { texto: 'Plan', alTocar: () => editarPlan(ctx) }, ancho: 4, alto: 2,
+    cuerpo: [h('div', { class: 'sa-hoy' }, h('small', {}, usar ? (est.minima ? 'Día difícil: la versión mínima' : `${D.esSeries(usar) ? `${(usar.ejercicios || []).length} ejercicios` : D.actividad(usar.actividadId)?.nombre || ''}${usar.minutos ? ` · unos ${usar.minutos} min` : ''}`)
+        : hechosHoy.length ? (tocaHoy ? 'Hoy tocaba entrenar' : 'Hoy no tocaba: día extra') : tocaHoy ? 'Hoy toca entrenar (sin rutina elegida en el plan)' : 'Hoy no hay nada en el plan'),
+      h('b', {}, usar ? usar.nombre : hechosHoy.length ? hechosHoy.map(s => s.nombre).join(' + ') : tocaHoy ? 'Entrenar' : 'Descanso'),
+      hechoTxt ? h('span', { class: 'sa-hecho' }, usar ? hechoTxt : 'Hecho hoy ✓') : null),
+      usar || D.rutinas.length ? h('button', { type: 'button', class: `sa-empezar${hechosHoy.length ? ' otra' : ''}`, onclick: () => (usar ? empezar(ctx, usar, est.minima) : elegirYEmpezar(ctx)) }, ctx.icono('reloj'),
+        hechosHoy.length ? 'Entrenar otra vez' : usar ? 'Empezar entrenamiento' : tocaHoy ? 'Elegir rutina y empezar' : 'Entrenar igual') : null,
       minR && hoyR && minR.id !== hoyR.id ? h('button', { type: 'button', class: `sa-minima${est.minima ? ' on' : ''}`, onclick: () => { est.minima = !est.minima; repintar(); } },
         est.minima ? `↺ Volver a la completa (${hoyR.nombre})` : `¿Hoy te cuesta? Hacé la mínima: ${minR.nombre}`) : null,
       plan,
@@ -141,7 +194,7 @@ function vistaEntreno(ctx) {
 
   const p4 = M.panel({ titulo: 'Rutinas', sub: 'Con las actividades de Configuración › Salud', ancho: 4, alto: 2,
     cuerpo: [...D.rutinas.map(r => fila(h, { izq: h('span', { class: 'sa-ic' }, ctx.icono(D.esSeries(r) ? 'habitos' : 'reloj')), tit: r.nombre,
-      sub: resumenRutina(r),
+      sub: detalleRutina(r) || resumenRutina(r), clase: 'sa-rut',
       der: h('span', { class: 'sa-der' }, '›'), alTocar: () => editarRutina(ctx, r) })),
     h('button', { type: 'button', class: 'sa-mas', onclick: () => editarRutina(ctx, null) }, '+ Nueva rutina')] });
 
@@ -152,6 +205,7 @@ function vistaEntreno(ctx) {
       der: s.minima ? tag(h, 'mínima', 'g') : s.temaId ? tag(h, 'pasó a Médico', 'a') : null, alTocar: () => verSesion(ctx, s) })) : M.vacio('Cuando termines uno, aparece acá.') });
 
   const W = S.semana(D);
+  W.plan = nPlan;
   const pct = W.plan ? Math.min(100, Math.round(W.hechos / W.plan * 100)) : 0;
   const p6 = M.panel({ titulo: 'Esta semana', sub: 'Va sola a la revisión del viernes', ancho: 3, alto: 2,
     cuerpo: [h('div', { class: 'sa-ficha' }, h('span', {}, h('b', {}, W.plan ? `${W.hechos} de ${W.plan}` : String(W.hechos)), 'entrenamientos'), h('span', {}, h('b', {}, String(W.minimas)), 'en mínima')),
@@ -249,11 +303,12 @@ function vistaSesion(ctx) {
   const paneles = ejercicios.map(({ e, k: i }) => {
     const dsc = Number(e.descanso) || desc;
     const u = S.ultimaVez(D, e.n), sug = S.sugerido(D, e);
-    return M.panel({ titulo: e.n, sub: `${e.series} × ${e.reps}${e.descanso ? ` · descanso ${S.fmtReloj(Number(e.descanso))}` : ''}`, ancho: 4, alto: 1,
+    return M.panel({ titulo: e.n, sub: `${textoFilas(e)}${e.descanso ? ` · descanso ${S.fmtReloj(Number(e.descanso))}` : ''}`, ancho: 4, alto: 1,
       cuerpo: [h('p', { class: 'sa-ant' }, u ? `La vez anterior: ${S.textoSeries(u.series)}` : 'Primera vez', sug ? h('b', {}, ` · probá ${S.coma(sug)} kg`) : null),
         h('div', { class: 'sa-serie cab' }, h('span', {}, '#'), h('span', {}, 'kg'), h('span', {}, 'reps'), h('span', {})),
         ...Array.from({ length: Number(e.series) || 1 }, (_, k) => {
-          const id = `${i}-${k}`, on = X.ok[id], val = X.valores[id] || { kg: sug || e.kg || '', reps: e.reps || '' };
+          const id = `${i}-${k}`, on = X.ok[id], f = e.filas?.[k];
+          const val = X.valores[id] || (f ? { kg: (sug && filasDe(e).every(x => x.kg === f.kg) ? sug : f.kg) || '', reps: f.reps || '' } : { kg: sug || e.kg || '', reps: e.reps || '' });
           return h('div', { class: `sa-serie${on ? ' hecha' : ''}` }, h('span', { class: 'n' }, String(k + 1)),
             h('input', { class: 'sa-in sa-paso', inputmode: 'decimal', enterkeyhint: 'next', onkeydown: alSiguiente, value: String(val.kg).replace('.', ','), 'aria-label': 'kg', onchange: (ev) => { X.valores[id] = { ...val, kg: Number(String(ev.target.value).replace(',', '.')) || 0 }; guardar(); } }),
             h('input', { class: 'sa-in sa-paso', inputmode: 'numeric', enterkeyhint: 'next', onkeydown: alSiguiente, value: String(val.reps), 'aria-label': 'repeticiones', onchange: (ev) => { X.valores[id] = { ...(X.valores[id] || val), reps: Number(ev.target.value) || 0 }; guardar(); } }),
@@ -347,11 +402,14 @@ function editarRutina(ctx, r) {
     const bloque = (p, pi) => {
       const series = D.parteSeries(p);
       // Enter en un ejercicio: pasa al de abajo; en el último, suma uno nuevo.
-      const enter = (i) => (ev) => {
+      // Enter pasa al cuadro siguiente; en el último, suma un ejercicio nuevo.
+      const enter = (ev) => {
         if (ev.key !== 'Enter') return;
         ev.preventDefault();
-        if (i === p.ejercicios.length - 1) p.ejercicios.push({ n: '', series: 3, reps: 10, kg: 0, descanso: '' });
-        foco = `${pi}-${i + 1}`; pintar();
+        const todos = [...document.querySelectorAll('.sa-ed-paso')], sig = todos[todos.indexOf(ev.target) + 1];
+        if (sig) { sig.focus(); sig.select?.(); return; }
+        p.ejercicios.push({ n: '', filas: [{ kg: 0, reps: 10 }, { kg: 0, reps: 10 }, { kg: 0, reps: 10 }], descanso: '' });
+        foco = `${pi}-${p.ejercicios.length - 1}`; pintar();
       };
       return h('div', { class: 'sa-parte' },
         h('div', { class: 'sa-parte-cab' },
@@ -360,27 +418,41 @@ function editarRutina(ctx, r) {
           x.partes.length > 1 ? h('button', { type: 'button', class: 'sa-x', title: 'Subir la parte', onclick: () => { if (pi) { [x.partes[pi - 1], x.partes[pi]] = [x.partes[pi], x.partes[pi - 1]]; pintar(); } } }, '↑') : null,
           x.partes.length > 1 ? h('button', { type: 'button', class: 'sa-x', title: 'Sacar la parte', onclick: () => { x.partes.splice(pi, 1); pintar(); } }, '✕') : null),
         series ? null : h('input', { class: 'sa-in', value: p.objetivo || '', placeholder: 'Objetivo, ej.: 30 min a 8,5 km/h con 2 % de inclinación', oninput: (e) => { p.objetivo = e.target.value; } }),
-        ...(series ? p.ejercicios.map((e, i) => h('div', { class: 'sa-ejfila' },
-          h('input', { class: 'sa-in', value: e.n, placeholder: 'Ejercicio', 'data-foco': `${pi}-${i}`, enterkeyhint: 'next', onkeydown: enter(i), oninput: (ev) => { e.n = ev.target.value; } }),
-          h('input', { class: 'sa-in', inputmode: 'numeric', value: e.series, title: 'Series', onkeydown: enter(i), oninput: (ev) => { e.series = Number(ev.target.value) || 1; } }),
-          h('span', {}, '×'),
-          h('input', { class: 'sa-in', inputmode: 'numeric', value: e.reps, title: 'Repeticiones', onkeydown: enter(i), oninput: (ev) => { e.reps = Number(ev.target.value) || 1; } }),
-          h('input', { class: 'sa-in', inputmode: 'decimal', value: e.kg ? String(e.kg).replace('.', ',') : '', placeholder: 'kg', title: 'Peso inicial (kg)', onkeydown: enter(i), oninput: (ev) => { e.kg = Number(String(ev.target.value).replace(',', '.')) || 0; } }),
-          h('input', { class: 'sa-in', inputmode: 'numeric', value: e.descanso || '', placeholder: 'desc.', title: `Descanso en segundos (vacío = ${D.config.descanso || 90} s, el general)`, onkeydown: enter(i), oninput: (ev) => { e.descanso = Number(ev.target.value) || ''; } }),
-          h('button', { type: 'button', class: 'sa-x', title: 'Subir', onclick: () => { if (i) { [p.ejercicios[i - 1], p.ejercicios[i]] = [p.ejercicios[i], p.ejercicios[i - 1]]; pintar(); } } }, '↑'),
-          h('button', { type: 'button', class: 'sa-x', title: 'Sacar', onclick: () => { p.ejercicios.splice(i, 1); pintar(); } }, '✕'))) : []),
-        series ? h('button', { type: 'button', class: 'sa-mas', onclick: () => { p.ejercicios.push({ n: '', series: 3, reps: 10, kg: 0, descanso: '' }); foco = `${pi}-${p.ejercicios.length - 1}`; pintar(); } }, '+ Ejercicio') : null);
+        // 0.73: títulos de cada cuadro (en el celular el nombre va en su propia fila y los números abajo).
+        // 0.73: cada ejercicio como se ve al entrenar: una línea por serie con su kg y sus repeticiones
+        // (se pueden hacer 2 series con un peso y 2 con otro). Cambiar "Series" agrega o saca líneas.
+        ...(series ? p.ejercicios.map((e, i) => {
+          const filas = filasDe(e);
+          const cambiarSeries = (n) => { n = Math.max(1, Math.min(12, Number(n) || 1)); const ult = filas[filas.length - 1] || { kg: 0, reps: 10 };
+            e.filas = Array.from({ length: n }, (_, k) => ({ ...(filas[k] || ult) })); pintar(); };
+          return h('div', { class: 'sa-ejcard' },
+            h('div', { class: 'sa-ejcard-cab' },
+              h('input', { class: 'sa-in sa-ed-paso', value: e.n, placeholder: 'Ejercicio', 'data-foco': `${pi}-${i}`, enterkeyhint: 'next', onkeydown: enter, oninput: (ev) => { e.n = ev.target.value; } }),
+              h('button', { type: 'button', class: 'sa-x', title: 'Subir', onclick: () => { if (i) { [p.ejercicios[i - 1], p.ejercicios[i]] = [p.ejercicios[i], p.ejercicios[i - 1]]; pintar(); } } }, '↑'),
+              h('button', { type: 'button', class: 'sa-x', title: 'Sacar', onclick: () => { p.ejercicios.splice(i, 1); pintar(); } }, '✕')),
+            h('div', { class: 'sa-ejcard-op' },
+              h('label', {}, 'Series', h('input', { class: 'sa-in', inputmode: 'numeric', value: filas.length, onchange: (ev) => cambiarSeries(ev.target.value) })),
+              h('label', {}, 'Descanso', h('input', { class: 'sa-in', inputmode: 'numeric', value: e.descanso || '', placeholder: String(D.config.descanso || 90), title: 'Segundos (vacío = el general)', oninput: (ev) => { e.descanso = Number(ev.target.value) || ''; } }), 's')),
+            h('div', { class: 'sa-serie cab' }, h('span', {}, '#'), h('span', {}, 'kg'), h('span', {}, 'reps'), h('span', {})),
+            ...filas.map((f, k) => h('div', { class: 'sa-serie' }, h('span', { class: 'n' }, String(k + 1)),
+              h('input', { class: 'sa-in sa-ed-paso', inputmode: 'decimal', enterkeyhint: 'next', onkeydown: enter, value: f.kg ? String(f.kg).replace('.', ',') : '', placeholder: '0', 'aria-label': 'kg',
+                oninput: (ev) => { f.kg = Number(String(ev.target.value).replace(',', '.')) || 0; e.filas = filas; } }),
+              h('input', { class: 'sa-in sa-ed-paso', inputmode: 'numeric', enterkeyhint: 'next', onkeydown: enter, value: f.reps || '', 'aria-label': 'repeticiones',
+                oninput: (ev) => { f.reps = Number(ev.target.value) || 0; e.filas = filas; } }),
+              filas.length > 1 ? h('button', { type: 'button', class: 'sa-x', title: 'Sacar esta serie', onclick: () => { filas.splice(k, 1); e.filas = filas; pintar(); } }, '✕') : h('span', {}))));
+        }) : []),
+        series ? h('button', { type: 'button', class: 'sa-mas', onclick: () => { p.ejercicios.push({ n: '', filas: [{ kg: 0, reps: 10 }, { kg: 0, reps: 10 }, { kg: 0, reps: 10 }], descanso: '' }); foco = `${pi}-${p.ejercicios.length - 1}`; pintar(); } }, '+ Ejercicio') : null);
     };
     abrirDetalle(ctx, r ? 'Rutina' : 'Nueva rutina', [
       h('label', { class: 'sa-campo' }, 'Nombre', h('input', { class: 'sa-in', value: x.nombre, placeholder: 'Ej.: Día A · Empuje', oninput: (e) => { x.nombre = e.target.value; } })),
       h('h4', {}, 'Partes'),
       ...x.partes.map(bloque),
       h('button', { type: 'button', class: 'sa-mas', onclick: () => { x.partes.push(nuevaParte(D.actividades.find(a => !(a.campos || []).includes('series'))?.id)); pintar(); } }, '+ Parte (calentamiento, cinta…)'),
-      h('p', { class: 'sa-nota' }, 'Ejercicios: series × repeticiones, el peso con el que arrancás y el descanso en segundos (vacío = el general). Enter pasa al de abajo. Después la app recuerda lo de la vez anterior.'),
+      h('p', { class: 'sa-nota' }, 'Cada serie con su peso y sus repeticiones, igual que al entrenar. Descanso en segundos (vacío = el general). Enter pasa al cuadro siguiente. Después la app recuerda lo de la vez anterior.'),
     ], [r ? boton(h, 'Borrar', async () => { if (await ctx.confirmar(`¿Borrar la rutina “${r.nombre}”? Los entrenamientos hechos quedan.`, { si: 'Borrar', peligro: true })) { await ctx.datos('rutinas').borrar(r.id); det.cerrar(); } }, 'peligro') : null,
       boton(h, 'Guardar', async () => {
         if (!x.nombre.trim()) { ctx.aviso('Ponele un nombre'); return; }
-        const partes = x.partes.map(p => ({ actividadId: p.actividadId, ejercicios: D.parteSeries(p) ? p.ejercicios.filter(e => e.n.trim()).map(e => ({ ...e, n: e.n.trim() })) : [], objetivo: D.parteSeries(p) ? '' : p.objetivo || '', minutos: p.minutos || '' }));
+        const partes = x.partes.map(p => ({ actividadId: p.actividadId, ejercicios: D.parteSeries(p) ? p.ejercicios.filter(e => e.n.trim()).map(e => { const filas = filasDe(e); return { ...e, n: e.n.trim(), filas, series: filas.length, reps: filas[0].reps, kg: filas[0].kg }; }) : [], objetivo: D.parteSeries(p) ? '' : p.objetivo || '', minutos: p.minutos || '' }));
         // Se copian también en la forma vieja (primera parte + todos los ejercicios) para lo que todavía la lee.
         const datos = { nombre: x.nombre.trim(), partes, actividadId: partes[0]?.actividadId || '', ejercicios: partes.flatMap(p => p.ejercicios), objetivo: partes.find(p => p.objetivo)?.objetivo || '',
           minutos: partes.reduce((t, p) => t + (Number(p.minutos) || 0), 0) || '' };
@@ -392,15 +464,38 @@ function editarRutina(ctx, r) {
   pintar();
 }
 
+// 0.73: un entrenamiento guardado se puede corregir (fecha, kg y repeticiones de cada serie, medidas, esfuerzo, molestia).
 function verSesion(ctx, s) {
   const { h } = ctx;
-  const por = new Map();
-  for (const x of s.series || []) por.set(x.ej, [...(por.get(x.ej) || []), x]);
-  abrirDetalle(ctx, s.nombre, [h('small', { class: 'sa-sub' }, `${S.fechaCorta(s.fecha)}${s.inicio ? ` · ${s.inicio}` : ''} · ${Math.round((s.segundos || 0) / 60)} min${s.esfuerzo ? ` · esfuerzo ${s.esfuerzo}` : ''}${s.minima ? ' · versión mínima' : ''}`),
-    ...[...por.entries()].map(([ej, ss]) => fila(h, { tit: ej, sub: S.textoSeries(ss) })),
-    ...Object.entries(s.medidas || {}).filter(([, v]) => v !== '' && v !== 0).map(([c, v]) => fila(h, { tit: S.nombreCampo(c), sub: String(v) })),
-    s.molestia ? fila(h, { tit: 'Molestia', sub: s.molestia }) : null],
-  [boton(h, 'Borrar', async () => { if (await ctx.confirmar('¿Borrar este entrenamiento?', { si: 'Borrar', peligro: true })) { await ctx.datos('sesiones').borrar(s.id); det.cerrar(); } }, 'peligro')]);
+  const x = { fecha: s.fecha, esfuerzo: s.esfuerzo || 0, molestia: s.molestia || '', series: (s.series || []).map(y => ({ ...y })), medidas: { ...(s.medidas || {}) } };
+  const num = (v) => Number(String(v).replace(',', '.')) || 0;
+  const pintar = () => {
+    const por = new Map();
+    x.series.forEach((y, k) => por.set(y.ej, [...(por.get(y.ej) || []), k]));
+    abrirDetalle(ctx, s.nombre, [
+      h('small', { class: 'sa-sub' }, `${s.inicio ? `Empezó ${s.inicio} · ` : ''}${Math.round((s.segundos || 0) / 60)} min${s.minima ? ' · versión mínima' : ''}`),
+      h('label', { class: 'sa-campo' }, 'Fecha', h('input', { class: 'sa-in', type: 'date', value: x.fecha, onchange: (e) => { if (e.target.value) x.fecha = e.target.value; } })),
+      ...[...por.entries()].map(([ej, ks]) => h('div', { class: 'sa-parte' }, h('b', {}, ej),
+        h('div', { class: 'sa-serfila sa-ejcab' }, h('span', {}, 'Serie'), h('span', {}, 'Kg'), h('span', {}, 'Reps'), h('span', {})),
+        ...ks.map((k, n) => h('div', { class: 'sa-serfila' }, h('span', {}, String(n + 1)),
+          h('input', { class: 'sa-in', inputmode: 'decimal', value: x.series[k].kg ? S.coma(x.series[k].kg) : '', placeholder: '0', oninput: (e) => { x.series[k].kg = num(e.target.value); } }),
+          h('input', { class: 'sa-in', inputmode: 'numeric', value: x.series[k].reps || '', oninput: (e) => { x.series[k].reps = num(e.target.value); } }),
+          h('button', { type: 'button', class: 'sa-x', title: 'Sacar esta serie', onclick: () => { x.series.splice(k, 1); pintar(); } }, '✕'))))),
+      ...Object.keys(x.medidas).filter(c => c !== 'notas').map(c => h('label', { class: 'sa-campo' }, S.nombreCampo(c),
+        h('input', { class: 'sa-in', inputmode: 'decimal', value: x.medidas[c] === '' ? '' : String(x.medidas[c]).replace('.', ','), oninput: (e) => { x.medidas[c] = num(e.target.value); } }))),
+      h('b', {}, 'Esfuerzo (1 a 10)'),
+      h('div', { class: 'sa-esfs' }, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => h('button', { type: 'button', class: x.esfuerzo === n ? 'on' : '', onclick: () => { x.esfuerzo = x.esfuerzo === n ? 0 : n; pintar(); } }, String(n)))),
+      h('label', { class: 'sa-campo' }, 'Molestia', h('textarea', { rows: 2, class: 'sa-in', placeholder: 'Nada', oninput: (e) => { x.molestia = e.target.value; } }, x.molestia)),
+    ], [boton(h, 'Borrar', async () => { if (await ctx.confirmar('¿Borrar este entrenamiento?', { si: 'Borrar', peligro: true })) { await ctx.datos('sesiones').borrar(s.id); det.cerrar(); } }, 'peligro'),
+      boton(h, 'Guardar', async () => {
+        const medidas = { ...x.medidas };
+        // Con una sola parte de cardio, lo corregido también va a `partes` (de ahí leen el progreso y los récords).
+        const partes = (s.partes || []).length === 1 ? [{ ...s.partes[0], medidas: { ...s.partes[0].medidas, ...medidas } }] : s.partes;
+        await ctx.datos('sesiones').actualizar(s.id, { fecha: x.fecha, esfuerzo: x.esfuerzo, molestia: x.molestia.trim(), series: x.series, medidas, ...(partes ? { partes } : {}) });
+        ctx.aviso('Entrenamiento corregido'); det.cerrar();
+      }, 'principal')]);
+  };
+  pintar();
 }
 
 function elegirRecords(ctx) {
@@ -617,6 +712,7 @@ export default {
     repintar = async () => {
       const mio = ++turno;
       D = await S.cargar(ctx);
+      D.diasHab = diasDelHabito(await pedir(ctx, 'habitos-de-area', { nombre: D.config.area || 'Salud', carpetaId: D.config.areaCarpeta || '' }, []));
       if (mio !== turno || !contenedor.isConnected) return;
       const X = leerSes();
       const V = vista === 'medico' ? vistaMedico(ctx) : X ? vistaSesion(ctx) : vistaEntreno(ctx);

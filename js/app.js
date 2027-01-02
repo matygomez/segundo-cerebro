@@ -14,6 +14,7 @@ import { cargar, contexto, listaModulos, iniciarModulos } from './core/registro.
 import { armarBarraPC, marcarBarraPC, dibujarColumna, estadoUsuario } from './core/barra-pc.js';
 import { pantallaAjustes, defAjustes } from './core/ajustes.js';
 import { vigilarEncaje } from './core/molde.js';
+import { iniciarAtras } from './core/atras.js';
 import { escuchar } from './core/eventos.js';
 import { h, icono, aviso } from './core/ui.js';
 import { botonBusqueda, abrirBusqueda } from './core/busqueda.js';
@@ -350,6 +351,7 @@ async function arrancar() {
   const cual = ventana();
   if (cual) { abrirVentana(cual); return; }
   armarCascaron();
+  iniciarAtras();   // volver atrás cierra lo abierto encima (0.73)
   window.addEventListener('hashchange', mostrar);
   await mostrar();
   iniciarSincronizacion();

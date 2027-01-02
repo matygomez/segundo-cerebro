@@ -23,6 +23,8 @@ import { h, icono } from './ui.js';
 //   titulo (texto o nodo) y sub (texto chico debajo) van en la cabecera; enlace ({ texto, href | alTocar })
 //   o extra (un nodo cualquiera) a la derecha. arriba: algo fijo entre la cabecera y el cuerpo
 //   (chips, filtros) que no se desplaza. clase/claseCab/claseCuerpo: para retoques del módulo.
+import { alAbrir } from './atras.js';
+
 export function panel({ titulo = '', sub = '', enlace = null, extra = null, arriba = null, cuerpo = null, ancho = 1, alto = 1,
   clase = '', claseCab = '', claseCuerpo = '', id = null } = {}) {
   const link = enlace
@@ -129,7 +131,9 @@ export function detalle({ clave, titulo = null, pie = null, etiqueta = 'Detalle'
     };
     addEventListener('pointermove', mover); addEventListener('pointerup', soltar);
   });
+  let quitarAtras = null, porAtras = false;   // volver atrás (celular) cierra el detalle (0.73, atras.js)
   function abrir(donde) {
+    if (!quitarAtras) quitarAtras = alAbrir(() => { porAtras = true; cerrar(); });
     anfitrion = donde || anfitrion;
     if (anfitrion && !nodo.isConnected) anfitrion.append(nodo);
     nodo.hidden = false;
@@ -139,6 +143,8 @@ export function detalle({ clave, titulo = null, pie = null, etiqueta = 'Detalle'
   function cerrar() {
     if (nodo.hidden) return;
     nodo.hidden = true;
+    if (quitarAtras && !porAtras) quitarAtras();
+    quitarAtras = null; porAtras = false;
     anfitrion?.classList.remove('mo-con-det');
     cuerpo.replaceChildren();
     alCerrar?.();

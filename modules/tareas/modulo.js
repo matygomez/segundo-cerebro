@@ -253,6 +253,33 @@ export default {
       cargarEstilos();
       return alternarHecha(ctx, m, d, t);
     },
+    // habito-hecho-hoy { id, atrasada } (Salud): el hábito quedó hecho HOY.
+    // Si había una vez atrasada (ej. el viernes sin tildar) NO se da por hecha: sin `atrasada` devuelve
+    // { modo: 'pregunta', fecha } para que Salud pregunte; con atrasada 'si' se completa ese día y con 'no'
+    // queda como "No lo hice". Después, hoy: si le tocaba se completa como siempre; si no le tocaba
+    // (entrenaste un sábado y es Lun-Mié-Vie) se anota como día extra, sin saltear la próxima vez.
+    async 'habito-hecho-hoy'({ id, atrasada = '' } = {}, ctx) {
+      const m = crearModelo(ctx);
+      let t = (await m.cargar()).tarea(id);
+      if (!t) throw new Error('Esa tarea ya no existe.');
+      if (t.repeticion?.tipo && t.fecha && t.fecha < hoy()) {
+        if (!atrasada) return { modo: 'pregunta', fecha: t.fecha };
+        if (atrasada === 'no') await m.noLoHice(t);
+        else {
+          // Hecha el día que tocaba (no hoy), así hoy puede contar aparte.
+          const dia = new Date(`${t.fecha}T12:00`).getTime();
+          await m.completar(t);
+          const x = await ctx.datos('tareas').obtener(t.id);
+          await ctx.datos('tareas').actualizar(t.id, { completadas: [...(x.completadas || []).slice(0, -1), dia], ultimaCompletada: dia });
+        }
+        t = (await m.cargar()).tarea(id);
+        if (t.fecha && t.fecha < hoy()) return { modo: 'pregunta', fecha: t.fecha };   // había más de una atrasada
+      }
+      if (diasHechos(t).has(hoy())) return { modo: 'ya' };
+      if (!t.repeticion?.tipo || !t.fecha || t.fecha === hoy()) { cargarEstilos(); await alternarHecha(ctx, m, await m.cargar(), t); return { modo: 'completada' }; }
+      await ctx.datos('tareas').actualizar(t.id, { completadas: [...(t.completadas || []), Date.now()].slice(-400), extras: [...(t.extras || []), hoy()].slice(-200) });
+      return { modo: 'extra' };
+    },
     // Ponerle otra fecha (o sacársela: fecha '').
     async 'tarea-fecha'({ id, fecha = '' } = {}, ctx) {
       const m = crearModelo(ctx);
@@ -338,7 +365,7 @@ export default {
       const dentro = new Set(carpetaId ? [carpetaId] : []);
       for (let n = -1; carpetaId && n !== dentro.size;) { n = dentro.size; for (const p of d.proyectos) if (dentro.has(p.padreId)) dentro.add(p.id); }
       const dias = Array.from({ length: 7 }, (_, i) => sumarDias(hoy(), i - 6));
-      return d.todas.filter(t => t.habito && t.areaId === a.id && !t.enPapelera && (!carpetaId || dentro.has(t.proyectoId))).map(t => ({ id: t.id, titulo: t.titulo, dias: dias.map(x => diasHechos(t).has(x)), racha: racha(t) }));
+      return d.todas.filter(t => t.habito && t.areaId === a.id && !t.enPapelera && (!carpetaId || dentro.has(t.proyectoId))).map(t => ({ id: t.id, titulo: t.titulo, dias: dias.map(x => diasHechos(t).has(x)), racha: racha(t), fecha: t.fecha || '', repeticion: t.repeticion || null }));
     },
 
     // App de Android: ventanita "Nueva tarea". Termina cuando se cierra.
