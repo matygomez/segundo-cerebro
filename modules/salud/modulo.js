@@ -115,7 +115,7 @@ function diasDelHabito(habs) {
   return set;
 }
 // Lo que dice cada día de la semana: la rutina del plan, o "Entrenar" si la tarea toca ese día.
-const planDia = (i) => D.rutina(D.plan[i]) || (D.diasHab?.has(i) ? { nombre: 'Toca', sinRutina: true } : null);
+const planDia = (i) => D.rutina(D.plan[i]) || (D.diasHab?.has(i) ? { nombre: 'Entreno', sinRutina: true } : null);
 const rutinaDeHoy = () => { const r = planDia(S.diaSemana()); return r && !r.sinRutina ? r : null; };
 // Las series de un ejercicio, una por línea (las rutinas viejas tienen series × reps con un solo peso).
 const filasDe = (e) => (e.filas?.length ? e.filas : Array.from({ length: Number(e.series) || 1 }, () => ({ kg: Number(e.kg) || 0, reps: Number(e.reps) || 0 })));
@@ -159,8 +159,10 @@ function vistaEntreno(ctx) {
     const r = planDia(i);
     const fecha = S.sumar(sabado, (i + 2) % 7);   // sábado = 0 … viernes = 6
     const hecho = D.sesiones.some(s => s.fecha === fecha);
-    return h('button', { type: 'button', class: `${i === S.diaSemana() ? 'hoy' : ''}${r ? '' : ' desc'}${hecho ? ' ok' : ''}`, title: hecho ? 'Entrenaste' : 'Cambiar el plan', onclick: () => editarPlan(ctx) },
-      h('b', {}, hecho ? '✓' : r ? r.nombre.split('·')[0].trim().slice(0, 8) : '—'), d);
+    // Colores como en los hábitos: verde = hecho, rojo con ✕ = tocaba y no se hizo, amarillo = toca (hoy o más adelante).
+    const falta = !hecho && r && fecha < S.hoyISO();
+    return h('button', { type: 'button', class: `${i === S.diaSemana() ? 'hoy' : ''}${r ? ' toca' : ' desc'}${hecho ? ' ok' : ''}${falta ? ' falta' : ''}`, title: hecho ? 'Entrenaste' : falta ? 'No entrenaste' : 'Cambiar el plan', onclick: () => editarPlan(ctx) },
+      h('b', {}, hecho ? '✓' : falta ? '✕' : r ? r.nombre.split('·')[0].trim().slice(0, 8) : '—'), d);
   }));
   const habTxt = Object.values(D.config.habitos || {}).includes('empezar') || !Object.keys(D.config.habitos || {}).length
     ? 'Al tocar Empezar se completa sola la tarea “Entrenar” de hoy en Tareas' : 'Elegí en Configuración › Salud qué hábito completa un entrenamiento';

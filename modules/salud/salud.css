@@ -159,3 +159,9 @@ button.sa-act:first-child { border-top: 0; }
 .sa-ejcard-op { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--tinta-2); }
 .sa-ejcard-op label { display: flex; align-items: center; gap: 6px; }
 .sa-ejcard-op .sa-in { width: 64px; text-align: center; padding: 4px 6px; }
+/* Semana: mismos colores que el seguimiento de hábitos. */
+.sa-plan .toca { background: color-mix(in srgb, var(--laton) 18%, var(--superficie-2)); border-color: var(--laton); } .sa-plan .toca b { color: var(--laton); }
+.sa-plan .ok, .sa-plan .ok.toca { background: var(--verde); border-color: var(--verde); color: #111; } .sa-plan .ok b { color: #111; }
+.sa-plan .falta { background: color-mix(in srgb, var(--rojo, #e07a6a) 70%, transparent); border-color: var(--rojo, #e07a6a); color: #111; } .sa-plan .falta b { color: #111; }
+.sa-plan .hoy { box-shadow: 0 0 0 2px var(--papel), 0 0 0 3px var(--laton); }
+.sa-plan .toca:not(.ok):not(.falta) b { font-size: 10.5px; letter-spacing: -.02em; }
