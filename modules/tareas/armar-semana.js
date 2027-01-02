@@ -7,6 +7,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { bloqueosDelDia, horarioBase, inicioSemana } from './base.js';
+import { abrirEditor } from './editor.js';
 
 const aMin = (x) => { const [a, b] = String(x).split(':').map(Number); return a * 60 + (b || 0); };
 const aHora = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -176,30 +177,23 @@ export function abrirArmarSemana(E, datos, { areas, alTerminar }) {
           h('span', { class: 'as-tx' }, t.titulo, h('small', {}, nombreArea(t.areaId))), h('button', { type: 'button', class: 'as-x chico', onclick: () => elegir(t) }, '×'))
           : h('div', { class: 'as-el vacia' }, `Lugar ${i + 1}`);
       })),
-      nuevaTarea(),
+      h('button', { type: 'button', class: 'as-fab', 'aria-label': 'Nueva tarea', title: 'Nueva tarea', onclick: nuevaTarea }, ctx.icono ? ctx.icono('mas') : '+'),
       h('div', { class: 'as-lista' }, porArea.map(([a, l]) => h('div', { class: 'as-grupo' }, h('h4', {}, a.nombre),
         l.map(t => h('button', { type: 'button', class: `as-op${est.elegidas.includes(t.id) ? ' on' : ''}`, onclick: () => elegir(t) },
           t.titulo, t.nueva ? h('i', { class: 'as-tag' }, 'recién anotada') : null, t.paraSemana ? h('i', { class: 'as-tag' }, 'quedó de antes') : null, t.fecha && t.fecha < iso(new Date()) ? h('i', { class: 'as-tag r' }, 'atrasada') : null))))));
   }
 
-  // "+ Nueva tarea": lo que sale al repasar la semana se anota acá mismo. Queda en la lista de su área, sin elegir:
-  // la elegís (y le ponés la ★) solo si es de las 3.
-  function nuevaTarea() {
-    est.areaNueva ||= areas[0]?.id || '';
-    const campo = h('input', { class: 'as-in', placeholder: '+ Nueva tarea', 'aria-label': 'Nueva tarea', onkeydown: (e) => { if (e.key === 'Enter') crear(); } });
-    const area = h('select', { class: 'as-in as-area', 'aria-label': 'Área', onchange: (e) => { est.areaNueva = e.target.value; } },
-      areas.map(a => h('option', { value: a.id, selected: a.id === est.areaNueva }, a.nombre)));
-    async function crear() {
-      const titulo = campo.value.trim();
-      if (!titulo) return campo.focus();
-      const datos = { titulo, areaId: est.areaNueva };
-      const id = await m.crearTarea(datos);
-      nuevas.push({ ...datos, id, estado: 'pendiente', nueva: true });
-      ctx.aviso(`Anotada en ${nombreArea(est.areaNueva)}: tocala si es de las 3`);
+  // Botón + (abajo a la derecha, como en Tareas): abre el cuadro de tarea en blanco para cargarla completa.
+  // La nueva queda en la lista de su área, sin elegir: la elegís (y le ponés la ★) solo si es de las 3.
+  async function nuevaTarea() {
+    const antes = new Set(d.todas.map(t => t.id));
+    const dd = await m.cargar();
+    abrirEditor(ctx, m, dd, null, { areaId: areas[0]?.id || '' }, { alCerrar: async () => {
+      const nuevasAhora = (await m.cargar()).todas.filter(t => !antes.has(t.id) && !t.padreId && !nuevas.some(n => n.id === t.id));
+      for (const t of nuevasAhora) nuevas.push({ ...t, nueva: true });
+      if (nuevasAhora.length) ctx.aviso('Anotada: tocala si es de las 3');
       pintar();
-      v.cuerpo.querySelector('.as-nueva .as-in')?.focus();
-    }
-    return h('div', { class: 'as-nueva' }, campo, area, h('button', { type: 'button', class: 'boton', onclick: crear }, 'Agregar'));
+    } });
   }
 
   // 3. Escribirlas bien: verbo + qué cosa + cuándo está terminada. Tiempo +50 %.

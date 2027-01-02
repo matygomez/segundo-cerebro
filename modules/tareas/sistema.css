@@ -73,9 +73,12 @@ button.tb-chip { cursor: pointer; }
 .as-tag { font-style: normal; font-size: 10.5px; font-weight: 600; border-radius: 6px; padding: 1px 7px; margin-left: 6px; background: var(--superficie-2); color: var(--tinta-2); }
 .as-tag.r { background: var(--rojo-fondo); color: var(--rojo); }
 .as-in { width: 100%; background: var(--superficie-2); border: 1px solid var(--linea); border-radius: 9px; color: var(--tinta); font: inherit; font-size: 14px; padding: 9px 11px; }
+/* 0.72: + para anotar una tarea nueva en "Elegir 3" (como el + de Tareas), fijo abajo a la derecha de la ventana */
+.as-caja { position: relative; }
+.as-fab { position: absolute; right: 20px; bottom: 84px; z-index: 3; width: 56px; height: 56px; border-radius: 18px; border: 0; background: var(--laton); color: #17130a;
+  display: grid; place-items: center; cursor: pointer; font-size: 28px; box-shadow: 0 8px 24px rgb(0 0 0 / .5); }
+.as-fab .icono { width: 26px; height: 26px; }
 .as-in.falta { border-color: color-mix(in srgb, var(--rojo) 60%, transparent); }
-.as-nueva { display: flex; gap: 8px; margin: 12px 0 4px; } .as-nueva .as-in:first-child { flex: 1; } .as-nueva .as-area { width: auto; max-width: 40%; } .as-nueva .as-area option { background: var(--superficie); }
-@media (max-width: 899px) { .as-nueva { flex-wrap: wrap; } .as-nueva .as-in:first-child { flex-basis: 100%; } .as-nueva .as-area { flex: 1; max-width: none; } }
 .as-fila-in { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .as-cuenta { color: var(--verde); font-size: 12px; white-space: nowrap; }
 .as-disp { display: inline-block; vertical-align: top; width: 50%; padding: 0 10px 12px 0; }
